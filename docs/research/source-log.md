@@ -23,3 +23,4 @@ Where each pasted response was stored. Split by category per `PROCESS.md`.
 | 17 | Solution architecture for Category 12 (B61–B64), design only | `solutions/12-edit-mechanics-quality/` (B61–B64 + shared Edit Integrity Layer) |
 | 18 | Solution architecture for Category 13 (B65–B67), design only | `solutions/13-verification-integrity/` (B65–B67 + shared Verification Integrity System) |
 | 19 | Solution architecture for Category 14 (B68–B72), design only | `solutions/14-environment-process/` (B68–B72 + shared Environment & Process Control Architecture) |
+| 20 | Solution architecture for Category 15 (B73–B75), design only | `solutions/15-domain-specific-blind-spots/` (B73–B75 + shared Domain Perception Extension Layer); full layer map in `architecture/solution-layers.md` |

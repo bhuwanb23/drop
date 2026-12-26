@@ -173,6 +173,17 @@ Design only, no code. Deterministic gates and harness controls.
 | B72 | `14-environment-process/B72-schema-aware-migrations.md` |
 | shared | `14-environment-process/shared-environment-process.md` |
 
-## Pending
+## Category 15: Domain-specific blind spots (B73–B75)
 
-- Category 15: Domain-specific blind spots (B73–B75)
+Design only, no code. New sensing layers for UI, concurrency, and supply chain.
+
+| ID | File |
+| --- | --- |
+| B73 | `15-domain-specific-blind-spots/B73-visual-verification.md` |
+| B74 | `15-domain-specific-blind-spots/B74-concurrency-analysis.md` |
+| B75 | `15-domain-specific-blind-spots/B75-supply-chain-gate.md` |
+| shared | `15-domain-specific-blind-spots/shared-domain-perception.md` |
+
+## Status
+
+All 15 categories are covered (B01–B75). See `../architecture/solution-layers.md` for the full layer map.

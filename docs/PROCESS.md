@@ -53,7 +53,8 @@ docs/
 │   ├── 11-business-logic-domain/  B54–B60 + domain fidelity layer (design only)
 │   ├── 12-edit-mechanics-quality/  B61–B64 + edit integrity layer (design only)
 │   ├── 13-verification-integrity/  B65–B67 + verification integrity system (design only)
-│   └── 14-environment-process/  B68–B72 + environment and process control (design only)
+│   ├── 14-environment-process/  B68–B72 + environment and process control (design only)
+│   └── 15-domain-specific-blind-spots/  B73–B75 + domain perception layer (design only)
 ├── architecture/               attack plans, layered design
 ├── analysis/                   AI vs user needs, vision maps
 ├── investigations/             JCode, OpenCode

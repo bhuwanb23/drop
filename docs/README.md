@@ -7,6 +7,7 @@ Research notes: an efficiency-first coding agent.
 - `PROCESS.md` — how new content is stored (split by category, fixed rules)
 - `bottlenecks/README.md` — index of all 75 bottlenecks
 - `architecture/attack-plan.md` — Phase 1/2/3 plan
+- `architecture/solution-layers.md` — all 15 solution layers mapped to B01–B75
 
 ## Folders
 
@@ -14,7 +15,7 @@ Research notes: an efficiency-first coding agent.
 | --- | --- |
 | `bottlenecks/categories/` | 15 category files, one per group (B01–B75) |
 | `bottlenecks/` | Index, ID mapping, register v3 |
-| `solutions/` | Solution designs, one file per bottleneck (currently B01–B72) |
+| `solutions/` | Solution designs, one file per bottleneck (all B01–B75) |
 | `architecture/` | Attack plan and system design |
 | `research/` | Source records: efficiency synthesis, first map, references |
 | `analysis/` | AI vs user needs, vision-to-bottleneck map |

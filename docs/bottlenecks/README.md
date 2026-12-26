@@ -2,7 +2,7 @@
 
 Active ID scheme: v2, IDs B01–B75 across 15 categories.
 
-Use the category files for problem details. Solution designs are in `../solutions/` (currently B01–B72). The old v1 register (`bottleneck-register.md`) is history only. See `id-mapping.md`.
+Use the category files for problem details. Solution designs are in `../solutions/` (all categories, B01–B75). The old v1 register (`bottleneck-register.md`) is history only. See `id-mapping.md`.
 
 ## Categories
 
