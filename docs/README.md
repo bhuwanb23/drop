@@ -8,6 +8,8 @@ Research notes: an efficiency-first coding agent.
 - `bottlenecks/README.md` — index of all 75 bottlenecks
 - `architecture/attack-plan.md` — Phase 1/2/3 plan
 - `architecture/solution-layers.md` — all 15 solution layers mapped to B01–B75
+- `architecture/breakdown/` — start at `breakdown/README.md`: one file per layer, one per phase, four flow diagrams
+- `architecture/rust-coding-agent-architecture.svg` / `.png` — full single-page diagram
 
 ## Folders
 

@@ -20,6 +20,10 @@ Design-only map of every solution layer to its bottleneck IDs. Built from the fi
 | Multi-Agent Coordination | CIA, CMAA, VFEP, DTAMA | B46–B49 | `solutions/09-multi-agent-coordination/` |
 | User Experience Systems | MSCCP, ERCP, DAEP, SSBD, ESPM, MACP, GHTDE, TAAS, CTUD | B16–B24 | `solutions/03-user-experience/` |
 
+## Smaller views
+
+See `breakdown/README.md` for one file per layer, one per phase (ORIENT, PLAN, EXECUTE, VERIFY), and four flow diagrams.
+
 ## Next phase (per source)
 
 Implementation in Rust as a single binary with `.agent/agent.db`, validated against the benchmark baselines in D11. No implementation has started.
