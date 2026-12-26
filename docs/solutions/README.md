@@ -122,7 +122,22 @@ Design only, no code.
 | B53 | `10-model-routing-economics/B53-budget-enforcement.md` |
 | shared | `10-model-routing-economics/shared-routing-economics.md` |
 
+## Category 11: Business logic and domain blindness (B54–B60)
+
+Design only, no code.
+
+| ID | File |
+| --- | --- |
+| B54 | `11-business-logic-domain/B54-constraint-preflight.md` |
+| B55 | `11-business-logic-domain/B55-dependency-mandate.md` |
+| B56 | `11-business-logic-domain/B56-structural-limits.md` |
+| B57 | `11-business-logic-domain/B57-minimal-change.md` |
+| B58 | `11-business-logic-domain/B58-api-verification.md` |
+| B59 | `11-business-logic-domain/B59-skill-preservation.md` |
+| B60 | `11-business-logic-domain/B60-verification-load.md` |
+| shared | `11-business-logic-domain/shared-domain-fidelity.md` |
+
 ## Pending
 
-- Category 11: Business logic and domain blindness (B54–B60)
-- Categories 12–15: not yet covered
+- Category 12: Edit mechanics and code quality (B61–B64)
+- Categories 13–15: not yet covered
