@@ -85,7 +85,20 @@ Design solutions per bottleneck. One file per bottleneck, grouped by category.
 | B40 | `07-safety-and-operations/B40-sast-gate.md` |
 | shared | `07-safety-and-operations/shared-safety-layer.md` |
 
+## Category 8: Context window engineering (B41–B45)
+
+Rust throughout. See the shared design for the module map and crates.
+
+| ID | File |
+| --- | --- |
+| B41 | `08-context-window-engineering/B41-context-budget.md` |
+| B42 | `08-context-window-engineering/B42-governance-pinning.md` |
+| B43 | `08-context-window-engineering/B43-scratchpad.md` |
+| B44 | `08-context-window-engineering/B44-context-allocator.md` |
+| B45 | `08-context-window-engineering/B45-project-memory.md` |
+| shared | `08-context-window-engineering/shared-context-sovereignty.md` |
+
 ## Pending
 
-- Category 8: Context window engineering (B41–B45)
-- Categories 9–15: not yet covered
+- Category 9: Multi-agent coordination (B46–B49)
+- Categories 10–15: not yet covered

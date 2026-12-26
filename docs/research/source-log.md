@@ -16,3 +16,4 @@ Where each pasted response was stored. Split by category per `PROCESS.md`.
 | 10 | Solution architecture for Category 5 (B28–B32) | `solutions/05-developer-agent-misalignment/` (B28–B32 + shared intent alignment layer) |
 | 11 | Solution architecture for Category 6 (B33–B36) | `solutions/06-tool-use-failures/` (B33–B36 + shared Tool Reliability Layer) |
 | 12 | Solution architecture for Category 7 (B37–B40) | `solutions/07-safety-and-operations/` (B37–B40 + shared Safety Enforcement Layer) |
+| 13 | Solution architecture for Category 8 (B41–B45), Rust | `solutions/08-context-window-engineering/` (B41–B45 + shared Context Sovereignty Layer) |
