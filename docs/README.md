@@ -2,26 +2,31 @@
 
 Research notes: an efficiency-first coding agent.
 
+## Start here
+
+- `PROCESS.md` — how new content is stored (split by category, fixed rules)
+- `bottlenecks/README.md` — index of all 60 bottlenecks
+- `architecture/attack-plan.md` — Phase 1/2/3 plan
+
 ## Folders
 
 | Folder | Contents |
 | --- | --- |
-| `principles/` | Research rules |
-| `bottlenecks/` | Register v1, complete register v2, priority revision, ID mapping |
+| `bottlenecks/categories/` | 11 category files, one per group (B01–B60) |
+| `bottlenecks/` | Index, ID mapping, register v3 |
+| `architecture/` | Attack plan and system design |
+| `research/` | Source records: efficiency synthesis, first map, references |
+| `analysis/` | AI vs user needs, vision-to-bottleneck map |
+| `investigations/` | JCode questions, OpenCode notes |
 | `technologies/` | Candidate technologies |
 | `workstreams/` | Research workstreams R1–R6 |
 | `decisions/` | Decision register D01–D11 |
-| `investigations/` | JCode questions and OpenCode notes |
-| `research/` | Evidence-based syntheses and references |
-| `analysis/` | AI vs user needs, vision-to-bottleneck map |
+| `principles/` | Research rules |
 | `templates/` | Record format for findings |
 | `notes/` | Raw ideas and user vision |
 
-## Current bottleneck map
+## Current state
 
-Use v2: `bottlenecks/complete-register-v2.md` (B01–B27, with evidence).
-Read `bottlenecks/id-mapping.md` before reusing any B-number. v1 and v2 IDs collide.
-
-## Status
-
-All findings are hypotheses. Evidence is needed before design.
+- Active bottleneck scheme: v2, 60 bottlenecks, 11 categories.
+- Old v1 register (B01–B20) is history only. See `bottlenecks/id-mapping.md`.
+- All findings are hypotheses. Evidence needs checking before design.

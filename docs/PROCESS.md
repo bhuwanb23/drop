@@ -1,0 +1,50 @@
+# How Research Content Is Stored
+
+New content arrives one response at a time. Use this process for every response.
+
+## Rules
+
+1. Do not put a whole response in one file. Split it by topic.
+2. Each category has one file in `bottlenecks/categories/`.
+3. Each bottleneck has its own section inside its category file: ID, name, severity, what happens, evidence, fix.
+4. Update `bottlenecks/README.md` (index) when an ID is added.
+5. Update `bottlenecks/complete-register-v3.md` when severity or counts change.
+6. Keep the original text in `research/` as the source record. Category files are the working reference.
+7. Add new architecture or priority plans to `architecture/`.
+8. If new content adds a new category, create the next numbered file and add it to the index.
+9. No ID may be reused with a new meaning. If a source uses a clashing ID, map it in `bottlenecks/id-mapping.md` first.
+10. No check or build is needed for docs. Verify the file list after writing.
+
+## Folder map
+
+```
+docs/
+├── README.md                   start page
+├── PROCESS.md                  this file
+├── principles/                 research rules
+├── research/                   source records (as received)
+├── bottlenecks/
+│   ├── README.md               index of all IDs and categories
+│   ├── id-mapping.md           ID conflicts
+│   ├── complete-register-v3.md register of 60 bottlenecks
+│   └── categories/
+│       ├── 01-token-and-cost.md
+│       ├── 02-reasoning-and-intelligence.md
+│       ├── 03-user-experience.md
+│       ├── 04-harness-and-infrastructure.md
+│       ├── 05-developer-agent-misalignment.md
+│       ├── 06-tool-use-failures.md
+│       ├── 07-safety-and-operations.md
+│       ├── 08-context-window-engineering.md
+│       ├── 09-multi-agent-coordination.md
+│       ├── 10-model-routing-economics.md
+│       └── 11-business-logic-domain.md
+├── architecture/               attack plans, layered design
+├── analysis/                   AI vs user needs, vision maps
+├── investigations/             JCode, OpenCode
+├── technologies/
+├── workstreams/
+├── decisions/
+├── templates/
+└── notes/
+```
