@@ -110,7 +110,19 @@ Design only, no code (from Category 9 onward).
 | B49 | `09-multi-agent-coordination/B49-handoff-trace.md` |
 | shared | `09-multi-agent-coordination/shared-coordination-architecture.md` |
 
+## Category 10: Model routing and economics (B50–B53)
+
+Design only, no code.
+
+| ID | File |
+| --- | --- |
+| B50 | `10-model-routing-economics/B50-model-routing.md` |
+| B51 | `10-model-routing-economics/B51-cache-routing.md` |
+| B52 | `10-model-routing-economics/B52-cascade.md` |
+| B53 | `10-model-routing-economics/B53-budget-enforcement.md` |
+| shared | `10-model-routing-economics/shared-routing-economics.md` |
+
 ## Pending
 
-- Category 10: Model routing and economics (B50–B53)
-- Categories 11–15: not yet covered
+- Category 11: Business logic and domain blindness (B54–B60)
+- Categories 12–15: not yet covered

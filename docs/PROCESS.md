@@ -48,7 +48,8 @@ docs/
 │   ├── 06-tool-use-failures/   B33–B36 + tool reliability layer
 │   ├── 07-safety-and-operations/  B37–B40 + safety enforcement layer
 │   ├── 08-context-window-engineering/  B41–B45 + context sovereignty layer (Rust)
-│   └── 09-multi-agent-coordination/  B46–B49 + coordination architecture (design only)
+│   ├── 09-multi-agent-coordination/  B46–B49 + coordination architecture (design only)
+│   └── 10-model-routing-economics/  B50–B53 + routing and budget architecture (design only)
 ├── architecture/               attack plans, layered design
 ├── analysis/                   AI vs user needs, vision maps
 ├── investigations/             JCode, OpenCode
