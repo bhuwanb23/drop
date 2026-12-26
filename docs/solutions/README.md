@@ -16,7 +16,21 @@ Design solutions per bottleneck. One file per bottleneck, grouped by category.
 | B08 | `01-token-and-cost/B08-language-budgets.md` |
 | shared | `01-token-and-cost/shared-architecture.md` |
 
+## Category 2: Reasoning and intelligence (B09–B15)
+
+| ID | File |
+| --- | --- |
+| B09 | `02-reasoning-and-intelligence/B09-edit-commit-checkpoints.md` |
+| B09 Expanded | `02-reasoning-and-intelligence/B09-expanded-failure-attribution.md` |
+| B10 | `02-reasoning-and-intelligence/B10-plan-anchor.md` |
+| B11 | `02-reasoning-and-intelligence/B11-symbol-resolution.md` |
+| B12 | `02-reasoning-and-intelligence/B12-loop-detection.md` |
+| B13 | `02-reasoning-and-intelligence/B13-preflight-edit-gate.md` |
+| B14 | `02-reasoning-and-intelligence/B14-graduated-verification.md` |
+| B15 | `02-reasoning-and-intelligence/B15-impact-map.md` |
+| shared | `02-reasoning-and-intelligence/shared-control-plane.md` |
+
 ## Pending
 
-- Category 2: Reasoning and intelligence (B09–B15)
-- Categories 3–15: not yet covered
+- Category 3: User experience (B16–B24)
+- Categories 4–15: not yet covered

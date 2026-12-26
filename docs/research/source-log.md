@@ -10,3 +10,4 @@ Where each pasted response was stored. Split by category per `PROCESS.md`.
 | 4 | Missing parts, B28–B60, attack plan | `bottlenecks/categories/05–11`, `architecture/attack-plan.md`, `bottlenecks/complete-register-v3.md` |
 | 5 | Cross-reference vs 300 external items, B61–B75 | `bottlenecks/categories/12–15`, `analysis/coverage-cross-reference.md`, updated `attack-plan.md`, register, index |
 | 6 | Solution architecture for Category 1 (B01–B08) | `solutions/01-token-and-cost/` (one file per bottleneck + shared architecture) |
+| 7 | Solution architecture for Category 2 (B09–B15) | `solutions/02-reasoning-and-intelligence/` (one file per bottleneck, B09 expanded split, + shared control plane) |
