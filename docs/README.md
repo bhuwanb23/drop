@@ -7,13 +7,15 @@ Research notes: an efficiency-first coding agent.
 | Folder | Contents |
 | --- | --- |
 | `principles/` | Research rules |
-| `bottlenecks/` | Bottleneck register (B01–B20) |
+| `bottlenecks/` | Bottleneck register (B01–B20) and priority revision |
 | `technologies/` | Candidate technologies |
 | `workstreams/` | Research workstreams R1–R6 |
 | `decisions/` | Decision register D01–D11 |
-| `investigations/` | First investigation: JCode |
+| `investigations/` | JCode questions and OpenCode notes |
+| `research/` | Evidence-based synthesis and references |
+| `analysis/` | AI vs user needs |
 | `templates/` | Record format for findings |
-| `notes/` | Raw agent response and open idea |
+| `notes/` | Raw ideas and user vision |
 
 ## Status
 
