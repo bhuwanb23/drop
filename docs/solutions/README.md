@@ -137,7 +137,19 @@ Design only, no code.
 | B60 | `11-business-logic-domain/B60-verification-load.md` |
 | shared | `11-business-logic-domain/shared-domain-fidelity.md` |
 
+## Category 12: Edit mechanics and code quality (B61–B64)
+
+Design only, no code. All checks are deterministic.
+
+| ID | File |
+| --- | --- |
+| B61 | `12-edit-mechanics-quality/B61-resilient-edit.md` |
+| B62 | `12-edit-mechanics-quality/B62-style-enforcement.md` |
+| B63 | `12-edit-mechanics-quality/B63-derived-files.md` |
+| B64 | `12-edit-mechanics-quality/B64-placeholder-scanner.md` |
+| shared | `12-edit-mechanics-quality/shared-edit-integrity.md` |
+
 ## Pending
 
-- Category 12: Edit mechanics and code quality (B61–B64)
-- Categories 13–15: not yet covered
+- Category 13: Verification gaming (B65–B67)
+- Categories 14–15: not yet covered

@@ -20,3 +20,4 @@ Where each pasted response was stored. Split by category per `PROCESS.md`.
 | 14 | Solution architecture for Category 9 (B46–B49), design only | `solutions/09-multi-agent-coordination/` (B46–B49 + shared coordination architecture) |
 | 15 | Solution architecture for Category 10 (B50–B53), design only | `solutions/10-model-routing-economics/` (B50–B53 + shared routing and budget architecture) |
 | 16 | Solution architecture for Category 11 (B54–B60), design only | `solutions/11-business-logic-domain/` (B54–B60 + shared Domain Fidelity Layer) |
+| 17 | Solution architecture for Category 12 (B61–B64), design only | `solutions/12-edit-mechanics-quality/` (B61–B64 + shared Edit Integrity Layer) |
