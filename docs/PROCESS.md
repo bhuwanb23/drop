@@ -39,6 +39,8 @@ docs/
 │       ├── 09-multi-agent-coordination.md
 │       ├── 10-model-routing-economics.md
 │       └── 11-business-logic-domain.md
+├── solutions/                  design solutions, one file per bottleneck
+│   └── 01-token-and-cost/      B01–B08 + shared architecture
 ├── architecture/               attack plans, layered design
 ├── analysis/                   AI vs user needs, vision maps
 ├── investigations/             JCode, OpenCode
