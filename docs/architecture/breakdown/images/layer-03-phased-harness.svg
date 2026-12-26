@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 813" width="1600" height="813" font-family="'Segoe UI', system-ui, -apple-system, sans-serif">
+<rect width="1600" height="813" fill="#0D1117"/>
+<rect x="50" y="22" width="1500" height="112" rx="12" fill="#161B22" stroke="#E3B341" stroke-width="1.5"/>
+<text x="76" y="62" fill="#E6EDF3" font-size="27" font-weight="700">Layer 3 — Phased Harness Architecture (PHA)</text>
+<text x="76" y="91" fill="#8B949E" font-size="15">Run the task in four bounded phases instead of one open-ended chat.</text>
+<text x="76" y="117" fill="#E3B341" font-size="13" font-weight="600">Bottlenecks: B05–B08 B25 B26 B27</text>
+<text x="1524" y="62" text-anchor="end" fill="#8B949E" font-size="13">Layer 3 of 15</text>
+<defs>
+<marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L0,10 L10,5 z" fill="#E3B341"/></marker>
+<marker id="arrow-dim" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L0,10 L10,5 z" fill="#30363D"/></marker>
+</defs>
+<text x="50" y="172" fill="#8B949E" font-size="13" font-weight="600" letter-spacing="0.5">TASK LIFECYCLE — ONE PHASE AT A TIME</text>
+<rect x="50.0" y="190" width="354.0" height="148" rx="8" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+<circle cx="72.0" cy="215" r="11" fill="#E3B341" fill-opacity="0.18" stroke="#E3B341" stroke-width="1"/>
+<text x="72.0" y="219" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">1</text>
+<text x="90.0" y="220" fill="#E3B341" font-size="15" font-weight="700">ORIENT</text>
+<text x="392.0" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B25</text>
+<text x="66.0" y="247" fill="#B8C4D0" font-size="12.5">5 turns, 8K ctx, Tier-1</text>
+<text x="66.0" y="268" fill="#B8C4D0" font-size="12.5">Read-only tools</text>
+<text x="66.0" y="289" fill="#B8C4D0" font-size="12.5">Output: TaskPlan</text>
+<line x1="407.0" y1="264.0" x2="428.0" y2="264.0" stroke="#E3B341" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="432.0" y="190" width="354.0" height="148" rx="8" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+<circle cx="454.0" cy="215" r="11" fill="#E3B341" fill-opacity="0.18" stroke="#E3B341" stroke-width="1"/>
+<text x="454.0" y="219" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">2</text>
+<text x="472.0" y="220" fill="#E3B341" font-size="15" font-weight="700">PLAN</text>
+<text x="774.0" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B25</text>
+<text x="448.0" y="247" fill="#B8C4D0" font-size="12.5">3 turns, 12K ctx, Tier-2</text>
+<text x="448.0" y="268" fill="#B8C4D0" font-size="12.5">Read-only tools</text>
+<text x="448.0" y="289" fill="#B8C4D0" font-size="12.5">Output: ValidatedEditPlan</text>
+<line x1="789.0" y1="264.0" x2="810.0" y2="264.0" stroke="#E3B341" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="814.0" y="190" width="354.0" height="148" rx="8" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+<circle cx="836.0" cy="215" r="11" fill="#E3B341" fill-opacity="0.18" stroke="#E3B341" stroke-width="1"/>
+<text x="836.0" y="219" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">3</text>
+<text x="854.0" y="220" fill="#E3B341" font-size="15" font-weight="700">EXECUTE</text>
+<text x="1156.0" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B25</text>
+<text x="830.0" y="247" fill="#B8C4D0" font-size="12.5">15 turns, 16K ctx, Tier-3</text>
+<text x="830.0" y="268" fill="#B8C4D0" font-size="12.5">Edit + test tools</text>
+<text x="830.0" y="289" fill="#B8C4D0" font-size="12.5">Checkpoint every 3 turns</text>
+<line x1="1171.0" y1="264.0" x2="1192.0" y2="264.0" stroke="#E3B341" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="1196.0" y="190" width="354.0" height="148" rx="8" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+<circle cx="1218.0" cy="215" r="11" fill="#E3B341" fill-opacity="0.18" stroke="#E3B341" stroke-width="1"/>
+<text x="1218.0" y="219" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">4</text>
+<text x="1236.0" y="220" fill="#E3B341" font-size="15" font-weight="700">VERIFY</text>
+<text x="1538.0" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B25</text>
+<text x="1212.0" y="247" fill="#B8C4D0" font-size="12.5">2 turns, 4K ctx, Tier-1</text>
+<text x="1212.0" y="268" fill="#B8C4D0" font-size="12.5">Read-only tools</text>
+<text x="1212.0" y="289" fill="#B8C4D0" font-size="12.5">Output: CompletionEvidence</text>
+<text x="50" y="384" fill="#8B949E" font-size="13" font-weight="600" letter-spacing="0.5">INSIDE EVERY TURN</text>
+<rect x="50.0" y="402" width="354.0" height="148" rx="8" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+<circle cx="72.0" cy="427" r="11" fill="#E3B341" fill-opacity="0.18" stroke="#E3B341" stroke-width="1"/>
+<text x="72.0" y="431" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">5</text>
+<text x="90.0" y="432" fill="#E3B341" font-size="15" font-weight="700">SIM checks</text>
+<text x="392.0" y="432" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B09–B15</text>
+<text x="66.0" y="459" fill="#B8C4D0" font-size="12.5">7 checks first</text>
+<text x="66.0" y="480" fill="#B8C4D0" font-size="12.5">Allow, block, or inject</text>
+<line x1="407.0" y1="476.0" x2="428.0" y2="476.0" stroke="#E3B341" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="432.0" y="402" width="354.0" height="148" rx="8" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+<circle cx="454.0" cy="427" r="11" fill="#E3B341" fill-opacity="0.18" stroke="#E3B341" stroke-width="1"/>
+<text x="454.0" y="431" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">6</text>
+<text x="472.0" y="432" fill="#E3B341" font-size="15" font-weight="700">Model call</text>
+<text x="774.0" y="432" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B25</text>
+<text x="448.0" y="459" fill="#B8C4D0" font-size="12.5">Cached stable prefix</text>
+<text x="448.0" y="480" fill="#B8C4D0" font-size="12.5">Model tier set by phase</text>
+<line x1="789.0" y1="476.0" x2="810.0" y2="476.0" stroke="#E3B341" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="814.0" y="402" width="354.0" height="148" rx="8" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+<circle cx="836.0" cy="427" r="11" fill="#E3B341" fill-opacity="0.18" stroke="#E3B341" stroke-width="1"/>
+<text x="836.0" y="431" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">7</text>
+<text x="854.0" y="432" fill="#E3B341" font-size="15" font-weight="700">Scoped tools</text>
+<text x="1156.0" y="432" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B25 B26</text>
+<text x="830.0" y="459" fill="#B8C4D0" font-size="12.5">Only tools for this phase</text>
+<text x="830.0" y="480" fill="#B8C4D0" font-size="12.5">TRL + safety gates run</text>
+<line x1="1171.0" y1="476.0" x2="1192.0" y2="476.0" stroke="#E3B341" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="1196.0" y="402" width="354.0" height="148" rx="8" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+<circle cx="1218.0" cy="427" r="11" fill="#E3B341" fill-opacity="0.18" stroke="#E3B341" stroke-width="1"/>
+<text x="1218.0" y="431" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">8</text>
+<text x="1236.0" y="432" fill="#E3B341" font-size="15" font-weight="700">Post-turn</text>
+<text x="1538.0" y="432" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B07 B27</text>
+<text x="1212.0" y="459" fill="#B8C4D0" font-size="12.5">Compact at 80%</text>
+<text x="1212.0" y="480" fill="#B8C4D0" font-size="12.5">Update confidence + metrics</text>
+<rect x="50" y="586" width="1500" height="159" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+<text x="74" y="618" fill="#E6EDF3" font-size="16" font-weight="700">Key rules</text>
+<circle cx="82" cy="643" r="3" fill="#E3B341"/>
+<text x="96" y="648" fill="#B8C4D0" font-size="13.5">No phase can pass its turn, context, or tool limits.</text>
+<circle cx="82" cy="670" r="3" fill="#E3B341"/>
+<text x="96" y="675" fill="#B8C4D0" font-size="13.5">The prefix stays stable inside a phase, so the prompt cache hits.</text>
+<circle cx="82" cy="697" r="3" fill="#E3B341"/>
+<text x="96" y="702" fill="#B8C4D0" font-size="13.5">Simple tasks may skip PLAN. Complex tasks may use multi-agent.</text>
+<text x="50" y="779" fill="#8B949E" font-size="12">Detailed design: docs/solutions/04-harness-and-infrastructure/shared-unified-harness.md</text>
+<text x="1550" y="779" text-anchor="end" fill="#8B949E" font-size="12">Design only · numbers are source estimates</text>
+</svg>

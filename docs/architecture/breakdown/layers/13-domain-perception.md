@@ -1,5 +1,7 @@
 # Layer 13 — Domain Perception Extension (DPEL)
 
+Image: [PNG](../images/layer-13-domain-perception.png) · [SVG](../images/layer-13-domain-perception.svg)
+
 Purpose: let the agent see what code reading and serial tests cannot show: rendered UI, timing races, and package risk.
 
 ```mermaid

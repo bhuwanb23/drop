@@ -1,5 +1,7 @@
 # Layer 7 — Intent Alignment Layer (IAL)
 
+Image: [PNG](../images/layer-07-intent-alignment.png) · [SVG](../images/layer-07-intent-alignment.svg)
+
 Purpose: keep the agent inside the user's request and agree on what "done" means.
 
 ```mermaid

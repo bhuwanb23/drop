@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 601" width="1600" height="601" font-family="'Segoe UI', system-ui, -apple-system, sans-serif">
+<rect width="1600" height="601" fill="#0D1117"/>
+<rect x="50" y="22" width="1500" height="112" rx="12" fill="#161B22" stroke="#FF7B72" stroke-width="1.5"/>
+<text x="76" y="62" fill="#E6EDF3" font-size="27" font-weight="700">Layer 13 — Domain Perception Extension (DPEL)</text>
+<text x="76" y="91" fill="#8B949E" font-size="15">Let the agent see what code reading and serial tests cannot show: rendered UI, timing races, and package risk.</text>
+<text x="76" y="117" fill="#FF7B72" font-size="13" font-weight="600">Bottlenecks: B73 B74 B75</text>
+<text x="1524" y="62" text-anchor="end" fill="#8B949E" font-size="13">Layer 13 of 15</text>
+<defs>
+<marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L0,10 L10,5 z" fill="#FF7B72"/></marker>
+<marker id="arrow-dim" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L0,10 L10,5 z" fill="#30363D"/></marker>
+</defs>
+<text x="50" y="172" fill="#8B949E" font-size="13" font-weight="600" letter-spacing="0.5">ACTIVATE ONLY WHEN THE TASK CLASS MATCHES</text>
+<rect x="50.0" y="190" width="481.3" height="148" rx="8" fill="#2D0D00" stroke="#FF7B72" stroke-width="1.5"/>
+<circle cx="72.0" cy="215" r="11" fill="#FF7B72" fill-opacity="0.18" stroke="#FF7B72" stroke-width="1"/>
+<text x="72.0" y="219" text-anchor="middle" fill="#FF7B72" font-size="11" font-weight="700">1</text>
+<text x="90.0" y="220" fill="#FF7B72" font-size="15" font-weight="700">VVP — UI files</text>
+<text x="519.3" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B73</text>
+<text x="66.0" y="247" fill="#B8C4D0" font-size="12.5">Trigger: CSS, JSX, TSX, stories</text>
+<text x="66.0" y="268" fill="#B8C4D0" font-size="12.5">CSS check → browser render</text>
+<text x="66.0" y="289" fill="#B8C4D0" font-size="12.5">→ visual diff → accessibility</text>
+<text x="66.0" y="310" fill="#B8C4D0" font-size="12.5">Blocker: accessibility violation</text>
+<line x1="534.3" y1="264.0" x2="555.3" y2="264.0" stroke="#FF7B72" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="559.3" y="190" width="481.3" height="148" rx="8" fill="#2D0D00" stroke="#FF7B72" stroke-width="1.5"/>
+<circle cx="581.3" cy="215" r="11" fill="#FF7B72" fill-opacity="0.18" stroke="#FF7B72" stroke-width="1"/>
+<text x="581.3" y="219" text-anchor="middle" fill="#FF7B72" font-size="11" font-weight="700">2</text>
+<text x="599.3" y="220" fill="#FF7B72" font-size="15" font-weight="700">CSAS — concurrency</text>
+<text x="1028.7" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B74</text>
+<text x="575.3" y="247" fill="#B8C4D0" font-size="12.5">Trigger: locks, threads, async</text>
+<text x="575.3" y="268" fill="#B8C4D0" font-size="12.5">Static patterns → race detectors</text>
+<text x="575.3" y="289" fill="#B8C4D0" font-size="12.5">→ 30s stress test</text>
+<text x="575.3" y="310" fill="#B8C4D0" font-size="12.5">Blockers: race, deadlock</text>
+<line x1="1043.7" y1="264.0" x2="1064.7" y2="264.0" stroke="#FF7B72" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="1068.7" y="190" width="481.3" height="148" rx="8" fill="#2D0D00" stroke="#FF7B72" stroke-width="1.5"/>
+<circle cx="1090.7" cy="215" r="11" fill="#FF7B72" fill-opacity="0.18" stroke="#FF7B72" stroke-width="1"/>
+<text x="1090.7" y="219" text-anchor="middle" fill="#FF7B72" font-size="11" font-weight="700">3</text>
+<text x="1108.7" y="220" fill="#FF7B72" font-size="15" font-weight="700">SCSG — new package</text>
+<text x="1538.0" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B75</text>
+<text x="1084.7" y="247" fill="#B8C4D0" font-size="12.5">Trigger: install or manifest change</text>
+<text x="1084.7" y="268" fill="#B8C4D0" font-size="12.5">Name, CVE, provenance,</text>
+<text x="1084.7" y="289" fill="#B8C4D0" font-size="12.5">license, maintenance</text>
+<text x="1084.7" y="310" fill="#B8C4D0" font-size="12.5">Fix-first: install patched version</text>
+<rect x="50" y="374" width="1500" height="159" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+<text x="74" y="406" fill="#E6EDF3" font-size="16" font-weight="700">Key rules</text>
+<circle cx="82" cy="431" r="3" fill="#FF7B72"/>
+<text x="96" y="436" fill="#B8C4D0" font-size="13.5">Each sensor starts only for its task class; no cost for other tasks.</text>
+<circle cx="82" cy="458" r="3" fill="#FF7B72"/>
+<text x="96" y="463" fill="#B8C4D0" font-size="13.5">Screenshots stay as file references, not inline image tokens.</text>
+<circle cx="82" cy="485" r="3" fill="#FF7B72"/>
+<text x="96" y="490" fill="#B8C4D0" font-size="13.5">SCSG runs before install scripts execute.</text>
+<text x="50" y="567" fill="#8B949E" font-size="12">Detailed design: docs/solutions/15-domain-specific-blind-spots/shared-domain-perception.md</text>
+<text x="1550" y="567" text-anchor="end" fill="#8B949E" font-size="12">Design only · numbers are source estimates</text>
+</svg>

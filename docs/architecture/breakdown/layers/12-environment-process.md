@@ -1,5 +1,7 @@
 # Layer 12 — Environment & Process Control (EPCA)
 
+Image: [PNG](../images/layer-12-environment-process.png) · [SVG](../images/layer-12-environment-process.svg)
+
 Purpose: separate environment, dependency, and network failures from code failures; run commands safely; enforce git and database rules.
 
 ```mermaid

@@ -1,5 +1,7 @@
 # Layer 6 — Safety Enforcement Layer (SEL)
 
+Image: [PNG](../images/layer-06-safety-enforcement.png) · [SVG](../images/layer-06-safety-enforcement.svg)
+
 Purpose: stop dangerous actions, prompt injection, silent failures, and insecure generated code.
 
 ```mermaid

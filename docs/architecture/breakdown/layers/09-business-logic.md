@@ -1,5 +1,7 @@
 # Layer 9 — Business Logic Layer (DFL)
 
+Image: [PNG](../images/layer-09-business-logic.png) · [SVG](../images/layer-09-business-logic.svg)
+
 Purpose: make the agent respect project rules, dependencies, API truth, and code size limits.
 
 ```mermaid

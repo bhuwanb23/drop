@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 601" width="1600" height="601" font-family="'Segoe UI', system-ui, -apple-system, sans-serif">
+<rect width="1600" height="601" fill="#0D1117"/>
+<rect x="50" y="22" width="1500" height="112" rx="12" fill="#161B22" stroke="#A371F7" stroke-width="1.5"/>
+<text x="76" y="62" fill="#E6EDF3" font-size="27" font-weight="700">Layer 6 — Safety Enforcement Layer (SEL)</text>
+<text x="76" y="91" fill="#8B949E" font-size="15">Stop dangerous actions, prompt injection, silent failures, and insecure generated code.</text>
+<text x="76" y="117" fill="#A371F7" font-size="13" font-weight="600">Bottlenecks: B37 B38 B39 B40</text>
+<text x="1524" y="62" text-anchor="end" fill="#8B949E" font-size="13">Layer 6 of 15</text>
+<defs>
+<marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L0,10 L10,5 z" fill="#A371F7"/></marker>
+<marker id="arrow-dim" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L0,10 L10,5 z" fill="#30363D"/></marker>
+</defs>
+<text x="50" y="172" fill="#8B949E" font-size="13" font-weight="600" letter-spacing="0.5">FOUR SAFETY GUARDS</text>
+<rect x="50.0" y="190" width="354.0" height="148" rx="8" fill="#1E0D3D" stroke="#A371F7" stroke-width="1.5"/>
+<circle cx="72.0" cy="215" r="11" fill="#A371F7" fill-opacity="0.18" stroke="#A371F7" stroke-width="1"/>
+<text x="72.0" y="219" text-anchor="middle" fill="#A371F7" font-size="11" font-weight="700">1</text>
+<text x="90.0" y="220" fill="#A371F7" font-size="15" font-weight="700">SCCAG</text>
+<text x="392.0" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B37</text>
+<text x="66.0" y="247" fill="#B8C4D0" font-size="12.5">Tier 0: read-only, auto-run</text>
+<text x="66.0" y="268" fill="#B8C4D0" font-size="12.5">Tier 1: log it</text>
+<text x="66.0" y="289" fill="#B8C4D0" font-size="12.5">Tier 2: confirm</text>
+<text x="66.0" y="310" fill="#B8C4D0" font-size="12.5">Tier 3: typed confirmation</text>
+<line x1="407.0" y1="264.0" x2="428.0" y2="264.0" stroke="#A371F7" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="432.0" y="190" width="354.0" height="148" rx="8" fill="#1E0D3D" stroke="#A371F7" stroke-width="1.5"/>
+<circle cx="454.0" cy="215" r="11" fill="#A371F7" fill-opacity="0.18" stroke="#A371F7" stroke-width="1"/>
+<text x="454.0" y="219" text-anchor="middle" fill="#A371F7" font-size="11" font-weight="700">2</text>
+<text x="472.0" y="220" fill="#A371F7" font-size="15" font-weight="700">OATSV</text>
+<text x="774.0" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B38</text>
+<text x="448.0" y="247" fill="#B8C4D0" font-size="12.5">Action trace + evidence hash</text>
+<text x="448.0" y="268" fill="#B8C4D0" font-size="12.5">Component seam monitor</text>
+<text x="448.0" y="289" fill="#B8C4D0" font-size="12.5">Session replay</text>
+<line x1="789.0" y1="264.0" x2="810.0" y2="264.0" stroke="#A371F7" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="814.0" y="190" width="354.0" height="148" rx="8" fill="#1E0D3D" stroke="#A371F7" stroke-width="1.5"/>
+<circle cx="836.0" cy="215" r="11" fill="#A371F7" fill-opacity="0.18" stroke="#A371F7" stroke-width="1"/>
+<text x="836.0" y="219" text-anchor="middle" fill="#A371F7" font-size="11" font-weight="700">3</text>
+<text x="854.0" y="220" fill="#A371F7" font-size="15" font-weight="700">DDCIP</text>
+<text x="1156.0" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B39</text>
+<text x="830.0" y="247" fill="#B8C4D0" font-size="12.5">Trust: system &gt; user</text>
+<text x="830.0" y="268" fill="#B8C4D0" font-size="12.5">&gt; project &gt; external</text>
+<text x="830.0" y="289" fill="#B8C4D0" font-size="12.5">Block credential and network use</text>
+<text x="830.0" y="310" fill="#B8C4D0" font-size="12.5">after untrusted content</text>
+<line x1="1171.0" y1="264.0" x2="1192.0" y2="264.0" stroke="#A371F7" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="1196.0" y="190" width="354.0" height="148" rx="8" fill="#1E0D3D" stroke="#A371F7" stroke-width="1.5"/>
+<circle cx="1218.0" cy="215" r="11" fill="#A371F7" fill-opacity="0.18" stroke="#A371F7" stroke-width="1"/>
+<text x="1218.0" y="219" text-anchor="middle" fill="#A371F7" font-size="11" font-weight="700">4</text>
+<text x="1236.0" y="220" fill="#A371F7" font-size="15" font-weight="700">ISGC</text>
+<text x="1538.0" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B40</text>
+<text x="1212.0" y="247" fill="#B8C4D0" font-size="12.5">Inline SAST before write</text>
+<text x="1212.0" y="268" fill="#B8C4D0" font-size="12.5">CWE-89, 798, 22, 79, 862</text>
+<text x="1212.0" y="289" fill="#B8C4D0" font-size="12.5">Runs as Stage 2.5 of pre-flight</text>
+<rect x="50" y="374" width="1500" height="159" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+<text x="74" y="406" fill="#E6EDF3" font-size="16" font-weight="700">Key rules</text>
+<circle cx="82" cy="431" r="3" fill="#A371F7"/>
+<text x="96" y="436" fill="#B8C4D0" font-size="13.5">Dangerous commands need typed confirmation, not a yes/no click.</text>
+<circle cx="82" cy="458" r="3" fill="#A371F7"/>
+<text x="96" y="463" fill="#B8C4D0" font-size="13.5">After untrusted input: no credential use, no outbound network.</text>
+<circle cx="82" cy="485" r="3" fill="#A371F7"/>
+<text x="96" y="490" fill="#B8C4D0" font-size="13.5">Installing a package raises the action tier and goes to SCSG.</text>
+<text x="50" y="567" fill="#8B949E" font-size="12">Detailed design: docs/solutions/07-safety-and-operations/shared-safety-layer.md</text>
+<text x="1550" y="567" text-anchor="end" fill="#8B949E" font-size="12">Design only · numbers are source estimates</text>
+</svg>

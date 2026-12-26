@@ -1,5 +1,7 @@
 # Layer 14 — Multi-Agent Coordination
 
+Image: [PNG](../images/layer-14-multi-agent.png) · [SVG](../images/layer-14-multi-agent.svg)
+
 Purpose: use more than one agent only when it truly helps, and keep workers isolated and accountable.
 
 ```mermaid

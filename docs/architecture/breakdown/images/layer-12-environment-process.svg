@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 813" width="1600" height="813" font-family="'Segoe UI', system-ui, -apple-system, sans-serif">
+<rect width="1600" height="813" fill="#0D1117"/>
+<rect x="50" y="22" width="1500" height="112" rx="12" fill="#161B22" stroke="#39D353" stroke-width="1.5"/>
+<text x="76" y="62" fill="#E6EDF3" font-size="27" font-weight="700">Layer 12 — Environment &amp; Process Control (EPCA)</text>
+<text x="76" y="91" fill="#8B949E" font-size="15">Separate environment, dependency, and network failures from code failures; run safely; enforce git and database rules.</text>
+<text x="76" y="117" fill="#39D353" font-size="13" font-weight="600">Bottlenecks: B68 B69 B70 B71 B72</text>
+<text x="1524" y="62" text-anchor="end" fill="#8B949E" font-size="13">Layer 12 of 15</text>
+<defs>
+<marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L0,10 L10,5 z" fill="#39D353"/></marker>
+<marker id="arrow-dim" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L0,10 L10,5 z" fill="#30363D"/></marker>
+</defs>
+<text x="50" y="172" fill="#8B949E" font-size="13" font-weight="600" letter-spacing="0.5">ERRORS, PROCESSES, AND FEASIBILITY</text>
+<rect x="50.0" y="190" width="481.3" height="148" rx="8" fill="#0D2A1A" stroke="#39D353" stroke-width="1.5"/>
+<circle cx="72.0" cy="215" r="11" fill="#39D353" fill-opacity="0.18" stroke="#39D353" stroke-width="1"/>
+<text x="72.0" y="219" text-anchor="middle" fill="#39D353" font-size="11" font-weight="700">1</text>
+<text x="90.0" y="220" fill="#39D353" font-size="15" font-weight="700">ESCE</text>
+<text x="519.3" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B68</text>
+<text x="66.0" y="247" fill="#B8C4D0" font-size="12.5">Classify error source:</text>
+<text x="66.0" y="268" fill="#B8C4D0" font-size="12.5">E env, D dependency, N network</text>
+<text x="66.0" y="289" fill="#B8C4D0" font-size="12.5">C code. Only C allows edit</text>
+<line x1="534.3" y1="264.0" x2="555.3" y2="264.0" stroke="#39D353" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="559.3" y="190" width="481.3" height="148" rx="8" fill="#0D2A1A" stroke="#39D353" stroke-width="1.5"/>
+<circle cx="581.3" cy="215" r="11" fill="#39D353" fill-opacity="0.18" stroke="#39D353" stroke-width="1"/>
+<text x="581.3" y="219" text-anchor="middle" fill="#39D353" font-size="11" font-weight="700">2</text>
+<text x="599.3" y="220" fill="#39D353" font-size="15" font-weight="700">PECL</text>
+<text x="1028.7" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B69</text>
+<text x="575.3" y="247" fill="#B8C4D0" font-size="12.5">ATOMIC / BUILD / INTERACTIVE / BACKGROUND</text>
+<text x="575.3" y="268" fill="#B8C4D0" font-size="12.5">Non-interactive flags injected</text>
+<text x="575.3" y="289" fill="#B8C4D0" font-size="12.5">Tiered timeouts, process registry</text>
+<line x1="1043.7" y1="264.0" x2="1064.7" y2="264.0" stroke="#39D353" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="1068.7" y="190" width="481.3" height="148" rx="8" fill="#0D2A1A" stroke="#39D353" stroke-width="1.5"/>
+<circle cx="1090.7" cy="215" r="11" fill="#39D353" fill-opacity="0.18" stroke="#39D353" stroke-width="1"/>
+<text x="1090.7" y="219" text-anchor="middle" fill="#39D353" font-size="11" font-weight="700">3</text>
+<text x="1108.7" y="220" fill="#39D353" font-size="15" font-weight="700">FPIDS</text>
+<text x="1538.0" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B70</text>
+<text x="1084.7" y="247" fill="#B8C4D0" font-size="12.5">Pre-task checks: permission,</text>
+<text x="1084.7" y="268" fill="#B8C4D0" font-size="12.5">deps, cycles, resources, API</text>
+<text x="1084.7" y="289" fill="#B8C4D0" font-size="12.5">Infeasible: clear evidence + halt</text>
+<text x="50" y="384" fill="#8B949E" font-size="13" font-weight="600" letter-spacing="0.5">GIT AND DATABASE DISCIPLINE</text>
+<rect x="50.0" y="402" width="736.0" height="148" rx="8" fill="#0D2A1A" stroke="#39D353" stroke-width="1.5"/>
+<circle cx="72.0" cy="427" r="11" fill="#39D353" fill-opacity="0.18" stroke="#39D353" stroke-width="1"/>
+<text x="72.0" y="431" text-anchor="middle" fill="#39D353" font-size="11" font-weight="700">4</text>
+<text x="90.0" y="432" fill="#39D353" font-size="15" font-weight="700">GDES</text>
+<text x="774.0" y="432" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B71</text>
+<text x="66.0" y="459" fill="#B8C4D0" font-size="12.5">Atomic commit, message rules</text>
+<text x="66.0" y="480" fill="#B8C4D0" font-size="12.5">Branch safety</text>
+<text x="66.0" y="501" fill="#B8C4D0" font-size="12.5">Never stage user hunks</text>
+<text x="66.0" y="522" fill="#B8C4D0" font-size="12.5">PR over 500 lines: warn</text>
+<line x1="789.0" y1="476.0" x2="810.0" y2="476.0" stroke="#39D353" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="814.0" y="402" width="736.0" height="148" rx="8" fill="#0D2A1A" stroke="#39D353" stroke-width="1.5"/>
+<circle cx="836.0" cy="427" r="11" fill="#39D353" fill-opacity="0.18" stroke="#39D353" stroke-width="1"/>
+<text x="836.0" y="431" text-anchor="middle" fill="#39D353" font-size="11" font-weight="700">5</text>
+<text x="854.0" y="432" fill="#39D353" font-size="15" font-weight="700">SAMI</text>
+<text x="1538.0" y="432" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B72</text>
+<text x="830.0" y="459" fill="#B8C4D0" font-size="12.5">Schema + migration graphs</text>
+<text x="830.0" y="480" fill="#B8C4D0" font-size="12.5">5 safety checks before apply</text>
+<text x="830.0" y="501" fill="#B8C4D0" font-size="12.5">ORM updates = MUST EDIT set</text>
+<rect x="50" y="586" width="1500" height="159" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+<text x="74" y="618" fill="#E6EDF3" font-size="16" font-weight="700">Key rules</text>
+<circle cx="82" cy="643" r="3" fill="#39D353"/>
+<text x="96" y="648" fill="#B8C4D0" font-size="13.5">Only code-class errors authorize a code edit.</text>
+<circle cx="82" cy="670" r="3" fill="#39D353"/>
+<text x="96" y="675" fill="#B8C4D0" font-size="13.5">No interactive commands; background processes cleaned at session end.</text>
+<circle cx="82" cy="697" r="3" fill="#39D353"/>
+<text x="96" y="702" fill="#B8C4D0" font-size="13.5">Infeasible tasks stop at once, before spending budget.</text>
+<text x="50" y="779" fill="#8B949E" font-size="12">Detailed design: docs/solutions/14-environment-process/shared-environment-process.md</text>
+<text x="1550" y="779" text-anchor="end" fill="#8B949E" font-size="12">Design only · numbers are source estimates</text>
+</svg>

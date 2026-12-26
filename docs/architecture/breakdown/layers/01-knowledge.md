@@ -1,5 +1,7 @@
 # Layer 1 — Knowledge Layer
 
+Image: [PNG](../images/layer-01-knowledge.png) · [SVG](../images/layer-01-knowledge.svg)
+
 Purpose: tell the agent what exists in the code without reading whole files or running broad searches.
 
 ```mermaid

@@ -1,5 +1,7 @@
 # Layer 2 — Session Intelligence Monitor (SIM)
 
+Image: [PNG](../images/layer-02-session-monitor.png) · [SVG](../images/layer-02-session-monitor.svg)
+
 Purpose: run fast checks on every turn, before the model acts, so the agent does not drift, loop, or stop too late.
 
 ```mermaid

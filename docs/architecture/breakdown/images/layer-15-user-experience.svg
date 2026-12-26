@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 813" width="1600" height="813" font-family="'Segoe UI', system-ui, -apple-system, sans-serif">
+<rect width="1600" height="813" fill="#0D1117"/>
+<rect x="50" y="22" width="1500" height="112" rx="12" fill="#161B22" stroke="#56D364" stroke-width="1.5"/>
+<text x="76" y="62" fill="#E6EDF3" font-size="27" font-weight="700">Layer 15 — User Experience Systems</text>
+<text x="76" y="91" fill="#8B949E" font-size="15">Make agent work clear, honest, low-effort, and visible in cost.</text>
+<text x="76" y="117" fill="#56D364" font-size="13" font-weight="600">Bottlenecks: B16–B24</text>
+<text x="1524" y="62" text-anchor="end" fill="#8B949E" font-size="13">Layer 15 of 15</text>
+<defs>
+<marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L0,10 L10,5 z" fill="#56D364"/></marker>
+<marker id="arrow-dim" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L0,10 L10,5 z" fill="#30363D"/></marker>
+</defs>
+<text x="50" y="172" fill="#8B949E" font-size="13" font-weight="600" letter-spacing="0.5">HONESTY AND SCOPE</text>
+<rect x="50.0" y="190" width="481.3" height="148" rx="8" fill="#0D2A1A" stroke="#56D364" stroke-width="1.5"/>
+<circle cx="72.0" cy="215" r="11" fill="#56D364" fill-opacity="0.18" stroke="#56D364" stroke-width="1"/>
+<text x="72.0" y="219" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">1</text>
+<text x="90.0" y="220" fill="#56D364" font-size="15" font-weight="700">MSCCP</text>
+<text x="519.3" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B16</text>
+<text x="66.0" y="247" fill="#B8C4D0" font-size="12.5">Confidence calibration</text>
+<text x="66.0" y="268" fill="#B8C4D0" font-size="12.5">State verified vs unverified</text>
+<line x1="534.3" y1="264.0" x2="555.3" y2="264.0" stroke="#56D364" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="559.3" y="190" width="481.3" height="148" rx="8" fill="#0D2A1A" stroke="#56D364" stroke-width="1.5"/>
+<circle cx="581.3" cy="215" r="11" fill="#56D364" fill-opacity="0.18" stroke="#56D364" stroke-width="1"/>
+<text x="581.3" y="219" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">2</text>
+<text x="599.3" y="220" fill="#56D364" font-size="15" font-weight="700">ERCP</text>
+<text x="1028.7" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B17</text>
+<text x="575.3" y="247" fill="#B8C4D0" font-size="12.5">Evidence-required completion</text>
+<text x="575.3" y="268" fill="#B8C4D0" font-size="12.5">CompletionEvidence package</text>
+<line x1="1043.7" y1="264.0" x2="1064.7" y2="264.0" stroke="#56D364" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="1068.7" y="190" width="481.3" height="148" rx="8" fill="#0D2A1A" stroke="#56D364" stroke-width="1.5"/>
+<circle cx="1090.7" cy="215" r="11" fill="#56D364" fill-opacity="0.18" stroke="#56D364" stroke-width="1"/>
+<text x="1090.7" y="219" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">3</text>
+<text x="1108.7" y="220" fill="#56D364" font-size="15" font-weight="700">DAEP + SSBD</text>
+<text x="1538.0" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B18 B19</text>
+<text x="1084.7" y="247" fill="#B8C4D0" font-size="12.5">No duplicate code</text>
+<text x="1084.7" y="268" fill="#B8C4D0" font-size="12.5">Stay inside requested scope</text>
+<text x="50" y="384" fill="#8B949E" font-size="13" font-weight="600" letter-spacing="0.5">EFFORT, SAFETY, AND COST VISIBILITY</text>
+<rect x="50.0" y="402" width="481.3" height="148" rx="8" fill="#0D2A1A" stroke="#56D364" stroke-width="1.5"/>
+<circle cx="72.0" cy="427" r="11" fill="#56D364" fill-opacity="0.18" stroke="#56D364" stroke-width="1"/>
+<text x="72.0" y="431" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">4</text>
+<text x="90.0" y="432" fill="#56D364" font-size="15" font-weight="700">ESPM + MACP</text>
+<text x="519.3" y="432" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B20 B21</text>
+<text x="66.0" y="459" fill="#B8C4D0" font-size="12.5">Session memory</text>
+<text x="66.0" y="480" fill="#B8C4D0" font-size="12.5">Fewer questions</text>
+<text x="66.0" y="501" fill="#B8C4D0" font-size="12.5">Protect attention</text>
+<line x1="534.3" y1="476.0" x2="555.3" y2="476.0" stroke="#56D364" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="559.3" y="402" width="481.3" height="148" rx="8" fill="#0D2A1A" stroke="#56D364" stroke-width="1.5"/>
+<circle cx="581.3" cy="427" r="11" fill="#56D364" fill-opacity="0.18" stroke="#56D364" stroke-width="1"/>
+<text x="581.3" y="431" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">5</text>
+<text x="599.3" y="432" fill="#56D364" font-size="15" font-weight="700">GHTDE</text>
+<text x="1028.7" y="432" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B22</text>
+<text x="575.3" y="459" fill="#B8C4D0" font-size="12.5">Split complex tasks</text>
+<text x="575.3" y="480" fill="#B8C4D0" font-size="12.5">Raise the size ceiling</text>
+<line x1="1043.7" y1="476.0" x2="1064.7" y2="476.0" stroke="#56D364" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="1068.7" y="402" width="481.3" height="148" rx="8" fill="#0D2A1A" stroke="#56D364" stroke-width="1.5"/>
+<circle cx="1090.7" cy="427" r="11" fill="#56D364" fill-opacity="0.18" stroke="#56D364" stroke-width="1"/>
+<text x="1090.7" y="431" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">6</text>
+<text x="1108.7" y="432" fill="#56D364" font-size="15" font-weight="700">TAAS + CTUD</text>
+<text x="1538.0" y="432" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B23 B24</text>
+<text x="1084.7" y="459" fill="#B8C4D0" font-size="12.5">Permission preview</text>
+<text x="1084.7" y="480" fill="#B8C4D0" font-size="12.5">Token + cost dashboard</text>
+<rect x="50" y="586" width="1500" height="159" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+<text x="74" y="618" fill="#E6EDF3" font-size="16" font-weight="700">Key rules</text>
+<circle cx="82" cy="643" r="3" fill="#56D364"/>
+<text x="96" y="648" fill="#B8C4D0" font-size="13.5">Report only what was verified; name what was not checked.</text>
+<circle cx="82" cy="670" r="3" fill="#56D364"/>
+<text x="96" y="675" fill="#B8C4D0" font-size="13.5">Confidence maps to evidence, not mood.</text>
+<circle cx="82" cy="697" r="3" fill="#56D364"/>
+<text x="96" y="702" fill="#B8C4D0" font-size="13.5">Cost and permission changes stay visible to the user.</text>
+<text x="50" y="779" fill="#8B949E" font-size="12">Detailed design: docs/solutions/03-user-experience/shared-integration.md</text>
+<text x="1550" y="779" text-anchor="end" fill="#8B949E" font-size="12">Design only · numbers are source estimates</text>
+</svg>

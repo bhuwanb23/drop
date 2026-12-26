@@ -1,5 +1,7 @@
 # Layer 10 — Edit Integrity Layer (EIL)
 
+Image: [PNG](../images/layer-10-edit-integrity.png) · [SVG](../images/layer-10-edit-integrity.svg)
+
 Purpose: wrap every `write_file` so the edit is safe, matches the file, keeps style, and ships no placeholder.
 
 ```mermaid

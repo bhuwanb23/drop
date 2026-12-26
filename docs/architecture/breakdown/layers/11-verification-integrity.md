@@ -1,5 +1,7 @@
 # Layer 11 — Verification Integrity System (VIS)
 
+Image: [PNG](../images/layer-11-verification-integrity.png) · [SVG](../images/layer-11-verification-integrity.svg)
+
 Purpose: make tests trustworthy. Stop weakened tests, sort real regressions from old failures, and block unproven claims.
 
 ```mermaid

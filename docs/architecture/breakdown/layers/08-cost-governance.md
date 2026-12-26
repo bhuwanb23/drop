@@ -1,5 +1,7 @@
 # Layer 8 — Cost Governance Layer (CGL)
 
+Image: [PNG](../images/layer-08-cost-governance.png) · [SVG](../images/layer-08-cost-governance.svg)
+
 Purpose: pick the cheapest model that can do the current phase, and stop runaway spend.
 
 ```mermaid

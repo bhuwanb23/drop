@@ -1,5 +1,7 @@
 # Layer 4 — Context Sovereignty Layer (CSL)
 
+Image: [PNG](../images/layer-04-context-sovereignty.png) · [SVG](../images/layer-04-context-sovereignty.svg)
+
 Purpose: keep the context window small, typed, and safe from loss during compaction.
 
 ```mermaid

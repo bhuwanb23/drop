@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 601" width="1600" height="601" font-family="'Segoe UI', system-ui, -apple-system, sans-serif">
+<rect width="1600" height="601" fill="#0D1117"/>
+<rect x="50" y="22" width="1500" height="112" rx="12" fill="#161B22" stroke="#F78166" stroke-width="1.5"/>
+<text x="76" y="62" fill="#E6EDF3" font-size="27" font-weight="700">Layer 11 — Verification Integrity System (VIS)</text>
+<text x="76" y="91" fill="#8B949E" font-size="15">Make tests trustworthy: stop weakened tests, sort real regressions from old failures, and block unproven claims.</text>
+<text x="76" y="117" fill="#F78166" font-size="13" font-weight="600">Bottlenecks: B65 B66 B67</text>
+<text x="1524" y="62" text-anchor="end" fill="#8B949E" font-size="13">Layer 11 of 15</text>
+<defs>
+<marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L0,10 L10,5 z" fill="#F78166"/></marker>
+<marker id="arrow-dim" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L0,10 L10,5 z" fill="#30363D"/></marker>
+</defs>
+<text x="50" y="172" fill="#8B949E" font-size="13" font-weight="600" letter-spacing="0.5">THREE GUARDS</text>
+<rect x="50.0" y="190" width="481.3" height="148" rx="8" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+<circle cx="72.0" cy="215" r="11" fill="#F78166" fill-opacity="0.18" stroke="#F78166" stroke-width="1"/>
+<text x="72.0" y="219" text-anchor="middle" fill="#F78166" font-size="11" font-weight="700">1</text>
+<text x="90.0" y="220" fill="#F78166" font-size="15" font-weight="700">TETIS</text>
+<text x="519.3" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B65</text>
+<text x="66.0" y="247" fill="#B8C4D0" font-size="12.5">Pre-task test baseline</text>
+<text x="66.0" y="268" fill="#B8C4D0" font-size="12.5">Classify test diff</text>
+<text x="66.0" y="289" fill="#B8C4D0" font-size="12.5">WEAKENING: BLOCK</text>
+<text x="66.0" y="310" fill="#B8C4D0" font-size="12.5">Protect CI files, mutation check</text>
+<line x1="534.3" y1="264.0" x2="555.3" y2="264.0" stroke="#F78166" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="559.3" y="190" width="481.3" height="148" rx="8" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+<circle cx="581.3" cy="215" r="11" fill="#F78166" fill-opacity="0.18" stroke="#F78166" stroke-width="1"/>
+<text x="581.3" y="219" text-anchor="middle" fill="#F78166" font-size="11" font-weight="700">2</text>
+<text x="599.3" y="220" fill="#F78166" font-size="15" font-weight="700">BARD</text>
+<text x="1028.7" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B66</text>
+<text x="575.3" y="247" fill="#B8C4D0" font-size="12.5">Run tests before edits</text>
+<text x="575.3" y="268" fill="#B8C4D0" font-size="12.5">NEW_FAILURE: fix</text>
+<text x="575.3" y="289" fill="#B8C4D0" font-size="12.5">PRE_EXISTING: ignore</text>
+<text x="575.3" y="310" fill="#B8C4D0" font-size="12.5">NEWLY_FLAKY: 3-run protocol</text>
+<line x1="1043.7" y1="264.0" x2="1064.7" y2="264.0" stroke="#F78166" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="1068.7" y="190" width="481.3" height="148" rx="8" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+<circle cx="1090.7" cy="215" r="11" fill="#F78166" fill-opacity="0.18" stroke="#F78166" stroke-width="1"/>
+<text x="1090.7" y="219" text-anchor="middle" fill="#F78166" font-size="11" font-weight="700">3</text>
+<text x="1108.7" y="220" fill="#F78166" font-size="15" font-weight="700">EOSB</text>
+<text x="1538.0" y="220" text-anchor="end" fill="#8B949E" font-size="11" font-weight="600">B67</text>
+<text x="1084.7" y="247" fill="#B8C4D0" font-size="12.5">Detect false pass claims</text>
+<text x="1084.7" y="268" fill="#B8C4D0" font-size="12.5">Detect dismissed errors</text>
+<text x="1084.7" y="289" fill="#B8C4D0" font-size="12.5">Detect confidence pressure</text>
+<text x="1084.7" y="310" fill="#B8C4D0" font-size="12.5">Require re-run with evidence</text>
+<rect x="50" y="374" width="1500" height="159" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+<text x="74" y="406" fill="#E6EDF3" font-size="16" font-weight="700">Key rules</text>
+<circle cx="82" cy="431" r="3" fill="#F78166"/>
+<text x="96" y="436" fill="#B8C4D0" font-size="13.5">The baseline is ground truth, not code guessing.</text>
+<circle cx="82" cy="458" r="3" fill="#F78166"/>
+<text x="96" y="463" fill="#B8C4D0" font-size="13.5">A pass needs a tool trace, not words.</text>
+<circle cx="82" cy="485" r="3" fill="#F78166"/>
+<text x="96" y="490" fill="#B8C4D0" font-size="13.5">For concurrent code, tests must fail when a lock is removed.</text>
+<text x="50" y="567" fill="#8B949E" font-size="12">Detailed design: docs/solutions/13-verification-integrity/shared-verification-integrity.md</text>
+<text x="1550" y="567" text-anchor="end" fill="#8B949E" font-size="12">Design only · numbers are source estimates</text>
+</svg>

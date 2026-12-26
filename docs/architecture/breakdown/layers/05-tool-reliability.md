@@ -1,5 +1,7 @@
 # Layer 5 — Tool Reliability Layer (TRL)
 
+Image: [PNG](../images/layer-05-tool-reliability.png) · [SVG](../images/layer-05-tool-reliability.svg)
+
 Purpose: validate every tool call before it runs and check that the model uses the result.
 
 ```mermaid

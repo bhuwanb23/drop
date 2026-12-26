@@ -1,5 +1,7 @@
 # Layer 3 — Phased Harness Architecture (PHA)
 
+Image: [PNG](../images/layer-03-phased-harness.png) · [SVG](../images/layer-03-phased-harness.svg)
+
 Purpose: run the task in four bounded phases instead of one open-ended chat.
 
 ```mermaid

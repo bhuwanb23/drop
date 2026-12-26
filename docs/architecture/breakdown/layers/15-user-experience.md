@@ -1,5 +1,7 @@
 # Layer 15 — User Experience Systems
 
+Image: [PNG](../images/layer-15-user-experience.png) · [SVG](../images/layer-15-user-experience.svg)
+
 Purpose: make agent work clear, honest, low-effort, and visible in cost.
 
 ```mermaid
