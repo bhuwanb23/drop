@@ -54,7 +54,18 @@ Design solutions per bottleneck. One file per bottleneck, grouped by category.
 | B27 | `04-harness-and-infrastructure/B27-adaptive-termination.md` |
 | shared | `04-harness-and-infrastructure/shared-unified-harness.md` |
 
+## Category 5: Developer-agent misalignment (B28–B32)
+
+| ID | File |
+| --- | --- |
+| B28 | `05-developer-agent-misalignment/B28-request-boundary.md` |
+| B29 | `05-developer-agent-misalignment/B29-constraint-registry.md` |
+| B30 | `05-developer-agent-misalignment/B30-instruction-anchoring.md` |
+| B31 | `05-developer-agent-misalignment/B31-definition-of-done.md` |
+| B32 | `05-developer-agent-misalignment/B32-ambiguity-detector.md` |
+| shared | `05-developer-agent-misalignment/shared-intent-alignment.md` |
+
 ## Pending
 
-- Category 5: Developer-agent misalignment (B28–B32)
-- Categories 6–15: not yet covered
+- Category 6: Tool-use failures (B33–B36)
+- Categories 7–15: not yet covered

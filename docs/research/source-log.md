@@ -13,3 +13,4 @@ Where each pasted response was stored. Split by category per `PROCESS.md`.
 | 7 | Solution architecture for Category 2 (B09–B15) | `solutions/02-reasoning-and-intelligence/` (one file per bottleneck, B09 expanded split, + shared control plane) |
 | 8 | Solution architecture for Category 3 (B16–B24) | `solutions/03-user-experience/` (one file per bottleneck + shared integration map) |
 | 9 | Solution architecture for Category 4 (B25–B27) | `solutions/04-harness-and-infrastructure/` (B25, B26, B27 + unified harness) |
+| 10 | Solution architecture for Category 5 (B28–B32) | `solutions/05-developer-agent-misalignment/` (B28–B32 + shared intent alignment layer) |
