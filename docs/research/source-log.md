@@ -12,3 +12,4 @@ Where each pasted response was stored. Split by category per `PROCESS.md`.
 | 6 | Solution architecture for Category 1 (B01–B08) | `solutions/01-token-and-cost/` (one file per bottleneck + shared architecture) |
 | 7 | Solution architecture for Category 2 (B09–B15) | `solutions/02-reasoning-and-intelligence/` (one file per bottleneck, B09 expanded split, + shared control plane) |
 | 8 | Solution architecture for Category 3 (B16–B24) | `solutions/03-user-experience/` (one file per bottleneck + shared integration map) |
+| 9 | Solution architecture for Category 4 (B25–B27) | `solutions/04-harness-and-infrastructure/` (B25, B26, B27 + unified harness) |

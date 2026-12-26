@@ -45,7 +45,16 @@ Design solutions per bottleneck. One file per bottleneck, grouped by category.
 | B24 | `03-user-experience/B24-token-dashboard.md` |
 | shared | `03-user-experience/shared-integration.md` |
 
+## Category 4: Harness and infrastructure (B25–B27)
+
+| ID | File |
+| --- | --- |
+| B25 | `04-harness-and-infrastructure/B25-phased-harness.md` |
+| B26 | `04-harness-and-infrastructure/B26-typed-contracts.md` |
+| B27 | `04-harness-and-infrastructure/B27-adaptive-termination.md` |
+| shared | `04-harness-and-infrastructure/shared-unified-harness.md` |
+
 ## Pending
 
-- Category 4: Harness and infrastructure (B25–B27)
-- Categories 5–15: not yet covered
+- Category 5: Developer-agent misalignment (B28–B32)
+- Categories 6–15: not yet covered
