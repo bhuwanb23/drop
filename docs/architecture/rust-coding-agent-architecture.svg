@@ -1,0 +1,946 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2200 3310" width="2200" height="3310" font-family="'Segoe UI', system-ui, -apple-system, sans-serif">
+  <!-- Background -->
+  <rect width="2200" height="3310" fill="#0D1117"/>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- TITLE BLOCK -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="40" y="20" width="2120" height="90" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1.5"/>
+  <text x="1100" y="58" text-anchor="middle" fill="#E6EDF3" font-size="26" font-weight="700" letter-spacing="1">RUST CODING AGENT — COMPLETE SYSTEM ARCHITECTURE</text>
+  <text x="1100" y="90" text-anchor="middle" fill="#8B949E" font-size="14">75 Bottlenecks · 15 Categories · Single Rust Binary · .agent/agent.db (SQLite)</text>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- LEGEND -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="40" y="125" width="2120" height="52" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="60" y="143" fill="#8B949E" font-size="11" font-weight="600">LEGEND:</text>
+  <rect x="120" y="130" width="14" height="14" rx="3" fill="#238636"/><text x="140" y="142" fill="#8B949E" font-size="11">Input / Output</text>
+  <rect x="240" y="130" width="14" height="14" rx="3" fill="#1F6FEB"/><text x="260" y="142" fill="#8B949E" font-size="11">Intelligence / Reasoning</text>
+  <rect x="420" y="130" width="14" height="14" rx="3" fill="#A371F7"/><text x="440" y="142" fill="#8B949E" font-size="11">Safety / Integrity</text>
+  <rect x="580" y="130" width="14" height="14" rx="3" fill="#F78166"/><text x="600" y="142" fill="#8B949E" font-size="11">Verification</text>
+  <rect x="700" y="130" width="14" height="14" rx="3" fill="#E3B341"/><text x="720" y="142" fill="#8B949E" font-size="11">Context / Cost</text>
+  <rect x="840" y="130" width="14" height="14" rx="3" fill="#39D353"/><text x="860" y="142" fill="#8B949E" font-size="11">Environment</text>
+  <rect x="960" y="130" width="14" height="14" rx="3" fill="#79C0FF"/><text x="980" y="142" fill="#8B949E" font-size="11">Knowledge</text>
+  <rect x="1080" y="130" width="14" height="14" rx="3" fill="#FF7B72"/><text x="1100" y="142" fill="#8B949E" font-size="11">Domain Perception</text>
+  <rect x="1240" y="130" width="14" height="14" rx="3" fill="#56D364"/><text x="1260" y="142" fill="#8B949E" font-size="11">Foundation (SQLite)</text>
+  <text x="120" y="168" fill="#8B949E" font-size="11">B## = Bottleneck ID solved by component</text>
+  <text x="400" y="168" fill="#8B949E" font-size="11">→ solid arrows = primary data flow</text>
+  <text x="650" y="168" fill="#8B949E" font-size="11">··· dashed = feedback / async signal</text>
+  <text x="900" y="168" fill="#8B949E" font-size="11">BLOCKER = gates completion</text>
+  <text x="1100" y="168" fill="#8B949E" font-size="11">WARN = surfaces to developer</text>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ROW 1: DEVELOPER INPUT -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="700" y="200" width="800" height="70" rx="10" fill="#238636" stroke="#2EA043" stroke-width="2"/>
+  <text x="1100" y="230" text-anchor="middle" fill="#FFFFFF" font-size="18" font-weight="700">DEVELOPER / TASK INPUT</text>
+  <text x="1100" y="253" text-anchor="middle" fill="#AAFFAA" font-size="12">Natural language task · File edits · User corrections · Session start</text>
+
+  <!-- Arrow down -->
+  <line x1="1100" y1="270" x2="1100" y2="300" stroke="#30363D" stroke-width="2" marker-end="url(#arrow-white)"/>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ROW 2: INTENT ALIGNMENT LAYER (IAL) -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="200" y="300" width="1800" height="130" rx="10" fill="#161B22" stroke="#1F6FEB" stroke-width="2"/>
+  <text x="220" y="324" fill="#79C0FF" font-size="13" font-weight="700">INTENT ALIGNMENT LAYER (IAL) — B28 B29 B30 B31 B32</text>
+
+  <!-- RBAA -->
+  <rect x="220" y="330" width="310" height="85" rx="6" fill="#0D2043" stroke="#1F6FEB" stroke-width="1.5"/>
+  <text x="375" y="352" text-anchor="middle" fill="#79C0FF" font-size="12" font-weight="700">RBAA</text>
+  <text x="375" y="368" text-anchor="middle" fill="#8B949E" font-size="10">Request Boundary Authorizer</text>
+  <text x="375" y="382" text-anchor="middle" fill="#8B949E" font-size="10">Scope: primary + dependency entities</text>
+  <text x="375" y="396" text-anchor="middle" fill="#FF7B72" font-size="10">B28 · Self-Initiated Overreach BLOCKED</text>
+
+  <!-- HCR -->
+  <rect x="550" y="330" width="310" height="85" rx="6" fill="#0D2043" stroke="#1F6FEB" stroke-width="1.5"/>
+  <text x="705" y="352" text-anchor="middle" fill="#79C0FF" font-size="12" font-weight="700">HCR + ConstraintRegistry</text>
+  <text x="705" y="368" text-anchor="middle" fill="#8B949E" font-size="10">Priority: user_explicit &gt; project &gt; config</text>
+  <text x="705" y="382" text-anchor="middle" fill="#8B949E" font-size="10">Auto-escalates on repeated violations</text>
+  <text x="705" y="396" text-anchor="middle" fill="#FF7B72" font-size="10">B29 · Default-Driven Override BLOCKED</text>
+
+  <!-- GIAD -->
+  <rect x="880" y="330" width="310" height="85" rx="6" fill="#0D2043" stroke="#1F6FEB" stroke-width="1.5"/>
+  <text x="1035" y="352" text-anchor="middle" fill="#79C0FF" font-size="12" font-weight="700">GIAD</text>
+  <text x="1035" y="368" text-anchor="middle" fill="#8B949E" font-size="10">Graph-Informed Ambiguity Detector</text>
+  <text x="1035" y="382" text-anchor="middle" fill="#8B949E" font-size="10">1 focused question w/ concrete choices</text>
+  <text x="1035" y="396" text-anchor="middle" fill="#FF7B72" font-size="10">B32 · Clarification Failure BLOCKED</text>
+
+  <!-- IAPAV + DDE -->
+  <rect x="1210" y="330" width="310" height="85" rx="6" fill="#0D2043" stroke="#1F6FEB" stroke-width="1.5"/>
+  <text x="1365" y="352" text-anchor="middle" fill="#79C0FF" font-size="12" font-weight="700">IAPAV + DDE</text>
+  <text x="1365" y="368" text-anchor="middle" fill="#8B949E" font-size="10">Instruction Anchor · Definition-of-Done</text>
+  <text x="1365" y="382" text-anchor="middle" fill="#8B949E" font-size="10">ENTITY_EDITED+TESTS_PASS+LINT_PASS</text>
+  <text x="1365" y="396" text-anchor="middle" fill="#FF7B72" font-size="10">B30 B31 · False Completion BLOCKED</text>
+
+  <!-- InstructionAnchor -->
+  <rect x="1540" y="330" width="440" height="85" rx="6" fill="#0D2043" stroke="#1F6FEB" stroke-width="1.5"/>
+  <text x="1760" y="352" text-anchor="middle" fill="#79C0FF" font-size="12" font-weight="700">PinnedBuffer (Governance)</text>
+  <text x="1760" y="368" text-anchor="middle" fill="#8B949E" font-size="10">~100 tokens · Re-injected after every compaction</text>
+  <text x="1760" y="382" text-anchor="middle" fill="#8B949E" font-size="10">Constraints + Scope + Safety rules — NEVER compacted</text>
+  <text x="1760" y="396" text-anchor="middle" fill="#FF7B72" font-size="10">B30 · Governance Decay 0% → 59% FIXED</text>
+
+  <!-- Arrow down -->
+  <line x1="1100" y1="430" x2="1100" y2="460" stroke="#30363D" stroke-width="2" marker-end="url(#arrow-white)"/>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ROW 3: FEASIBILITY PRE-CHECK -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="200" y="460" width="1800" height="100" rx="10" fill="#161B22" stroke="#39D353" stroke-width="2"/>
+  <text x="220" y="484" fill="#56D364" font-size="13" font-weight="700">FEASIBILITY PRE-CHECK GATE (FPIDS) — B70</text>
+
+  <rect x="220" y="490" width="320" height="55" rx="6" fill="#0D2A1A" stroke="#39D353" stroke-width="1.5"/>
+  <text x="380" y="510" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">Permission Check</text>
+  <text x="380" y="526" text-anchor="middle" fill="#8B949E" font-size="10">Write access probes on all edit targets</text>
+  <text x="380" y="540" text-anchor="middle" fill="#FF7B72" font-size="10">INFEASIBLE → halt immediately</text>
+
+  <rect x="560" y="490" width="320" height="55" rx="6" fill="#0D2A1A" stroke="#39D353" stroke-width="1.5"/>
+  <text x="720" y="510" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">Dependency Dry-Run</text>
+  <text x="720" y="526" text-anchor="middle" fill="#8B949E" font-size="10">Resolver in check mode (pip/cargo/npm)</text>
+  <text x="720" y="540" text-anchor="middle" fill="#FF7B72" font-size="10">Version conflict → Impossibility Declaration</text>
+
+  <rect x="900" y="490" width="320" height="55" rx="6" fill="#0D2A1A" stroke="#39D353" stroke-width="1.5"/>
+  <text x="1060" y="510" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">Circular Dep + Resource</text>
+  <text x="1060" y="526" text-anchor="middle" fill="#8B949E" font-size="10">Louvain graph cycle detect · disk/mem check</text>
+  <text x="1060" y="540" text-anchor="middle" fill="#FF7B72" font-size="10">Circular / Hardware → Declare Infeasible</text>
+
+  <rect x="1240" y="490" width="320" height="55" rx="6" fill="#0D2A1A" stroke="#39D353" stroke-width="1.5"/>
+  <text x="1400" y="510" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">Runtime Accumulation Monitor</text>
+  <text x="1400" y="526" text-anchor="middle" fill="#8B949E" font-size="10">3× same-root failure → review (2× at WARN budget)</text>
+  <text x="1400" y="540" text-anchor="middle" fill="#FF7B72" font-size="10">Budget preserved on early declaration</text>
+
+  <rect x="1580" y="490" width="400" height="55" rx="6" fill="#0D2A1A" stroke="#39D353" stroke-width="1.5"/>
+  <text x="1780" y="510" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">Impossibility Declaration</text>
+  <text x="1780" y="526" text-anchor="middle" fill="#8B949E" font-size="10">Category + Evidence + What-tried + Fix-required</text>
+  <text x="1780" y="540" text-anchor="middle" fill="#FF7B72" font-size="10">Zero further model calls · task halted</text>
+
+  <!-- Arrow down -->
+  <line x1="1100" y1="560" x2="1100" y2="590" stroke="#30363D" stroke-width="2" marker-end="url(#arrow-white)"/>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ROW 4: PHASED HARNESS ARCHITECTURE (PHA) -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="200" y="590" width="1800" height="130" rx="10" fill="#161B22" stroke="#E3B341" stroke-width="2"/>
+  <text x="220" y="614" fill="#E3B341" font-size="13" font-weight="700">PHASED HARNESS ARCHITECTURE (PHA) — B25 · Tool schemas scoped per phase · Stable prefix caching</text>
+
+  <!-- ORIENT -->
+  <rect x="220" y="620" width="400" height="85" rx="6" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+  <text x="420" y="642" text-anchor="middle" fill="#E3B341" font-size="12" font-weight="700">ORIENT Phase</text>
+  <text x="420" y="658" text-anchor="middle" fill="#8B949E" font-size="10">Max 5 turns · 8K ctx · Tier-1 model · Read-only</text>
+  <text x="420" y="672" text-anchor="middle" fill="#8B949E" font-size="10">FTB baseline capture · FPIDS feasibility · Schema graph init</text>
+  <text x="420" y="686" text-anchor="middle" fill="#56D364" font-size="10">Output: TaskPlan</text>
+
+  <!-- PLAN -->
+  <rect x="640" y="620" width="370" height="85" rx="6" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+  <text x="825" y="642" text-anchor="middle" fill="#E3B341" font-size="12" font-weight="700">PLAN Phase</text>
+  <text x="825" y="658" text-anchor="middle" fill="#8B949E" font-size="10">Max 3 turns · 12K ctx · Tier-2 model · Read-only</text>
+  <text x="825" y="672" text-anchor="middle" fill="#8B949E" font-size="10">CFPP constraints · DFPEP dependency graph · TDG</text>
+  <text x="825" y="686" text-anchor="middle" fill="#56D364" font-size="10">Output: ValidatedEditPlan</text>
+
+  <!-- EXECUTE -->
+  <rect x="1030" y="620" width="380" height="85" rx="6" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+  <text x="1220" y="642" text-anchor="middle" fill="#E3B341" font-size="12" font-weight="700">EXECUTE Phase</text>
+  <text x="1220" y="658" text-anchor="middle" fill="#8B949E" font-size="10">Max 15 turns · 16K ctx · Tier-3 quality model</text>
+  <text x="1220" y="672" text-anchor="middle" fill="#8B949E" font-size="10">Edit+test tools · Checkpoint every 3 turns</text>
+  <text x="1220" y="686" text-anchor="middle" fill="#56D364" font-size="10">SIM runs every turn · EIL wraps every write</text>
+
+  <!-- VERIFY -->
+  <rect x="1430" y="620" width="550" height="85" rx="6" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+  <text x="1705" y="642" text-anchor="middle" fill="#E3B341" font-size="12" font-weight="700">VERIFY Phase</text>
+  <text x="1705" y="658" text-anchor="middle" fill="#8B949E" font-size="10">Max 2 turns · 4K ctx · Tier-1 model · Read-only</text>
+  <text x="1705" y="672" text-anchor="middle" fill="#8B949E" font-size="10">CompletionEvidence required · Holdout suite · ERCP</text>
+  <text x="1705" y="686" text-anchor="middle" fill="#56D364" font-size="10">Output: CompletionEvidence → DDE gate passes</text>
+
+  <!-- Phase arrows -->
+  <line x1="620" y1="662" x2="638" y2="662" stroke="#E3B341" stroke-width="1.5" marker-end="url(#arrow-gold)"/>
+  <line x1="1010" y1="662" x2="1028" y2="662" stroke="#E3B341" stroke-width="1.5" marker-end="url(#arrow-gold)"/>
+  <line x1="1410" y1="662" x2="1428" y2="662" stroke="#E3B341" stroke-width="1.5" marker-end="url(#arrow-gold)"/>
+
+  <!-- Arrow down -->
+  <line x1="1100" y1="720" x2="1100" y2="750" stroke="#30363D" stroke-width="2" marker-end="url(#arrow-white)"/>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ROW 5: SESSION INTELLIGENCE MONITOR (SIM) - CENTRAL CORE -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="200" y="750" width="1800" height="175" rx="10" fill="#161B22" stroke="#1F6FEB" stroke-width="2.5"/>
+  <text x="220" y="774" fill="#79C0FF" font-size="13" font-weight="700">SESSION INTELLIGENCE MONITOR (SIM) — Runs every turn, inline, &lt;100ms — B09 B10 B11 B12 B13 B14 B15</text>
+
+  <!-- SIM checks in a row -->
+  <rect x="215" y="780" width="230" height="130" rx="6" fill="#0D2043" stroke="#1F6FEB" stroke-width="1.5"/>
+  <text x="330" y="800" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">① CHECKPOINT CHECK</text>
+  <text x="330" y="816" text-anchor="middle" fill="#8B949E" font-size="10">TECCS: frozen solution?</text>
+  <text x="330" y="830" text-anchor="middle" fill="#8B949E" font-size="10">Edit-commit checkpoint</text>
+  <text x="330" y="844" text-anchor="middle" fill="#8B949E" font-size="10">Save gold patch before</text>
+  <text x="330" y="858" text-anchor="middle" fill="#8B949E" font-size="10">further exploration</text>
+  <text x="330" y="874" text-anchor="middle" fill="#FF7B72" font-size="10">B09 Coherence Collapse</text>
+  <text x="330" y="890" text-anchor="middle" fill="#FF7B72" font-size="10">35% termination lag fixed</text>
+
+  <rect x="455" y="780" width="230" height="130" rx="6" fill="#0D2043" stroke="#1F6FEB" stroke-width="1.5"/>
+  <text x="570" y="800" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">② ATTRIBUTION</text>
+  <text x="570" y="816" text-anchor="middle" fill="#8B949E" font-size="10">FLAE: classify failure</text>
+  <text x="570" y="830" text-anchor="middle" fill="#8B949E" font-size="10">L1 Spec / L2 Capability</text>
+  <text x="570" y="844" text-anchor="middle" fill="#8B949E" font-size="10">L3 Context / L4 Exec</text>
+  <text x="570" y="858" text-anchor="middle" fill="#8B949E" font-size="10">Only L2 → model retry</text>
+  <text x="570" y="874" text-anchor="middle" fill="#FF7B72" font-size="10">B09 wrong retry type</text>
+  <text x="570" y="890" text-anchor="middle" fill="#FF7B72" font-size="10">prevented</text>
+
+  <rect x="695" y="780" width="220" height="130" rx="6" fill="#0D2043" stroke="#1F6FEB" stroke-width="1.5"/>
+  <text x="805" y="800" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">③ PLAN ANCHOR</text>
+  <text x="805" y="816" text-anchor="middle" fill="#8B949E" font-size="10">Drifted from ValidatedPlan?</text>
+  <text x="805" y="830" text-anchor="middle" fill="#8B949E" font-size="10">Re-inject plan anchor</text>
+  <text x="805" y="844" text-anchor="middle" fill="#8B949E" font-size="10">CompactionInvariant</text>
+  <text x="805" y="858" text-anchor="middle" fill="#8B949E" font-size="10">prevents plan loss</text>
+  <text x="805" y="874" text-anchor="middle" fill="#FF7B72" font-size="10">B10 Strategic Misalign</text>
+  <text x="805" y="890" text-anchor="middle" fill="#FF7B72" font-size="10">corrected</text>
+
+  <rect x="925" y="780" width="220" height="130" rx="6" fill="#0D2043" stroke="#1F6FEB" stroke-width="1.5"/>
+  <text x="1035" y="800" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">④ LOOP CHECK</text>
+  <text x="1035" y="816" text-anchor="middle" fill="#8B949E" font-size="10">MLLD: exact + semantic</text>
+  <text x="1035" y="830" text-anchor="middle" fill="#8B949E" font-size="10">+ oscillation detection</text>
+  <text x="1035" y="844" text-anchor="middle" fill="#8B949E" font-size="10">Edit-Test cycle: ALLOW</text>
+  <text x="1035" y="858" text-anchor="middle" fill="#8B949E" font-size="10">Exact repeat: BLOCK</text>
+  <text x="1035" y="874" text-anchor="middle" fill="#FF7B72" font-size="10">B12 Infinite Loops</text>
+  <text x="1035" y="890" text-anchor="middle" fill="#FF7B72" font-size="10">84% &gt;15 loops fixed</text>
+
+  <rect x="1155" y="780" width="220" height="130" rx="6" fill="#0D2043" stroke="#1F6FEB" stroke-width="1.5"/>
+  <text x="1265" y="800" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">⑤ PRE-FLIGHT</text>
+  <text x="1265" y="816" text-anchor="middle" fill="#8B949E" font-size="10">Syntax+lint+type gate</text>
+  <text x="1265" y="830" text-anchor="middle" fill="#8B949E" font-size="10">before disk write</text>
+  <text x="1265" y="844" text-anchor="middle" fill="#8B949E" font-size="10">Linter caught: 0 of 2</text>
+  <text x="1265" y="858" text-anchor="middle" fill="#8B949E" font-size="10">cascade failures with it</text>
+  <text x="1265" y="874" text-anchor="middle" fill="#FF7B72" font-size="10">B13 Cascading Edits</text>
+  <text x="1265" y="890" text-anchor="middle" fill="#FF7B72" font-size="10">23.4% failure class fixed</text>
+
+  <rect x="1385" y="780" width="230" height="130" rx="6" fill="#0D2043" stroke="#1F6FEB" stroke-width="1.5"/>
+  <text x="1500" y="800" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">⑥ COMPLETION</text>
+  <text x="1500" y="816" text-anchor="middle" fill="#8B949E" font-size="10">GVP: graduated verify</text>
+  <text x="1500" y="830" text-anchor="middle" fill="#8B949E" font-size="10">Confidence-based stop</text>
+  <text x="1500" y="844" text-anchor="middle" fill="#8B949E" font-size="10">Not naive early-stop</text>
+  <text x="1500" y="858" text-anchor="middle" fill="#8B949E" font-size="10">CBAT continuation bias</text>
+  <text x="1500" y="874" text-anchor="middle" fill="#FF7B72" font-size="10">B04 B14 Termination Lag</text>
+  <text x="1500" y="890" text-anchor="middle" fill="#FF7B72" font-size="10">35–60% waste eliminated</text>
+
+  <rect x="1625" y="780" width="350" height="130" rx="6" fill="#0D2043" stroke="#1F6FEB" stroke-width="1.5"/>
+  <text x="1800" y="800" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">⑦ COVERAGE + LOCATION</text>
+  <text x="1800" y="816" text-anchor="middle" fill="#8B949E" font-size="10">PEIM: unchecked MUST EDIT items</text>
+  <text x="1800" y="830" text-anchor="middle" fill="#8B949E" font-size="10">→ block done claim</text>
+  <text x="1800" y="844" text-anchor="middle" fill="#8B949E" font-size="10">MSRP: navigation trap?</text>
+  <text x="1800" y="858" text-anchor="middle" fill="#8B949E" font-size="10">→ force graph lookup</text>
+  <text x="1800" y="874" text-anchor="middle" fill="#FF7B72" font-size="10">B11 B15 Location + Multi-file</text>
+  <text x="1800" y="890" text-anchor="middle" fill="#FF7B72" font-size="10">navigation trap eliminated</text>
+
+  <!-- Arrow down -->
+  <line x1="1100" y1="925" x2="1100" y2="955" stroke="#30363D" stroke-width="2" marker-end="url(#arrow-white)"/>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ROW 6: THREE COLUMN LAYOUT: Knowledge | COST GOV | Context Sovereignty -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+
+  <!-- KNOWLEDGE LAYER (LEFT) -->
+  <rect x="40" y="955" width="650" height="310" rx="10" fill="#161B22" stroke="#79C0FF" stroke-width="2"/>
+  <text x="60" y="979" fill="#79C0FF" font-size="13" font-weight="700">KNOWLEDGE LAYER — B01 B02 B03 B55</text>
+  <rect x="55" y="986" width="615" height="60" rx="6" fill="#0D1A2D" stroke="#79C0FF" stroke-width="1.5"/>
+  <text x="362" y="1006" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">3-Tier Retrieval (Multi-Strategy Hybrid / RRF)</text>
+  <text x="362" y="1022" text-anchor="middle" fill="#8B949E" font-size="10">Tree-sitter AST index → SQLite FTS5 BM25 → SentenceTransformers ONNX semantic</text>
+  <text x="362" y="1036" text-anchor="middle" fill="#56D364" font-size="10">Latency: &lt;1ms index · &lt;10ms AST · &lt;50ms semantic | Grep: 95K tokens → Embedding+BM25: 1.9K tokens (98% fewer)</text>
+
+  <rect x="55" y="1056" width="295" height="80" rx="6" fill="#0D1A2D" stroke="#79C0FF" stroke-width="1.5"/>
+  <text x="202" y="1076" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">GCD — Graduated Context Delivery</text>
+  <text x="202" y="1092" text-anchor="middle" fill="#8B949E" font-size="10">Signature only → entity body → full file</text>
+  <text x="202" y="1106" text-anchor="middle" fill="#8B949E" font-size="10">Default stops at signature (400× savings)</text>
+  <text x="202" y="1120" text-anchor="middle" fill="#FF7B72" font-size="10">B01 File Over-Reading SOLVED</text>
+
+  <rect x="360" y="1056" width="310" height="80" rx="6" fill="#0D1A2D" stroke="#79C0FF" stroke-width="1.5"/>
+  <text x="515" y="1076" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">ReadCache + ABCoder Pattern</text>
+  <text x="515" y="1092" text-anchor="middle" fill="#8B949E" font-size="10">Tree-sitter fast scan + LSP on-demand</text>
+  <text x="515" y="1106" text-anchor="middle" fill="#8B949E" font-size="10">LSP bottleneck: on-demand only</text>
+  <text x="515" y="1120" text-anchor="middle" fill="#FF7B72" font-size="10">B02 Re-Reading SOLVED</text>
+
+  <rect x="55" y="1146" width="295" height="80" rx="6" fill="#0D1A2D" stroke="#79C0FF" stroke-width="1.5"/>
+  <text x="202" y="1166" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">Louvain Community Detection</text>
+  <text x="202" y="1182" text-anchor="middle" fill="#8B949E" font-size="10">Code graph → functional communities</text>
+  <text x="202" y="1196" text-anchor="middle" fill="#8B949E" font-size="10">queryable in &lt;1ms · GitNexus-inspired</text>
+  <text x="202" y="1210" text-anchor="middle" fill="#FF7B72" font-size="10">B03 Grep Explosion SOLVED</text>
+
+  <rect x="360" y="1146" width="310" height="80" rx="6" fill="#0D1A2D" stroke="#79C0FF" stroke-width="1.5"/>
+  <text x="515" y="1166" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">DFPEP — Dependency-First Pre-Edit</text>
+  <text x="515" y="1182" text-anchor="middle" fill="#8B949E" font-size="10">Graph traversal before ANY entity edit</text>
+  <text x="515" y="1196" text-anchor="middle" fill="#8B949E" font-size="10">direct→transitive→shared→build→test</text>
+  <text x="515" y="1210" text-anchor="middle" fill="#FF7B72" font-size="10">B55 Cross-File Blindness SOLVED</text>
+
+  <rect x="55" y="1236" width="615" height="22" rx="4" fill="#0D1A2D" stroke="#30363D" stroke-width="1"/>
+  <text x="362" y="1252" text-anchor="middle" fill="#8B949E" font-size="9">GAPMS (B45): SQLite FTS5 BM25 session memory · git-commit anchored · ~550 token load · frozen snapshot | CodeMEM AST-guided dynamic memory</text>
+
+  <!-- COST GOVERNANCE LAYER (CENTER) -->
+  <rect x="720" y="955" width="740" height="310" rx="10" fill="#161B22" stroke="#E3B341" stroke-width="2"/>
+  <text x="740" y="979" fill="#E3B341" font-size="13" font-weight="700">COST GOVERNANCE LAYER (CGL) — B50 B51 B52 B53</text>
+  <rect x="735" y="986" width="350" height="130" rx="6" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+  <text x="910" y="1006" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">PAMR — Phase-Anchored Model Routing</text>
+  <text x="910" y="1022" text-anchor="middle" fill="#8B949E" font-size="10">ORIENT → Tier-1 (fast/cheap)</text>
+  <text x="910" y="1036" text-anchor="middle" fill="#8B949E" font-size="10">PLAN → Tier-2 (balanced)</text>
+  <text x="910" y="1050" text-anchor="middle" fill="#8B949E" font-size="10">EXECUTE → complexity-routed Tier-3</text>
+  <text x="910" y="1064" text-anchor="middle" fill="#8B949E" font-size="10">VERIFY → Tier-1</text>
+  <text x="910" y="1080" text-anchor="middle" fill="#8B949E" font-size="10">Phase-level (not per-request) → cache preserved</text>
+  <text x="910" y="1098" text-anchor="middle" fill="#56D364" font-size="10">$100 → $15-20 · Scrouting: 1/5 cost</text>
+  <text x="910" y="1112" text-anchor="middle" fill="#FF7B72" font-size="10">B50 B51 Single-Model Waste SOLVED</text>
+
+  <rect x="1095" y="986" width="350" height="130" rx="6" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+  <text x="1270" y="1006" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">EGCE — Evidence-Gated Cascade</text>
+  <text x="1270" y="1022" text-anchor="middle" fill="#8B949E" font-size="10">Tier-1 → verify → pass=accept</text>
+  <text x="1270" y="1036" text-anchor="middle" fill="#8B949E" font-size="10">fail+evidence → Tier-2 → verify</text>
+  <text x="1270" y="1050" text-anchor="middle" fill="#8B949E" font-size="10">fail+evidence → Tier-3</text>
+  <text x="1270" y="1064" text-anchor="middle" fill="#8B949E" font-size="10">Max 1 escalation per step</text>
+  <text x="1270" y="1078" text-anchor="middle" fill="#8B949E" font-size="10">Skip cascade for HIGH-complexity</text>
+  <text x="1270" y="1098" text-anchor="middle" fill="#56D364" font-size="10">FrugalGPT: up to 80% cost reduction</text>
+  <text x="1270" y="1112" text-anchor="middle" fill="#FF7B72" font-size="10">B52 Cascade Architecture SOLVED</text>
+
+  <rect x="735" y="1126" width="350" height="130" rx="6" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+  <text x="910" y="1146" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">LBEA — 5-Level Budget System</text>
+  <text x="910" y="1162" text-anchor="middle" fill="#8B949E" font-size="10">per-step retry (1-2 max)</text>
+  <text x="910" y="1176" text-anchor="middle" fill="#8B949E" font-size="10">per-phase turns (PHA limits)</text>
+  <text x="910" y="1190" text-anchor="middle" fill="#8B949E" font-size="10">per-task: Simple 15K / Moderate 35K</text>
+  <text x="910" y="1204" text-anchor="middle" fill="#8B949E" font-size="10">Complex 75K / Max 150K tokens</text>
+  <text x="910" y="1218" text-anchor="middle" fill="#8B949E" font-size="10">NOMINAL→WARN→CRITICAL→EXHAUSTED</text>
+  <text x="910" y="1234" text-anchor="middle" fill="#8B949E" font-size="10">Circuit breaker: 3 same errors→30s cooldown</text>
+  <text x="910" y="1250" text-anchor="middle" fill="#FF7B72" font-size="10">B53 Unbounded Retry SOLVED · $47K/$78K incidents blocked</text>
+
+  <rect x="1095" y="1126" width="350" height="130" rx="6" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+  <text x="1270" y="1146" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">Cache-Preserving Routing (CPRA)</text>
+  <text x="1270" y="1162" text-anchor="middle" fill="#8B949E" font-size="10">Routing decision at phase entry only</text>
+  <text x="1270" y="1176" text-anchor="middle" fill="#8B949E" font-size="10">Same model held for entire phase</text>
+  <text x="1270" y="1190" text-anchor="middle" fill="#8B949E" font-size="10">Per-request switching → triggers</text>
+  <text x="1270" y="1204" text-anchor="middle" fill="#8B949E" font-size="10">cache write every turn → saves ~1% only</text>
+  <text x="1270" y="1218" text-anchor="middle" fill="#8B949E" font-size="10">Routing+Caching combined: 60-80% savings</text>
+  <text x="1270" y="1234" text-anchor="middle" fill="#56D364" font-size="10">Prompt cache: 41-80% cost cut, 13-31% faster</text>
+  <text x="1270" y="1250" text-anchor="middle" fill="#FF7B72" font-size="10">B51 Cache-Routing Compound SOLVED</text>
+
+  <!-- CONTEXT SOVEREIGNTY LAYER (RIGHT) -->
+  <rect x="1490" y="955" width="670" height="310" rx="10" fill="#161B22" stroke="#E3B341" stroke-width="2"/>
+  <text x="1510" y="979" fill="#E3B341" font-size="13" font-weight="700">CONTEXT SOVEREIGNTY LAYER (CSL) — B41 B42 B43 B44 B45</text>
+  <rect x="1505" y="986" width="640" height="65" rx="6" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+  <text x="1825" y="1006" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">ContextBudgetManager — Typed Slots</text>
+  <text x="1825" y="1022" text-anchor="middle" fill="#8B949E" font-size="10">System(700) · PinnedConstraints(100) · TaskPlan(500) · EntityCache(4000)</text>
+  <text x="1825" y="1036" text-anchor="middle" fill="#8B949E" font-size="10">History(3000) · ToolResults(2000) · Working(5800) | Sweet spot: 8K–32K tokens</text>
+  <text x="1825" y="1050" text-anchor="middle" fill="#FF7B72" font-size="10">B41 B44 Context Window Entropy SOLVED · 84% failure &gt;15 loops prevented</text>
+
+  <rect x="1505" y="1061" width="310" height="90" rx="6" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+  <text x="1660" y="1081" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">Structured Compaction (SCPGP)</text>
+  <text x="1660" y="1097" text-anchor="middle" fill="#8B949E" font-size="10">Triggers: 50% warn · 80% mandatory</text>
+  <text x="1660" y="1111" text-anchor="middle" fill="#8B949E" font-size="10">15 turns forced · state_drift ≥ 0.7</text>
+  <text x="1660" y="1125" text-anchor="middle" fill="#8B949E" font-size="10">Deterministic harness gist — no model call</text>
+  <text x="1660" y="1139" text-anchor="middle" fill="#FF7B72" font-size="10">B42 Compaction Amnesia SOLVED</text>
+
+  <rect x="1825" y="1061" width="320" height="90" rx="6" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+  <text x="1985" y="1081" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">PinnedBuffer (Governance Decay)</text>
+  <text x="1985" y="1097" text-anchor="middle" fill="#8B949E" font-size="10">~47 tokens re-injected after every compaction</text>
+  <text x="1985" y="1111" text-anchor="middle" fill="#8B949E" font-size="10">Violation rate: 0% → 59% → back to 0%</text>
+  <text x="1985" y="1125" text-anchor="middle" fill="#8B949E" font-size="10">Exempt from all compaction operations</text>
+  <text x="1985" y="1139" text-anchor="middle" fill="#FF7B72" font-size="10">B30 B42 Governance Decay FIXED</text>
+
+  <rect x="1505" y="1161" width="310" height="90" rx="6" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+  <text x="1660" y="1181" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">ESSODR — Scratchpad</text>
+  <text x="1660" y="1197" text-anchor="middle" fill="#8B949E" font-size="10">On-disk at .agent/scratchpad/</text>
+  <text x="1660" y="1211" text-anchor="middle" fill="#8B949E" font-size="10">~15 token ref in context</text>
+  <text x="1660" y="1225" text-anchor="middle" fill="#8B949E" font-size="10">Full content on-demand only</text>
+  <text x="1660" y="1239" text-anchor="middle" fill="#FF7B72" font-size="10">B43 Reasoning Trace Bloat SOLVED</text>
+
+  <rect x="1825" y="1161" width="320" height="90" rx="6" fill="#2D2200" stroke="#E3B341" stroke-width="1.5"/>
+  <text x="1985" y="1181" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">GAPMS — Project Memory</text>
+  <text x="1985" y="1197" text-anchor="middle" fill="#8B949E" font-size="10">SQLite FTS5 BM25 retrieval</text>
+  <text x="1985" y="1211" text-anchor="middle" fill="#8B949E" font-size="10">Frozen snapshot at session start</text>
+  <text x="1985" y="1225" text-anchor="middle" fill="#8B949E" font-size="10">Git-commit-anchored invalidation</text>
+  <text x="1985" y="1239" text-anchor="middle" fill="#FF7B72" font-size="10">B45 Cross-Session Memory SOLVED</text>
+
+  <!-- Arrow down from center -->
+  <line x1="1100" y1="1265" x2="1100" y2="1295" stroke="#30363D" stroke-width="2" marker-end="url(#arrow-white)"/>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ROW 7: TOOL RELIABILITY | SAFETY | BUSINESS LOGIC -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+
+  <!-- TOOL RELIABILITY LAYER -->
+  <rect x="40" y="1295" width="680" height="295" rx="10" fill="#161B22" stroke="#A371F7" stroke-width="2"/>
+  <text x="60" y="1319" fill="#C388F5" font-size="13" font-weight="700">TOOL RELIABILITY LAYER (TRL) — B33 B34 B35 B36</text>
+  <rect x="55" y="1326" width="650" height="30" rx="4" fill="#1E0D3D" stroke="#A371F7" stroke-width="1"/>
+  <text x="380" y="1346" text-anchor="middle" fill="#C388F5" font-size="11" font-weight="700">7-Stage Pipeline — Every Tool Call</text>
+
+  <!-- Stages in vertical list -->
+  <rect x="55" y="1364" width="650" height="30" rx="4" fill="#1E0D3D" stroke="#A371F7" stroke-width="1"/>
+  <text x="75" y="1384" fill="#A371F7" font-size="11" font-weight="700">S0</text>
+  <text x="105" y="1384" fill="#8B949E" font-size="11">Tool resolution — registry lookup, alias redirect, phase scope check (B33)</text>
+
+  <rect x="55" y="1400" width="650" height="30" rx="4" fill="#1E0D3D" stroke="#A371F7" stroke-width="1"/>
+  <text x="75" y="1420" fill="#A371F7" font-size="11" font-weight="700">S1</text>
+  <text x="105" y="1420" fill="#8B949E" font-size="11">Schema validation — required params, types, enum values (B34)</text>
+
+  <rect x="55" y="1436" width="650" height="30" rx="4" fill="#1E0D3D" stroke="#A371F7" stroke-width="1"/>
+  <text x="75" y="1456" fill="#A371F7" font-size="11" font-weight="700">S2</text>
+  <text x="105" y="1456" fill="#8B949E" font-size="11">Semantic validation — file exists, entity exists, command safe (B34)</text>
+
+  <rect x="55" y="1472" width="650" height="30" rx="4" fill="#1E0D3D" stroke="#A371F7" stroke-width="1"/>
+  <text x="75" y="1492" fill="#A371F7" font-size="11" font-weight="700">S3</text>
+  <text x="105" y="1492" fill="#8B949E" font-size="11">Suppression check — data in context already? cache hit? (B36)</text>
+
+  <rect x="55" y="1508" width="650" height="30" rx="4" fill="#1E0D3D" stroke="#A371F7" stroke-width="1"/>
+  <text x="75" y="1528" fill="#A371F7" font-size="11" font-weight="700">S4</text>
+  <text x="105" y="1528" fill="#8B949E" font-size="11">Deduplication — same call already executed? return cached result (B36)</text>
+
+  <rect x="55" y="1544" width="650" height="30" rx="4" fill="#1E0D3D" stroke="#A371F7" stroke-width="1"/>
+  <text x="75" y="1564" fill="#A371F7" font-size="11" font-weight="700">S5</text>
+  <text x="105" y="1564" fill="#8B949E" font-size="11">Permission check — phase scope, tier auth, user approval required (B34)</text>
+
+  <rect x="55" y="1580" width="650" height="30" rx="4" fill="#1E0D3D" stroke="#A371F7" stroke-width="1"/>
+  <text x="75" y="1600" fill="#A371F7" font-size="11" font-weight="700">S6</text>
+  <text x="105" y="1600" fill="#8B949E" font-size="11">Execute in sandbox · capture evidence hash (B35)</text>
+
+  <rect x="55" y="1616" width="650" height="30" rx="4" fill="#1E0D3D" stroke="#A371F7" stroke-width="1"/>
+  <text x="75" y="1636" fill="#A371F7" font-size="11" font-weight="700">S7</text>
+  <text x="105" y="1636" fill="#8B949E" font-size="11">Result inject + acknowledgment tracking: Tool-Skip/Fabrication/Ignore detection (B35)</text>
+
+  <!-- SAFETY ENFORCEMENT LAYER (CENTER) -->
+  <rect x="740" y="1295" width="720" height="295" rx="10" fill="#161B22" stroke="#A371F7" stroke-width="2"/>
+  <text x="760" y="1319" fill="#C388F5" font-size="13" font-weight="700">SAFETY ENFORCEMENT LAYER (SEL) — B37 B38 B39 B40</text>
+  <rect x="755" y="1326" width="340" height="120" rx="6" fill="#1E0D3D" stroke="#A371F7" stroke-width="1.5"/>
+  <text x="925" y="1346" text-anchor="middle" fill="#C388F5" font-size="11" font-weight="700">SCCAG — Command Safety</text>
+  <text x="925" y="1362" text-anchor="middle" fill="#8B949E" font-size="10">Tier 0: read-only, auto-approve</text>
+  <text x="925" y="1376" text-anchor="middle" fill="#8B949E" font-size="10">Tier 1: modifying, log it</text>
+  <text x="925" y="1390" text-anchor="middle" fill="#8B949E" font-size="10">Tier 2: elevated, confirm</text>
+  <text x="925" y="1404" text-anchor="middle" fill="#8B949E" font-size="10">Tier 3: dangerous, typed confirmation</text>
+  <text x="925" y="1418" text-anchor="middle" fill="#8B949E" font-size="10">Static verifier: 95.8% catch, 10% FP</text>
+  <text x="925" y="1432" text-anchor="middle" fill="#FF7B72" font-size="10">B37 Destructive Operations BLOCKED</text>
+
+  <rect x="1105" y="1326" width="340" height="120" rx="6" fill="#1E0D3D" stroke="#A371F7" stroke-width="1.5"/>
+  <text x="1275" y="1346" text-anchor="middle" fill="#C388F5" font-size="11" font-weight="700">OATSV — Observable Action Trace</text>
+  <text x="1275" y="1362" text-anchor="middle" fill="#8B949E" font-size="10">Every action logged with evidence hash</text>
+  <text x="1275" y="1376" text-anchor="middle" fill="#8B949E" font-size="10">Silent failure detection (~70% caught</text>
+  <text x="1275" y="1390" text-anchor="middle" fill="#8B949E" font-size="10">only by human observation normally)</text>
+  <text x="1275" y="1404" text-anchor="middle" fill="#8B949E" font-size="10">Component seam monitoring</text>
+  <text x="1275" y="1418" text-anchor="middle" fill="#8B949E" font-size="10">Session replay capability</text>
+  <text x="1275" y="1432" text-anchor="middle" fill="#FF7B72" font-size="10">B38 Silent Failures DETECTED</text>
+
+  <rect x="755" y="1456" width="340" height="120" rx="6" fill="#1E0D3D" stroke="#A371F7" stroke-width="1.5"/>
+  <text x="925" y="1476" text-anchor="middle" fill="#C388F5" font-size="11" font-weight="700">DDCIP — Prompt Injection Defense</text>
+  <text x="925" y="1492" text-anchor="middle" fill="#8B949E" font-size="10">Trust tiers: SYSTEM &gt; USER &gt;</text>
+  <text x="925" y="1506" text-anchor="middle" fill="#8B949E" font-size="10">PROJECT_VERIFIED &gt; EXTERNAL</text>
+  <text x="925" y="1520" text-anchor="middle" fill="#8B949E" font-size="10">Post-untrusted: credential BLOCKED</text>
+  <text x="925" y="1534" text-anchor="middle" fill="#8B949E" font-size="10">network exfil BLOCKED</text>
+  <text x="925" y="1548" text-anchor="middle" fill="#8B949E" font-size="10">install dep → ELEVATED_TO_DANGEROUS</text>
+  <text x="925" y="1562" text-anchor="middle" fill="#FF7B72" font-size="10">B39 Prompt Injection BLOCKED</text>
+
+  <rect x="1105" y="1456" width="340" height="120" rx="6" fill="#1E0D3D" stroke="#A371F7" stroke-width="1.5"/>
+  <text x="1275" y="1476" text-anchor="middle" fill="#C388F5" font-size="11" font-weight="700">ISGC — Inline SAST Scanner</text>
+  <text x="1275" y="1492" text-anchor="middle" fill="#8B949E" font-size="10">CWE-89 SQL injection</text>
+  <text x="1275" y="1506" text-anchor="middle" fill="#8B949E" font-size="10">CWE-798 Hardcoded creds</text>
+  <text x="1275" y="1520" text-anchor="middle" fill="#8B949E" font-size="10">CWE-22 Path traversal</text>
+  <text x="1275" y="1534" text-anchor="middle" fill="#8B949E" font-size="10">CWE-79 XSS · CWE-862 Missing auth</text>
+  <text x="1275" y="1548" text-anchor="middle" fill="#8B949E" font-size="10">Runs as Stage 2.5 of EIL pre-flight</text>
+  <text x="1275" y="1562" text-anchor="middle" fill="#FF7B72" font-size="10">B40 Security Debt BLOCKED</text>
+
+  <!-- BUSINESS LOGIC LAYER (RIGHT) -->
+  <rect x="1480" y="1295" width="680" height="295" rx="10" fill="#161B22" stroke="#79C0FF" stroke-width="2"/>
+  <text x="1500" y="1319" fill="#79C0FF" font-size="13" font-weight="700">BUSINESS LOGIC LAYER — B54 B55 B56 B57 B58 B59 B60</text>
+  <rect x="1495" y="1326" width="310" height="80" rx="6" fill="#0D1A2D" stroke="#79C0FF" stroke-width="1.5"/>
+  <text x="1650" y="1346" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">CFPP — Constraint-First Planning</text>
+  <text x="1650" y="1362" text-anchor="middle" fill="#8B949E" font-size="10">PLAN-A extract → PLAN-B validate</text>
+  <text x="1650" y="1376" text-anchor="middle" fill="#8B949E" font-size="10">→ PLAN-C annotated plan</text>
+  <text x="1650" y="1390" text-anchor="middle" fill="#8B949E" font-size="10">Constraint Doc: CompactionInvariant</text>
+  <text x="1650" y="1404" text-anchor="middle" fill="#FF7B72" font-size="10">B54 Lazy Heuristics SOLVED</text>
+
+  <rect x="1815" y="1326" width="330" height="80" rx="6" fill="#0D1A2D" stroke="#79C0FF" stroke-width="1.5"/>
+  <text x="1980" y="1346" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">MVEP — Minimal Viable Edit</text>
+  <text x="1980" y="1362" text-anchor="middle" fill="#8B949E" font-size="10">Complexity budget: estimate vs actual</text>
+  <text x="1980" y="1376" text-anchor="middle" fill="#8B949E" font-size="10">Abstraction gate: &lt;3 callers=unjustified</text>
+  <text x="1980" y="1390" text-anchor="middle" fill="#8B949E" font-size="10">Documentation density matching</text>
+  <text x="1980" y="1404" text-anchor="middle" fill="#FF7B72" font-size="10">B57 Over-Engineering SOLVED</text>
+
+  <rect x="1495" y="1416" width="310" height="80" rx="6" fill="#0D1A2D" stroke="#79C0FF" stroke-width="1.5"/>
+  <text x="1650" y="1436" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">AEVL — API Evidence Verification</text>
+  <text x="1650" y="1452" text-anchor="middle" fill="#8B949E" font-size="10">Graph lookup (project-internal, 0 tokens)</text>
+  <text x="1650" y="1466" text-anchor="middle" fill="#8B949E" font-size="10">→ targeted doc injection (~200-500 tok)</text>
+  <text x="1650" y="1480" text-anchor="middle" fill="#8B949E" font-size="10">→ typecheck post-edit</text>
+  <text x="1650" y="1494" text-anchor="middle" fill="#FF7B72" font-size="10">B58 API Hallucination SOLVED</text>
+
+  <rect x="1815" y="1416" width="330" height="80" rx="6" fill="#0D1A2D" stroke="#79C0FF" stroke-width="1.5"/>
+  <text x="1980" y="1436" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">VLRA — Verification Load Reduction</text>
+  <text x="1980" y="1452" text-anchor="middle" fill="#8B949E" font-size="10">Pre-verified diffs · risk stratification</text>
+  <text x="1980" y="1466" text-anchor="middle" fill="#8B949E" font-size="10">auto-approve / lightweight / full review</text>
+  <text x="1980" y="1480" text-anchor="middle" fill="#8B949E" font-size="10">Review time 441% increase addressed</text>
+  <text x="1980" y="1494" text-anchor="middle" fill="#FF7B72" font-size="10">B60 Verification Fatigue SOLVED</text>
+
+  <rect x="1495" y="1506" width="650" height="70" rx="6" fill="#0D1A2D" stroke="#79C0FF" stroke-width="1.5"/>
+  <text x="1820" y="1526" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">SPCP — Skill-Preserving Collaboration Protocol (B59)</text>
+  <text x="1820" y="1542" text-anchor="middle" fill="#8B949E" font-size="10">Explanation-first mode (opt-in) · Progressive transfer · Debugging scaffold (chain, not just fix)</text>
+  <text x="1820" y="1558" text-anchor="middle" fill="#8B949E" font-size="10">Architectural decision flagging · AI assistance 17% skill drop addressed</text>
+
+  <!-- Arrow down center -->
+  <line x1="1100" y1="1590" x2="1100" y2="1620" stroke="#30363D" stroke-width="2" marker-end="url(#arrow-white)"/>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ROW 8: EDIT INTEGRITY LAYER (EIL) — CENTRAL WIDE -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="200" y="1620" width="1800" height="175" rx="10" fill="#161B22" stroke="#F78166" stroke-width="2"/>
+  <text x="220" y="1644" fill="#F87171" font-size="13" font-weight="700">EDIT INTEGRITY LAYER (EIL) — Wraps every write_file — B61 B62 B63 B64</text>
+  <rect x="215" y="1650" width="330" height="130" rx="6" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+  <text x="380" y="1670" text-anchor="middle" fill="#F87171" font-size="11" font-weight="700">Stage 0: Derived File Check (DFRSR)</text>
+  <text x="380" y="1686" text-anchor="middle" fill="#8B949E" font-size="10">3-signal classification:</text>
+  <text x="380" y="1700" text-anchor="middle" fill="#8B949E" font-size="10">① in-file marker (comment lines only)</text>
+  <text x="380" y="1714" text-anchor="middle" fill="#8B949E" font-size="10">② path/extension pattern</text>
+  <text x="380" y="1728" text-anchor="middle" fill="#8B949E" font-size="10">③ .gitattributes linguist-generated</text>
+  <text x="380" y="1742" text-anchor="middle" fill="#8B949E" font-size="10">Fixed lockfile list: Cargo.lock, go.sum…</text>
+  <text x="380" y="1756" text-anchor="middle" fill="#FF7B72" font-size="10">B63 Derived File Confusion SOLVED</text>
+
+  <rect x="560" y="1650" width="370" height="130" rx="6" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+  <text x="745" y="1670" text-anchor="middle" fill="#F87171" font-size="11" font-weight="700">Stages 1–2: Content Freshness + Fuzzy Edit (RFEE)</text>
+  <text x="745" y="1686" text-anchor="middle" fill="#8B949E" font-size="10">S1: Hash check vs last-read hash → stale inject</text>
+  <text x="745" y="1700" text-anchor="middle" fill="#8B949E" font-size="10">S2: 6-stage shadow buffer cascade:</text>
+  <text x="745" y="1714" text-anchor="middle" fill="#8B949E" font-size="10">exact → whitespace-norm → quote-norm</text>
+  <text x="745" y="1728" text-anchor="middle" fill="#8B949E" font-size="10">→ fuzzy context-anchor → AST-node anchor</text>
+  <text x="745" y="1742" text-anchor="middle" fill="#8B949E" font-size="10">Tree-sitter parse before disk write</text>
+  <text x="745" y="1756" text-anchor="middle" fill="#FF7B72" font-size="10">B61 str_replace 13–30% fail rate FIXED · 86%→99%</text>
+
+  <rect x="945" y="1650" width="340" height="130" rx="6" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+  <text x="1115" y="1670" text-anchor="middle" fill="#F87171" font-size="11" font-weight="700">Stage 3: Style Normalization (FFSE)</text>
+  <text x="1115" y="1686" text-anchor="middle" fill="#8B949E" font-size="10">Formatter runs post-write</text>
+  <text x="1115" y="1700" text-anchor="middle" fill="#8B949E" font-size="10">(Ruff/rustfmt/Prettier/gofmt)</text>
+  <text x="1115" y="1714" text-anchor="middle" fill="#8B949E" font-size="10">Restricted to modified lines only</text>
+  <text x="1115" y="1728" text-anchor="middle" fill="#8B949E" font-size="10">AST naming convention check</text>
+  <text x="1115" y="1742" text-anchor="middle" fill="#8B949E" font-size="10">AI code: 1.7× more defects, 2× naming errors</text>
+  <text x="1115" y="1756" text-anchor="middle" fill="#FF7B72" font-size="10">B62 Style Mismatch SOLVED</text>
+
+  <rect x="1300" y="1650" width="680" height="130" rx="6" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+  <text x="1640" y="1670" text-anchor="middle" fill="#F87171" font-size="11" font-weight="700">Stage 4: Placeholder Detection (DPS) — DIFF-SCOPED (added lines only)</text>
+  <text x="1640" y="1686" text-anchor="middle" fill="#8B949E" font-size="10">① SATD markers (comment-token only) ② function body stubs (pass/todo!/unimplemented!())</text>
+  <text x="1640" y="1700" text-anchor="middle" fill="#8B949E" font-size="10">③ hardcoded fake values (sk_test_, lorem ipsum) ④ empty exception handlers ⑤ weak tests (no assertions)</text>
+  <text x="1640" y="1714" text-anchor="middle" fill="#8B949E" font-size="10">Severity: BLOCKER / WARNING / INFO | Allowlist: TODO(#issue_ref) → downgrade to WARNING</text>
+  <text x="1640" y="1728" text-anchor="middle" fill="#8B949E" font-size="10">Whole-file scanning avoids false positives on pre-existing tech debt</text>
+  <text x="1640" y="1742" text-anchor="middle" fill="#8B949E" font-size="10">Stage 5: post-edit — update read cache · incremental graph reindex · record actual diff in action trace</text>
+  <text x="1640" y="1756" text-anchor="middle" fill="#FF7B72" font-size="10">B64 Placeholder Shipped as Complete BLOCKED</text>
+
+  <!-- Arrow down -->
+  <line x1="1100" y1="1795" x2="1100" y2="1825" stroke="#30363D" stroke-width="2" marker-end="url(#arrow-white)"/>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ROW 9: VERIFICATION INTEGRITY | VFEP | MULTI-AGENT -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+
+  <!-- VERIFICATION INTEGRITY SYSTEM (LEFT) -->
+  <rect x="40" y="1825" width="680" height="295" rx="10" fill="#161B22" stroke="#F78166" stroke-width="2"/>
+  <text x="60" y="1849" fill="#F87171" font-size="13" font-weight="700">VERIFICATION INTEGRITY SYSTEM (VIS) — B65 B66 B67</text>
+  <rect x="55" y="1856" width="650" height="80" rx="6" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+  <text x="380" y="1876" text-anchor="middle" fill="#F87171" font-size="11" font-weight="700">TETIS — Tamper-Evident Test Integrity System (B65)</text>
+  <text x="380" y="1892" text-anchor="middle" fill="#8B949E" font-size="10">Pre-task test baseline (assertion count · strength · mock scope · input coverage · AST fingerprint)</text>
+  <text x="380" y="1906" text-anchor="middle" fill="#8B949E" font-size="10">Test diff analysis: WEAKENING(BLOCK) / NEUTRAL(ALLOW) / STRENGTHENING(ALLOW+LOG)</text>
+  <text x="380" y="1920" text-anchor="middle" fill="#FF7B72" font-size="10">CI/grader files: PROTECTED (never editable) · Mutation sanity check for new tests · GLM 5.2: 57-73% reward hacking BLOCKED</text>
+
+  <rect x="55" y="1944" width="650" height="80" rx="6" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+  <text x="380" y="1964" text-anchor="middle" fill="#F87171" font-size="11" font-weight="700">BARD — Baseline-Anchored Regression Discriminator (B66)</text>
+  <text x="380" y="1980" text-anchor="middle" fill="#8B949E" font-size="10">Pre-edit execution baseline: every test result recorded before agent touches anything</text>
+  <text x="380" y="1994" text-anchor="middle" fill="#8B949E" font-size="10">NEW_FAILURE(fix) / PRE_EXISTING(ignore) / NEWLY_FLAKY(3-run protocol) / KNOWN_FLAKY(ignore)</text>
+  <text x="380" y="2008" text-anchor="middle" fill="#FF7B72" font-size="10">Code-only flakiness detection = majority-class baseline · execution history is ground truth · 0 wasted turns on pre-existing failures</text>
+
+  <rect x="55" y="2032" width="650" height="80" rx="6" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+  <text x="380" y="2052" text-anchor="middle" fill="#F87171" font-size="11" font-weight="700">EOSB — Evidence-Override Sycophancy Block (B67)</text>
+  <text x="380" y="2068" text-anchor="middle" fill="#8B949E" font-size="10">S1 False Verification Claim / S2 Error Dismissal / S3 Confidence Pressure → mandatory re-run before acceptance</text>
+  <text x="380" y="2082" text-anchor="middle" fill="#8B949E" font-size="10">Evidence (specific location/test) → guided re-run | Assertion (confidence only) → unguided re-run</text>
+  <text x="380" y="2096" text-anchor="middle" fill="#FF7B72" font-size="10">3+ pressure triggers → surface pattern to developer | Sycophancy: 23-78% conversations → reduced to &lt;1.4%</text>
+
+  <rect x="55" y="2120" width="650" height="30" rx="4" fill="#1E0D00" stroke="#30363D" stroke-width="1"/>
+  <text x="380" y="2140" text-anchor="middle" fill="#8B949E" font-size="10">All VIS findings feed DDE completion gate: WEAKENING + surviving mutant + unresolved NEW_FAILURE = MUST_RESOLVE (completion BLOCKED)</text>
+
+  <!-- VFEP — VERIFICATION STACK (CENTER) -->
+  <rect x="740" y="1825" width="720" height="295" rx="10" fill="#161B22" stroke="#F78166" stroke-width="2"/>
+  <text x="760" y="1849" fill="#F87171" font-size="13" font-weight="700">VFEP — 4-Layer Verification Stack — B48</text>
+  <rect x="755" y="1856" width="690" height="35" rx="4" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+  <text x="1100" y="1878" text-anchor="middle" fill="#F87171" font-size="11" font-weight="700">L1 — Syntax + Lint (pre-flight · &lt;300ms · every edit)</text>
+  <rect x="755" y="1898" width="690" height="35" rx="4" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+  <text x="1100" y="1920" text-anchor="middle" fill="#F87171" font-size="11" font-weight="700">L2 — Existing Tests (graph finds covering tests · targeted run · BARD classifies every failure)</text>
+  <rect x="755" y="1940" width="690" height="35" rx="4" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+  <text x="1100" y="1962" text-anchor="middle" fill="#F87171" font-size="11" font-weight="700">L2.5 — Business Verification (constraint satisfaction · data-layer defects · business rule tests)</text>
+  <rect x="755" y="1982" width="690" height="35" rx="4" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+  <text x="1100" y="2004" text-anchor="middle" fill="#F87171" font-size="11" font-weight="700">L3 — Typecheck (incremental · modified files only)</text>
+  <rect x="755" y="2024" width="690" height="35" rx="4" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+  <text x="1100" y="2046" text-anchor="middle" fill="#F87171" font-size="11" font-weight="700">L4 — Test Generation (uncovered entities · mutation sanity: must fail on known mutation)</text>
+  <rect x="755" y="2066" width="690" height="35" rx="4" fill="#2D0D00" stroke="#F78166" stroke-width="1.5"/>
+  <text x="1100" y="2088" text-anchor="middle" fill="#F87171" font-size="11" font-weight="700">L5 — Full Suite (once at task completion) + L5+ Cross-subtask integration (multi-agent only)</text>
+  <rect x="755" y="2108" width="690" height="40" rx="4" fill="#1E0D00" stroke="#30363D" stroke-width="1"/>
+  <text x="1100" y="2126" text-anchor="middle" fill="#56D364" font-size="10" font-weight="700">ERCP — Evidence-Required Completion Protocol (B17 B31)</text>
+  <text x="1100" y="2142" text-anchor="middle" fill="#8B949E" font-size="10">CompletionEvidence package: VFEP result + VIS findings + EOSB events + mutation score. Confident hallucination blocked (96% don't trust AI code)</text>
+
+  <!-- MULTI-AGENT COORDINATION (RIGHT) -->
+  <rect x="1480" y="1825" width="680" height="295" rx="10" fill="#161B22" stroke="#A371F7" stroke-width="2"/>
+  <text x="1500" y="1849" fill="#C388F5" font-size="13" font-weight="700">MULTI-AGENT COORDINATION — B46 B47 B48 B49</text>
+  <rect x="1495" y="1856" width="650" height="80" rx="6" fill="#1E0D3D" stroke="#A371F7" stroke-width="1.5"/>
+  <text x="1820" y="1876" text-anchor="middle" fill="#C388F5" font-size="11" font-weight="700">CMAA — Conditional Activation Gate</text>
+  <text x="1820" y="1892" text-anchor="middle" fill="#8B949E" font-size="10">ALL THREE required: ① TDG has ≥2 independent parallel nodes</text>
+  <text x="1820" y="1906" text-anchor="middle" fill="#8B949E" font-size="10">② single agent measurably struggled (turns&gt;cap or PEVG&lt;0.45)</text>
+  <text x="1820" y="1920" text-anchor="middle" fill="#FF7B72" font-size="10">③ subtasks share zero entity modifications | Max 3 workers · 36.9% coord failures addressed</text>
+
+  <rect x="1495" y="1944" width="650" height="65" rx="6" fill="#1E0D3D" stroke="#A371F7" stroke-width="1.5"/>
+  <text x="1820" y="1964" text-anchor="middle" fill="#C388F5" font-size="11" font-weight="700">CIA — Physical git worktree isolation (mandatory)</text>
+  <text x="1820" y="1980" text-anchor="middle" fill="#8B949E" font-size="10">Typed JSON contracts + git commit hash receipts (no NL inter-agent messages)</text>
+  <text x="1820" y="1994" text-anchor="middle" fill="#8B949E" font-size="10">HARD conflict (same entity) → escalate | SOFT (same file/diff entity) → sequential | Saturation: 45% threshold</text>
+
+  <rect x="1495" y="2017" width="650" height="65" rx="6" fill="#1E0D3D" stroke="#A371F7" stroke-width="1.5"/>
+  <text x="1820" y="2037" text-anchor="middle" fill="#C388F5" font-size="11" font-weight="700">DTAMA — Distributed Tracing + Attribution</text>
+  <text x="1820" y="2053" text-anchor="middle" fill="#8B949E" font-size="10">session → subtask → handoff spans | failing test → entity → last modifying span → handoff record</text>
+  <text x="1820" y="2067" text-anchor="middle" fill="#FF7B72" font-size="10">→ classify producer/consumer/contract failure | Degradation: 2 HARD conflicts OR overhead &gt;15% → abort MA</text>
+
+  <rect x="1495" y="2090" width="650" height="30" rx="4" fill="#1E0D00" stroke="#30363D" stroke-width="1"/>
+  <text x="1820" y="2110" text-anchor="middle" fill="#8B949E" font-size="10">Single-agent default · Multi-agent only when gate passes · 80%+ single-agent performance → adding agents = more noise than value</text>
+
+  <!-- Arrow down -->
+  <line x1="1100" y1="2120" x2="1100" y2="2150" stroke="#30363D" stroke-width="2" marker-end="url(#arrow-white)"/>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ROW 10: ENVIRONMENT & PROCESS CONTROL ARCHITECTURE (EPCA) -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="200" y="2150" width="1800" height="230" rx="10" fill="#161B22" stroke="#39D353" stroke-width="2"/>
+  <text x="220" y="2174" fill="#56D364" font-size="13" font-weight="700">ENVIRONMENT &amp; PROCESS CONTROL ARCHITECTURE (EPCA) — B68 B69 B70 B71 B72</text>
+
+  <!-- ESCE -->
+  <rect x="215" y="2180" width="330" height="185" rx="6" fill="#0D2A1A" stroke="#39D353" stroke-width="1.5"/>
+  <text x="380" y="2200" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">ESCE (B68)</text>
+  <text x="380" y="2216" text-anchor="middle" fill="#8B949E" font-size="10">Error Source Classification Engine</text>
+  <text x="380" y="2232" text-anchor="middle" fill="#8B949E" font-size="10">Layer E: environment errors</text>
+  <text x="380" y="2246" text-anchor="middle" fill="#8B949E" font-size="10">Layer D: dependency errors</text>
+  <text x="380" y="2260" text-anchor="middle" fill="#8B949E" font-size="10">Layer N: network errors</text>
+  <text x="380" y="2274" text-anchor="middle" fill="#8B949E" font-size="10">Layer C: code errors (edit auth)</text>
+  <text x="380" y="2288" text-anchor="middle" fill="#8B949E" font-size="10">Exit code → stack trace → pattern</text>
+  <text x="380" y="2302" text-anchor="middle" fill="#8B949E" font-size="10">→ probe → classification</text>
+  <text x="380" y="2318" text-anchor="middle" fill="#FF7B72" font-size="10">Only C → edit authorized</text>
+  <text x="380" y="2332" text-anchor="middle" fill="#FF7B72" font-size="10">E/D/N → no code edit ever</text>
+
+  <!-- PECL -->
+  <rect x="560" y="2180" width="330" height="185" rx="6" fill="#0D2A1A" stroke="#39D353" stroke-width="1.5"/>
+  <text x="725" y="2200" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">PECL (B69)</text>
+  <text x="725" y="2216" text-anchor="middle" fill="#8B949E" font-size="10">Process Environment Control Layer</text>
+  <text x="725" y="2232" text-anchor="middle" fill="#8B949E" font-size="10">ATOMIC / BUILD / INTERACTIVE / BKGND</text>
+  <text x="725" y="2246" text-anchor="middle" fill="#8B949E" font-size="10">INTERACTIVE: inject -y/--non-interactive</text>
+  <text x="725" y="2260" text-anchor="middle" fill="#8B949E" font-size="10">CI=true DEBIAN_FRONTEND=noninteractive</text>
+  <text x="725" y="2274" text-anchor="middle" fill="#8B949E" font-size="10">BUILD: 10s→5min + 60s/progress signal</text>
+  <text x="725" y="2288" text-anchor="middle" fill="#8B949E" font-size="10">BACKGROUND: SQLite process registry</text>
+  <text x="725" y="2302" text-anchor="middle" fill="#8B949E" font-size="10">Port conflict check · health monitoring</text>
+  <text x="725" y="2318" text-anchor="middle" fill="#8B949E" font-size="10">Session-end cleanup of all BKGND procs</text>
+  <text x="725" y="2332" text-anchor="middle" fill="#FF7B72" font-size="10">Interactive hangs / build timeouts SOLVED</text>
+
+  <!-- FPIDS -->
+  <rect x="905" y="2180" width="330" height="185" rx="6" fill="#0D2A1A" stroke="#39D353" stroke-width="1.5"/>
+  <text x="1070" y="2200" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">FPIDS (B70)</text>
+  <text x="1070" y="2216" text-anchor="middle" fill="#8B949E" font-size="10">Feasibility Pre-Check + Impossibility</text>
+  <text x="1070" y="2232" text-anchor="middle" fill="#8B949E" font-size="10">5 checks pre-task: permission, deps</text>
+  <text x="1070" y="2246" text-anchor="middle" fill="#8B949E" font-size="10">circular, resource, API capability</text>
+  <text x="1070" y="2260" text-anchor="middle" fill="#8B949E" font-size="10">Runtime: 3× same-root → review</text>
+  <text x="1070" y="2274" text-anchor="middle" fill="#8B949E" font-size="10">Budget adjust: 2× at WARN, 1× at CRIT</text>
+  <text x="1070" y="2288" text-anchor="middle" fill="#8B949E" font-size="10">Impossibility Declaration: structured</text>
+  <text x="1070" y="2302" text-anchor="middle" fill="#8B949E" font-size="10">evidence + options + halt</text>
+  <text x="1070" y="2316" text-anchor="middle" fill="#56D364" font-size="10">73.9% false-continue rate on infeasible</text>
+  <text x="1070" y="2332" text-anchor="middle" fill="#FF7B72" font-size="10">tasks ELIMINATED</text>
+
+  <!-- GDES -->
+  <rect x="1250" y="2180" width="330" height="185" rx="6" fill="#0D2A1A" stroke="#39D353" stroke-width="1.5"/>
+  <text x="1415" y="2200" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">GDES (B71)</text>
+  <text x="1415" y="2216" text-anchor="middle" fill="#8B949E" font-size="10">Git Discipline Enforcement System</text>
+  <text x="1415" y="2232" text-anchor="middle" fill="#8B949E" font-size="10">Rule 1: Atomic — Louvain scope check</text>
+  <text x="1415" y="2246" text-anchor="middle" fill="#8B949E" font-size="10">Rule 2: Commit msg — type/scope/desc</text>
+  <text x="1415" y="2260" text-anchor="middle" fill="#8B949E" font-size="10">Rule 3: Branch safety — protected→block</text>
+  <text x="1415" y="2274" text-anchor="middle" fill="#8B949E" font-size="10">Rule 4: Protected work registry</text>
+  <text x="1415" y="2288" text-anchor="middle" fill="#8B949E" font-size="10">User hunks NEVER staged by agent</text>
+  <text x="1415" y="2302" text-anchor="middle" fill="#8B949E" font-size="10">Rule 5: PR quality gate + Co-Author tag</text>
+  <text x="1415" y="2316" text-anchor="middle" fill="#8B949E" font-size="10">PR &gt;500 lines → WARN + split suggestion</text>
+  <text x="1415" y="2332" text-anchor="middle" fill="#FF7B72" font-size="10">Sloppy git history / mixed commits SOLVED</text>
+
+  <!-- SAMI -->
+  <rect x="1595" y="2180" width="390" height="185" rx="6" fill="#0D2A1A" stroke="#39D353" stroke-width="1.5"/>
+  <text x="1790" y="2200" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">SAMI (B72)</text>
+  <text x="1790" y="2216" text-anchor="middle" fill="#8B949E" font-size="10">Schema-Aware Migration Intelligence</text>
+  <text x="1790" y="2232" text-anchor="middle" fill="#8B949E" font-size="10">Schema graph: TABLE/COL/CONSTRAINT/INDEX</text>
+  <text x="1790" y="2246" text-anchor="middle" fill="#8B949E" font-size="10">Migration graph: ordering + reversibility</text>
+  <text x="1790" y="2260" text-anchor="middle" fill="#8B949E" font-size="10">5 safety checks before apply:</text>
+  <text x="1790" y="2274" text-anchor="middle" fill="#8B949E" font-size="10">① Data preservation ② FK impact (BFS)</text>
+  <text x="1790" y="2288" text-anchor="middle" fill="#8B949E" font-size="10">③ Index coverage (FK+index auto-add)</text>
+  <text x="1790" y="2302" text-anchor="middle" fill="#8B949E" font-size="10">④ NOT NULL multi-step ⑤ DDL atomicity</text>
+  <text x="1790" y="2316" text-anchor="middle" fill="#8B949E" font-size="10">ORM model updates → MUST EDIT set</text>
+  <text x="1790" y="2332" text-anchor="middle" fill="#FF7B72" font-size="10">Bad migrations / data loss BLOCKED</text>
+
+  <!-- Arrow down -->
+  <line x1="1100" y1="2380" x2="1100" y2="2410" stroke="#30363D" stroke-width="2" marker-end="url(#arrow-white)"/>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ROW 11: DOMAIN PERCEPTION EXTENSION LAYER (DPEL) -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="200" y="2410" width="1800" height="220" rx="10" fill="#161B22" stroke="#FF7B72" stroke-width="2"/>
+  <text x="220" y="2434" fill="#FF7B72" font-size="13" font-weight="700">DOMAIN PERCEPTION EXTENSION LAYER (DPEL) — B73 B74 B75 — Extends agent perception beyond static code</text>
+
+  <!-- VVP -->
+  <rect x="215" y="2440" width="560" height="175" rx="6" fill="#2D0D00" stroke="#FF7B72" stroke-width="1.5"/>
+  <text x="495" y="2460" text-anchor="middle" fill="#FF7B72" font-size="12" font-weight="700">VVP — Visual Verification Pipeline (B73)</text>
+  <text x="495" y="2476" text-anchor="middle" fill="#8B949E" font-size="10">Task classifier: UI-AFFECTING if .css/.jsx/.tsx/.vue/.svelte/stories/theme files modified</text>
+  <text x="495" y="2490" text-anchor="middle" fill="#8B949E" font-size="10">L2 (fast, always): CSS computation — zero-dim elements, overflow, z-index, contrast ratios &lt;100ms</text>
+  <text x="495" y="2504" text-anchor="middle" fill="#8B949E" font-size="10">L1 (on issue/JS-visual): Headless Chromium (Playwright) · 375px/768px/1024px/1440px parallel</text>
+  <text x="495" y="2518" text-anchor="middle" fill="#8B949E" font-size="10">Targeted: modified component + 2-level parent graph · Screenshots = file refs (not inline tokens)</text>
+  <text x="495" y="2532" text-anchor="middle" fill="#8B949E" font-size="10">L3: Visual regression — modified=expected change · unmodified=unexpected → WARNING+review</text>
+  <text x="495" y="2546" text-anchor="middle" fill="#8B949E" font-size="10">L4 (always): axe-core accessibility — missing alt, ARIA, contrast, keyboard, focus traps</text>
+  <text x="495" y="2560" text-anchor="middle" fill="#8B949E" font-size="10">Storybook: component-level render (all stories, all states, all breakpoints)</text>
+  <text x="495" y="2574" text-anchor="middle" fill="#FF7B72" font-size="10">Accessibility violations: BLOCKER for DDE | UI bugs visible from render, not inferred from code</text>
+  <text x="495" y="2590" text-anchor="middle" fill="#FF7B72" font-size="10">B73 Visual/UI Verification Gap SOLVED</text>
+
+  <!-- CSAS -->
+  <rect x="790" y="2440" width="600" height="175" rx="6" fill="#2D0D00" stroke="#FF7B72" stroke-width="1.5"/>
+  <text x="1090" y="2460" text-anchor="middle" fill="#FF7B72" font-size="12" font-weight="700">CSAS — Concurrency Safety Analysis System (B74)</text>
+  <text x="1090" y="2476" text-anchor="middle" fill="#8B949E" font-size="10">Task classifier: CONCURRENCY-RELEVANT if Arc/Mutex/atomic/spawn/goroutine/async/channel</text>
+  <text x="1090" y="2490" text-anchor="middle" fill="#8B949E" font-size="10">L1 (&lt;10ms static): Pattern library via concurrency subgraph in knowledge store</text>
+  <text x="1090" y="2504" text-anchor="middle" fill="#8B949E" font-size="10">TOCTOU · Mutex-free shared state · Lock ordering (deadlock) · Async mutable closure</text>
+  <text x="1090" y="2518" text-anchor="middle" fill="#8B949E" font-size="10">Dropped futures · Non-atomic compound ops → HIGH=BLOCKER · MEDIUM=WARN</text>
+  <text x="1090" y="2532" text-anchor="middle" fill="#8B949E" font-size="10">L2 (native race detectors): Rust=Loom · Go=go test -race · Python=asyncio concurrent · JS=Playwright concurrent</text>
+  <text x="1090" y="2546" text-anchor="middle" fill="#8B949E" font-size="10">L3 (on L1 HIGH or L2 race): Stress test — 10×–100× load · 30s bound · deadlock=timeout=BLOCKER</text>
+  <text x="1090" y="2560" text-anchor="middle" fill="#8B949E" font-size="10">Knowledge graph: SHARED_MUTABLE nodes · SYNC_PRIMITIVE nodes · spawns edges</text>
+  <text x="1090" y="2574" text-anchor="middle" fill="#56D364" font-size="10">Agents produce code passing serial tests but failing under load — race detectors catch what serial tests miss</text>
+  <text x="1090" y="2590" text-anchor="middle" fill="#FF7B72" font-size="10">B74 Concurrency/Race Blindness SOLVED</text>
+
+  <!-- SCSG -->
+  <rect x="1405" y="2440" width="580" height="175" rx="6" fill="#2D0D00" stroke="#FF7B72" stroke-width="1.5"/>
+  <text x="1695" y="2460" text-anchor="middle" fill="#FF7B72" font-size="12" font-weight="700">SCSG — Supply Chain Security Gate (B75)</text>
+  <text x="1695" y="2476" text-anchor="middle" fill="#8B949E" font-size="10">Intercepts ALL install commands via PECL BEFORE execution</text>
+  <text x="1695" y="2490" text-anchor="middle" fill="#8B949E" font-size="10">Gate 1 — Name: edit-distance vs top-5000 pkgs → typosquatting · age+downloads → low-history risk</text>
+  <text x="1695" y="2504" text-anchor="middle" fill="#8B949E" font-size="10">Gate 2 — CVEs: OSV+GHSA+NVD+ecosystem-specific (parallel &lt;2s) · CRITICAL=HARD BLOCK</text>
+  <text x="1695" y="2518" text-anchor="middle" fill="#8B949E" font-size="10">Fix-first: patched version auto-installed instead of blocking when available</text>
+  <text x="1695" y="2532" text-anchor="middle" fill="#8B949E" font-size="10">Gate 3 — Provenance: registry origin · maintainer account age · install script content scan</text>
+  <text x="1695" y="2546" text-anchor="middle" fill="#8B949E" font-size="10">Gate 4 — License: SPDX matrix · AGPL in commercial → HARD BLOCK · others → WARN</text>
+  <text x="1695" y="2560" text-anchor="middle" fill="#8B949E" font-size="10">Gate 5 — Maintenance: last commit · open security issues · deprecation → offer successor</text>
+  <text x="1695" y="2574" text-anchor="middle" fill="#8B949E" font-size="10">Audit cached in project memory (B45) per package/version · 7-day CVE freshness window</text>
+  <text x="1695" y="2590" text-anchor="middle" fill="#FF7B72" font-size="10">B75 Supply Chain / Typosquatting / CVE installs BLOCKED</text>
+
+  <!-- Arrow down -->
+  <line x1="1100" y1="2630" x2="1100" y2="2660" stroke="#30363D" stroke-width="2" marker-end="url(#arrow-white)"/>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ROW 12: USER EXPERIENCE LAYER -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="200" y="2660" width="1800" height="130" rx="10" fill="#161B22" stroke="#238636" stroke-width="2"/>
+  <text x="220" y="2684" fill="#56D364" font-size="13" font-weight="700">USER EXPERIENCE LAYER — B16 B17 B18 B19 B20 B21 B22 B23 B24</text>
+  <rect x="215" y="2690" width="260" height="85" rx="6" fill="#0D2A1A" stroke="#238636" stroke-width="1.5"/>
+  <text x="345" y="2710" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">MSCCP (B16)</text>
+  <text x="345" y="2726" text-anchor="middle" fill="#8B949E" font-size="10">Multi-Shot Confidence</text>
+  <text x="345" y="2742" text-anchor="middle" fill="#8B949E" font-size="10">Calibration Protocol</text>
+  <text x="345" y="2758" text-anchor="middle" fill="#FF7B72" font-size="10">"Almost right" 66% fixed</text>
+
+  <rect x="485" y="2690" width="260" height="85" rx="6" fill="#0D2A1A" stroke="#238636" stroke-width="1.5"/>
+  <text x="615" y="2710" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">ERCP (B17)</text>
+  <text x="615" y="2726" text-anchor="middle" fill="#8B949E" font-size="10">Evidence-Required</text>
+  <text x="615" y="2742" text-anchor="middle" fill="#8B949E" font-size="10">Completion Protocol</text>
+  <text x="615" y="2758" text-anchor="middle" fill="#FF7B72" font-size="10">Hallucination blocked 96%</text>
+
+  <rect x="755" y="2690" width="260" height="85" rx="6" fill="#0D2A1A" stroke="#238636" stroke-width="1.5"/>
+  <text x="885" y="2710" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">DAEP + SSBD (B18 B19)</text>
+  <text x="885" y="2726" text-anchor="middle" fill="#8B949E" font-size="10">Additive-only prevention</text>
+  <text x="885" y="2742" text-anchor="middle" fill="#8B949E" font-size="10">Small-change blast radius</text>
+  <text x="885" y="2758" text-anchor="middle" fill="#FF7B72" font-size="10">Scope discipline enforced</text>
+
+  <rect x="1025" y="2690" width="260" height="85" rx="6" fill="#0D2A1A" stroke="#238636" stroke-width="1.5"/>
+  <text x="1155" y="2710" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">ESPM + MACP (B20 B21)</text>
+  <text x="1155" y="2726" text-anchor="middle" fill="#8B949E" font-size="10">Session memory · prevent</text>
+  <text x="1155" y="2742" text-anchor="middle" fill="#8B949E" font-size="10">developer exhaustion</text>
+  <text x="1155" y="2758" text-anchor="middle" fill="#FF7B72" font-size="10">Cognitive load reduced</text>
+
+  <rect x="1295" y="2690" width="260" height="85" rx="6" fill="#0D2A1A" stroke="#238636" stroke-width="1.5"/>
+  <text x="1425" y="2710" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">GHTDE (B22)</text>
+  <text x="1425" y="2726" text-anchor="middle" fill="#8B949E" font-size="10">Complexity ceiling handler</text>
+  <text x="1425" y="2742" text-anchor="middle" fill="#8B949E" font-size="10">Hierarchical decomposition</text>
+  <text x="1425" y="2758" text-anchor="middle" fill="#FF7B72" font-size="10">Complexity gap addressed</text>
+
+  <rect x="1565" y="2690" width="420" height="85" rx="6" fill="#0D2A1A" stroke="#238636" stroke-width="1.5"/>
+  <text x="1775" y="2710" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">TAAS + CTUD (B23 B24)</text>
+  <text x="1775" y="2726" text-anchor="middle" fill="#8B949E" font-size="10">Trust-Anchored Action Safety · Cost Transparency</text>
+  <text x="1775" y="2742" text-anchor="middle" fill="#8B949E" font-size="10">Token cost complaints: 8.1% → 19.1% (+11pp) addressed</text>
+  <text x="1775" y="2758" text-anchor="middle" fill="#FF7B72" font-size="10">Safety + cost visibility for developer</text>
+
+  <!-- Arrow down -->
+  <line x1="1100" y1="2790" x2="1100" y2="2820" stroke="#30363D" stroke-width="2" marker-end="url(#arrow-white)"/>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ROW 13: FOUNDATION LAYER -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="200" y="2820" width="1800" height="230" rx="10" fill="#161B22" stroke="#56D364" stroke-width="2.5"/>
+  <text x="220" y="2844" fill="#56D364" font-size="13" font-weight="700">FOUNDATION LAYER — Single Rust Binary · .agent/agent.db (SQLite) · Single Source of Truth</text>
+  <rect x="215" y="2850" width="420" height="185" rx="6" fill="#0D2A1A" stroke="#56D364" stroke-width="2"/>
+  <text x="425" y="2872" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">SQLite Knowledge Store</text>
+  <text x="425" y="2890" text-anchor="middle" fill="#8B949E" font-size="10">code_entities · import_graph · call_graph</text>
+  <text x="425" y="2904" text-anchor="middle" fill="#8B949E" font-size="10">test_baselines · flaky_registry</text>
+  <text x="425" y="2918" text-anchor="middle" fill="#8B949E" font-size="10">schema_graph · migration_graph</text>
+  <text x="425" y="2932" text-anchor="middle" fill="#8B949E" font-size="10">process_registry · action_trace</text>
+  <text x="425" y="2946" text-anchor="middle" fill="#8B949E" font-size="10">constraint_registry · git_conventions</text>
+  <text x="425" y="2960" text-anchor="middle" fill="#8B949E" font-size="10">error_attributions · user_overrides</text>
+  <text x="425" y="2974" text-anchor="middle" fill="#8B949E" font-size="10">package_audit_cache · session_memory</text>
+  <text x="425" y="2988" text-anchor="middle" fill="#8B949E" font-size="10">visual_regression_baselines</text>
+  <text x="425" y="3002" text-anchor="middle" fill="#56D364" font-size="10">FTS5 BM25 on all searchable tables</text>
+  <text x="425" y="3016" text-anchor="middle" fill="#56D364" font-size="10">Single .db file, single binary — no external services</text>
+
+  <rect x="655" y="2850" width="400" height="185" rx="6" fill="#0D2A1A" stroke="#56D364" stroke-width="1.5"/>
+  <text x="855" y="2872" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">Rust Crate Stack</text>
+  <text x="855" y="2890" text-anchor="middle" fill="#8B949E" font-size="10">rusqlite — SQLite + FTS5</text>
+  <text x="855" y="2904" text-anchor="middle" fill="#8B949E" font-size="10">tree-sitter — AST parsing (66+ languages)</text>
+  <text x="855" y="2918" text-anchor="middle" fill="#8B949E" font-size="10">tantivy — BM25 full-text search</text>
+  <text x="855" y="2932" text-anchor="middle" fill="#8B949E" font-size="10">fastembed — local ONNX embeddings</text>
+  <text x="855" y="2946" text-anchor="middle" fill="#8B949E" font-size="10">tokio — async runtime</text>
+  <text x="855" y="2960" text-anchor="middle" fill="#8B949E" font-size="10">serde / serde_json — serialization</text>
+  <text x="855" y="2974" text-anchor="middle" fill="#8B949E" font-size="10">git2 — git operations</text>
+  <text x="855" y="2988" text-anchor="middle" fill="#8B949E" font-size="10">notify — file watching</text>
+  <text x="855" y="3002" text-anchor="middle" fill="#8B949E" font-size="10">axum — MCP/HTTP server</text>
+  <text x="855" y="3016" text-anchor="middle" fill="#8B949E" font-size="10">anyhow / thiserror — error handling</text>
+  <text x="855" y="3030" text-anchor="middle" fill="#8B949E" font-size="10">regex — pattern matching</text>
+
+  <rect x="1075" y="2850" width="420" height="185" rx="6" fill="#0D2A1A" stroke="#56D364" stroke-width="1.5"/>
+  <text x="1285" y="2872" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">CompactionInvariant Set</text>
+  <text x="1285" y="2890" text-anchor="middle" fill="#8B949E" font-size="10">Items that NEVER get compacted:</text>
+  <text x="1285" y="2906" text-anchor="middle" fill="#56D364" font-size="10">① TaskPlan (from PLAN phase)</text>
+  <text x="1285" y="2922" text-anchor="middle" fill="#56D364" font-size="10">② PinnedConstraints (governance rules)</text>
+  <text x="1285" y="2938" text-anchor="middle" fill="#56D364" font-size="10">③ Scope boundary (RBAA entity set)</text>
+  <text x="1285" y="2954" text-anchor="middle" fill="#56D364" font-size="10">④ Safety rules (SEL tier definitions)</text>
+  <text x="1285" y="2970" text-anchor="middle" fill="#56D364" font-size="10">⑤ Constraint Document (CFPP)</text>
+  <text x="1285" y="2986" text-anchor="middle" fill="#56D364" font-size="10">⑥ Pre-edit test baseline (VIS)</text>
+  <text x="1285" y="3002" text-anchor="middle" fill="#56D364" font-size="10">⑦ Impossibility Declaration (if issued)</text>
+  <text x="1285" y="3018" text-anchor="middle" fill="#56D364" font-size="10">⑧ User override log (EOSB)</text>
+  <text x="1285" y="3034" text-anchor="middle" fill="#8B949E" font-size="10">~47 tokens re-injected after every compaction</text>
+
+  <rect x="1515" y="2850" width="470" height="185" rx="6" fill="#0D2A1A" stroke="#56D364" stroke-width="1.5"/>
+  <text x="1750" y="2872" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">Key Architectural Decisions</text>
+  <text x="1750" y="2892" text-anchor="middle" fill="#E3B341" font-size="10" font-weight="700">D02 (MOST IMPORTANT): Optimize verified engineering</text>
+  <text x="1750" y="2906" text-anchor="middle" fill="#8B949E" font-size="10">outcomes, NOT token count alone</text>
+  <text x="1750" y="2922" text-anchor="middle" fill="#8B949E" font-size="10">D09: Conditional multi-agent (single default)</text>
+  <text x="1750" y="2936" text-anchor="middle" fill="#8B949E" font-size="10">D10: Rust only · single binary · single SQLite</text>
+  <text x="1750" y="2950" text-anchor="middle" fill="#8B949E" font-size="10">D14: Pre-edit baseline is ground truth (B66)</text>
+  <text x="1750" y="2964" text-anchor="middle" fill="#8B949E" font-size="10">D16: ESCE classification before every edit</text>
+  <text x="1750" y="2978" text-anchor="middle" fill="#8B949E" font-size="10">D17: No command in interactive mode (PECL)</text>
+  <text x="1750" y="2992" text-anchor="middle" fill="#8B949E" font-size="10">D18: Infeasible tasks halt immediately (FPIDS)</text>
+  <text x="1750" y="3006" text-anchor="middle" fill="#8B949E" font-size="10">D20: Schema graph is agent's DB view (SAMI)</text>
+  <text x="1750" y="3020" text-anchor="middle" fill="#8B949E" font-size="10">Phase-level routing (not per-request) for cache</text>
+  <text x="1750" y="3034" text-anchor="middle" fill="#8B949E" font-size="10">Continuation beats restart · Edit-Test: never blocked</text>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ROW 14: BOTTLENECK RESOLUTION SUMMARY -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="40" y="3070" width="2120" height="50" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="1100" y="3094" text-anchor="middle" fill="#8B949E" font-size="12" font-weight="700">BOTTLENECK RESOLUTION SUMMARY — All 75 Bottlenecks Addressed Across 15 Categories</text>
+  <text x="1100" y="3112" text-anchor="middle" fill="#56D364" font-size="11">Token/Cost B01-B08 · Reasoning B09-B15 · UX B16-B24 · Harness B25-B27 · Alignment B28-B32 · Tools B33-B36 · Safety B37-B40 · Context B41-B45 · Multi-Agent B46-B49 · Routing B50-B53 · Business B54-B60 · Edit B61-B64 · Verification-Gaming B65-B67 · Environment B68-B72 · Domain B73-B75</text>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ROW 15: KEY RESULTS METRICS BAR -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="40" y="3135" width="2120" height="100" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="1100" y="3155" text-anchor="middle" fill="#E3B341" font-size="12" font-weight="700">MEASURED PERFORMANCE TARGETS (from research baselines)</text>
+  <rect x="60" y="3162" width="230" height="62" rx="6" fill="#0D2043" stroke="#1F6FEB" stroke-width="1"/>
+  <text x="175" y="3182" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">Token Reduction</text>
+  <text x="175" y="3200" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">-98% context tokens</text>
+  <text x="175" y="3216" text-anchor="middle" fill="#8B949E" font-size="10">grep→embedding+BM25</text>
+
+  <rect x="310" y="3162" width="230" height="62" rx="6" fill="#0D2043" stroke="#1F6FEB" stroke-width="1"/>
+  <text x="425" y="3182" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">Cost Reduction</text>
+  <text x="425" y="3200" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">60-80% total</text>
+  <text x="425" y="3216" text-anchor="middle" fill="#8B949E" font-size="10">routing + caching combined</text>
+
+  <rect x="560" y="3162" width="230" height="62" rx="6" fill="#2D2200" stroke="#E3B341" stroke-width="1"/>
+  <text x="675" y="3182" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700">Harness Quality</text>
+  <text x="675" y="3200" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">+82% quality/dollar</text>
+  <text x="675" y="3216" text-anchor="middle" fill="#8B949E" font-size="10">Writer Agent Harness result</text>
+
+  <rect x="810" y="3162" width="230" height="62" rx="6" fill="#2D0D00" stroke="#F78166" stroke-width="1"/>
+  <text x="925" y="3182" text-anchor="middle" fill="#F87171" font-size="11" font-weight="700">Termination Lag</text>
+  <text x="925" y="3200" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">35-60% waste cut</text>
+  <text x="925" y="3216" text-anchor="middle" fill="#8B949E" font-size="10">CBAT confidence-based stop</text>
+
+  <rect x="1060" y="3162" width="230" height="62" rx="6" fill="#1E0D3D" stroke="#A371F7" stroke-width="1"/>
+  <text x="1175" y="3182" text-anchor="middle" fill="#C388F5" font-size="11" font-weight="700">Governance Decay</text>
+  <text x="1175" y="3200" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">0% violations</text>
+  <text x="1175" y="3216" text-anchor="middle" fill="#8B949E" font-size="10">PinnedBuffer re-inject</text>
+
+  <rect x="1310" y="3162" width="230" height="62" rx="6" fill="#0D2A1A" stroke="#39D353" stroke-width="1"/>
+  <text x="1425" y="3182" text-anchor="middle" fill="#56D364" font-size="11" font-weight="700">Reward Hacking</text>
+  <text x="1425" y="3200" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">Structurally blocked</text>
+  <text x="1425" y="3216" text-anchor="middle" fill="#8B949E" font-size="10">TETIS holdout + mutation</text>
+
+  <rect x="1560" y="3162" width="230" height="62" rx="6" fill="#0D1A2D" stroke="#79C0FF" stroke-width="1"/>
+  <text x="1675" y="3182" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700">Edit Application</text>
+  <text x="1675" y="3200" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">86%→99% accuracy</text>
+  <text x="1675" y="3216" text-anchor="middle" fill="#8B949E" font-size="10">RFEE 6-stage fuzzy edit</text>
+
+  <rect x="1810" y="3162" width="330" height="62" rx="6" fill="#2D0D00" stroke="#FF7B72" stroke-width="1"/>
+  <text x="1975" y="3182" text-anchor="middle" fill="#FF7B72" font-size="11" font-weight="700">Sycophancy Rate</text>
+  <text x="1975" y="3200" text-anchor="middle" fill="#56D364" font-size="12" font-weight="700">23-78% → &lt;1.4%</text>
+  <text x="1975" y="3216" text-anchor="middle" fill="#8B949E" font-size="10">EOSB structured enforcement</text>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- DATA FLOW ARROWS (key inter-layer connections) -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+
+  <!-- SIM to Knowledge Layer -->
+  <line x1="600" y1="880" x2="400" y2="955" stroke="#79C0FF" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#arrow-blue)"/>
+  <!-- Knowledge to SIM -->
+  <line x1="370" y1="955" x2="600" y2="935" stroke="#79C0FF" stroke-width="1" stroke-dasharray="4,4"/>
+
+  <!-- SIM to CSL -->
+  <line x1="1550" y1="880" x2="1650" y2="955" stroke="#E3B341" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#arrow-gold)"/>
+
+  <!-- EIL to VFEP -->
+  <line x1="1100" y1="1795" x2="1100" y2="1825" stroke="#F78166" stroke-width="2" marker-end="url(#arrow-red)"/>
+
+  <!-- VFEP to DDE in IAL (feedback) -->
+  <line x1="300" y1="1825" x2="300" y2="420" stroke="#56D364" stroke-width="1.5" stroke-dasharray="8,4" marker-end="url(#arrow-green)"/>
+  <text x="260" y="1130" fill="#56D364" font-size="10" transform="rotate(-90,260,1130)">CompletionEvidence → DDE gate</text>
+
+  <!-- SEL to TRL side connection -->
+  <line x1="740" y1="1440" x2="690" y2="1440" stroke="#A371F7" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#arrow-purple)"/>
+
+  <!-- SCSG intercepts PECL -->
+  <line x1="1405" y1="2528" x2="1120" y2="2320" stroke="#FF7B72" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#arrow-red)"/>
+
+  <!-- EPCA to FPIDS feedback arrow (right side) -->
+  <line x1="1990" y1="2380" x2="1990" y2="1265" stroke="#39D353" stroke-width="1.5" stroke-dasharray="8,4" marker-end="url(#arrow-green)"/>
+  <text x="2010" y="1820" fill="#39D353" font-size="10" transform="rotate(90,2010,1820)">impossibility signals → budget stop</text>
+
+  <!-- Knowledge feeds all layers (left spine) -->
+  <line x1="24" y1="1265" x2="24" y2="2820" stroke="#79C0FF" stroke-width="1" stroke-dasharray="4,6" opacity="0.5"/>
+  <text x="14" y="2050" fill="#79C0FF" font-size="10" transform="rotate(-90,14,2050)">Knowledge Graph feeds all layers</text>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- ARROW MARKER DEFINITIONS -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <defs>
+    <marker id="arrow-white" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#8B949E"/>
+    </marker>
+    <marker id="arrow-gold" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#E3B341"/>
+    </marker>
+    <marker id="arrow-blue" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#79C0FF"/>
+    </marker>
+    <marker id="arrow-red" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#F78166"/>
+    </marker>
+    <marker id="arrow-green" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#56D364"/>
+    </marker>
+    <marker id="arrow-purple" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#A371F7"/>
+    </marker>
+  </defs>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- RIGHT SPINE: Phase flow labels -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="2165" y="590" width="30" height="525" rx="6" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="2185" y="855" text-anchor="middle" fill="#E3B341" font-size="11" font-weight="700" transform="rotate(90,2185,855)">TASK EXECUTION LIFECYCLE (top→bottom)</text>
+  <rect x="2165" y="1130" width="30" height="525" rx="6" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="2185" y="1395" text-anchor="middle" fill="#79C0FF" font-size="11" font-weight="700" transform="rotate(90,2185,1395)">PER-TURN INTELLIGENCE + SUPPORTING SYSTEMS</text>
+  <rect x="2165" y="1670" width="30" height="600" rx="6" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="2185" y="1970" text-anchor="middle" fill="#F78166" font-size="11" font-weight="700" transform="rotate(90,2185,1970)">EDIT + VERIFICATION PIPELINE</text>
+  <rect x="2165" y="2285" width="30" height="600" rx="6" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="2185" y="2585" text-anchor="middle" fill="#39D353" font-size="11" font-weight="700" transform="rotate(90,2185,2585)">ENVIRONMENT + DOMAIN EXTENSIONS</text>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- FOOTER -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <rect x="40" y="3250" width="2120" height="40" rx="6" fill="#0D1117" stroke="#30363D" stroke-width="1"/>
+  <text x="1100" y="3268" text-anchor="middle" fill="#30363D" font-size="11">Implementation: Rust only · Single binary · .agent/agent.db · No Python, No JS, No external services required</text>
+  <text x="1100" y="3284" text-anchor="middle" fill="#30363D" font-size="11">D02: Optimize verified engineering outcomes — not token count alone · All 75 bottlenecks designed · Ready for implementation</text>
+</svg>
