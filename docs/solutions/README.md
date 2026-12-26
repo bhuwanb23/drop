@@ -75,7 +75,17 @@ Design solutions per bottleneck. One file per bottleneck, grouped by category.
 | B36 | `06-tool-use-failures/B36-tool-suppression.md` |
 | shared | `06-tool-use-failures/shared-tool-reliability.md` |
 
+## Category 7: Safety and operations (B37–B40)
+
+| ID | File |
+| --- | --- |
+| B37 | `07-safety-and-operations/B37-authorization-gate.md` |
+| B38 | `07-safety-and-operations/B38-action-trace.md` |
+| B39 | `07-safety-and-operations/B39-content-isolation.md` |
+| B40 | `07-safety-and-operations/B40-sast-gate.md` |
+| shared | `07-safety-and-operations/shared-safety-layer.md` |
+
 ## Pending
 
-- Category 7: Safety and operations (B37–B40)
-- Categories 8–15: not yet covered
+- Category 8: Context window engineering (B41–B45)
+- Categories 9–15: not yet covered

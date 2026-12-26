@@ -45,7 +45,8 @@ docs/
 │   ├── 03-user-experience/     B16–B24 + integration map
 │   ├── 04-harness-and-infrastructure/  B25–B27 + unified harness
 │   ├── 05-developer-agent-misalignment/  B28–B32 + intent alignment
-│   └── 06-tool-use-failures/   B33–B36 + tool reliability layer
+│   ├── 06-tool-use-failures/   B33–B36 + tool reliability layer
+│   └── 07-safety-and-operations/  B37–B40 + safety enforcement layer
 ├── architecture/               attack plans, layered design
 ├── analysis/                   AI vs user needs, vision maps
 ├── investigations/             JCode, OpenCode
