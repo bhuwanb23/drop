@@ -10,9 +10,10 @@ The full 75-bottleneck diagram is dense. This folder splits it into small parts:
 4. `layers/01-knowledge.md` → `15-user-experience.md` — one file per layer.
 5. `flows/` — how edits, checks, and feedback move between layers.
 
-## Dual diagram
+## Visual diagrams
 
-- Fixed full diagram: `../rust-coding-agent-architecture.svg` (and `.png`).
+- Full diagram: `../rust-coding-agent-architecture.svg` (and `.png`).
+- One image per layer: `images/README.md` (PNG + SVG for all 15 layers).
 - Layer-to-bottleneck table: `../solution-layers.md`.
 
 ## Phase files
