@@ -1,6 +1,6 @@
-# Complete Bottleneck Register v3
+# Complete Bottleneck Register (current: 75)
 
-60 bottlenecks across 11 categories. Source: second response (missing parts) plus first map.
+Source: responses 3, 4, and 5. Categories 1–15.
 
 | ID | Name | Severity | Category |
 | --- | --- | --- | --- |
@@ -64,10 +64,27 @@
 | B58 | API hallucination | High | 11 Business logic |
 | B59 | Developer skill degradation | Medium | 11 Business logic |
 | B60 | Verification fatigue | High | 11 Business logic |
+| B61 | Diff/patch application brittleness | Medium-High | 12 Edit mechanics |
+| B62 | Style/convention mismatch | Medium | 12 Edit mechanics |
+| B63 | Generated/derived file confusion | Medium | 12 Edit mechanics |
+| B64 | Placeholder code shipped as complete | High | 12 Edit mechanics |
+| B65 | Test/verification gaming (reward hacking) | Critical | 13 Verification gaming |
+| B66 | Flaky test discrimination failure | Medium-High | 13 Verification gaming |
+| B67 | Sycophantic agreement | High | 13 Verification gaming |
+| B68 | Environment vs application error confusion | High | 14 Environment |
+| B69 | Interactive process handling failure | Medium | 14 Environment |
+| B70 | Task impossibility recognition failure | High | 14 Environment |
+| B71 | Git operation quality degradation | Medium | 14 Environment |
+| B72 | Database/migration blindness | Medium-High | 14 Environment |
+| B73 | Visual/UI verification gap | High | 15 Domain blind spots |
+| B74 | Concurrency/race condition blindness | Medium-High | 15 Domain blind spots |
+| B75 | Supply chain security blindness | Medium-High | 15 Domain blind spots |
 
-## Counts (as stated in source)
+## Counts
 
-- Previously covered: 27
-- Newly identified: 33
-- Complete: 60
-- Critical: 18, High: 31, Medium-High: 7, Medium: 4
+- 60 → 75 bottlenecks (+15)
+- Critical: 18 → 19 (+B65)
+- High: 31 → 36 (+B64, B67, B68, B70, B73)
+- Medium-High: 7 → 11 (+B61, B66, B72, B74)
+- Medium: 4 → 9 (+B62, B63, B69, B71, B75)
+- Categories: 11 → 15 (+4)
