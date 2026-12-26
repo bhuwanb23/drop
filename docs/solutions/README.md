@@ -98,7 +98,19 @@ Rust throughout. See the shared design for the module map and crates.
 | B45 | `08-context-window-engineering/B45-project-memory.md` |
 | shared | `08-context-window-engineering/shared-context-sovereignty.md` |
 
+## Category 9: Multi-agent coordination (B46–B49)
+
+Design only, no code (from Category 9 onward).
+
+| ID | File |
+| --- | --- |
+| B46 | `09-multi-agent-coordination/B46-coordination-architecture.md` |
+| B47 | `09-multi-agent-coordination/B47-activation-gate.md` |
+| B48 | `09-multi-agent-coordination/B48-verification-stack.md` |
+| B49 | `09-multi-agent-coordination/B49-handoff-trace.md` |
+| shared | `09-multi-agent-coordination/shared-coordination-architecture.md` |
+
 ## Pending
 
-- Category 9: Multi-agent coordination (B46–B49)
-- Categories 10–15: not yet covered
+- Category 10: Model routing and economics (B50–B53)
+- Categories 11–15: not yet covered

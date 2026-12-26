@@ -17,3 +17,4 @@ Where each pasted response was stored. Split by category per `PROCESS.md`.
 | 11 | Solution architecture for Category 6 (B33–B36) | `solutions/06-tool-use-failures/` (B33–B36 + shared Tool Reliability Layer) |
 | 12 | Solution architecture for Category 7 (B37–B40) | `solutions/07-safety-and-operations/` (B37–B40 + shared Safety Enforcement Layer) |
 | 13 | Solution architecture for Category 8 (B41–B45), Rust | `solutions/08-context-window-engineering/` (B41–B45 + shared Context Sovereignty Layer) |
+| 14 | Solution architecture for Category 9 (B46–B49), design only | `solutions/09-multi-agent-coordination/` (B46–B49 + shared coordination architecture) |
