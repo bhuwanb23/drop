@@ -52,7 +52,8 @@ docs/
 │   ├── 10-model-routing-economics/  B50–B53 + routing and budget architecture (design only)
 │   ├── 11-business-logic-domain/  B54–B60 + domain fidelity layer (design only)
 │   ├── 12-edit-mechanics-quality/  B61–B64 + edit integrity layer (design only)
-│   └── 13-verification-integrity/  B65–B67 + verification integrity system (design only)
+│   ├── 13-verification-integrity/  B65–B67 + verification integrity system (design only)
+│   └── 14-environment-process/  B68–B72 + environment and process control (design only)
 ├── architecture/               attack plans, layered design
 ├── analysis/                   AI vs user needs, vision maps
 ├── investigations/             JCode, OpenCode

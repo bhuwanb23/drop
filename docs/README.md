@@ -14,7 +14,7 @@ Research notes: an efficiency-first coding agent.
 | --- | --- |
 | `bottlenecks/categories/` | 15 category files, one per group (B01–B75) |
 | `bottlenecks/` | Index, ID mapping, register v3 |
-| `solutions/` | Solution designs, one file per bottleneck (currently B01–B67) |
+| `solutions/` | Solution designs, one file per bottleneck (currently B01–B72) |
 | `architecture/` | Attack plan and system design |
 | `research/` | Source records: efficiency synthesis, first map, references |
 | `analysis/` | AI vs user needs, vision-to-bottleneck map |

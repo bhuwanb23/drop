@@ -160,6 +160,19 @@ Design only, no code. All checks are deterministic.
 | B67 | `13-verification-integrity/B67-sycophancy-block.md` |
 | shared | `13-verification-integrity/shared-verification-integrity.md` |
 
+## Category 14: Environment and process (B68–B72)
+
+Design only, no code. Deterministic gates and harness controls.
+
+| ID | File |
+| --- | --- |
+| B68 | `14-environment-process/B68-error-source-classification.md` |
+| B69 | `14-environment-process/B69-process-environment-control.md` |
+| B70 | `14-environment-process/B70-feasibility-gate.md` |
+| B71 | `14-environment-process/B71-git-discipline.md` |
+| B72 | `14-environment-process/B72-schema-aware-migrations.md` |
+| shared | `14-environment-process/shared-environment-process.md` |
+
 ## Pending
 
-- Categories 14–15: not yet covered
+- Category 15: Domain-specific blind spots (B73–B75)
