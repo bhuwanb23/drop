@@ -65,7 +65,17 @@ Design solutions per bottleneck. One file per bottleneck, grouped by category.
 | B32 | `05-developer-agent-misalignment/B32-ambiguity-detector.md` |
 | shared | `05-developer-agent-misalignment/shared-intent-alignment.md` |
 
+## Category 6: Tool-use failures (B33–B36)
+
+| ID | File |
+| --- | --- |
+| B33 | `06-tool-use-failures/B33-tool-registry.md` |
+| B34 | `06-tool-use-failures/B34-tool-call-validation.md` |
+| B35 | `06-tool-use-failures/B35-result-acknowledgment.md` |
+| B36 | `06-tool-use-failures/B36-tool-suppression.md` |
+| shared | `06-tool-use-failures/shared-tool-reliability.md` |
+
 ## Pending
 
-- Category 6: Tool-use failures (B33–B36)
-- Categories 7–15: not yet covered
+- Category 7: Safety and operations (B37–B40)
+- Categories 8–15: not yet covered
