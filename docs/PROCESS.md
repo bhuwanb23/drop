@@ -41,7 +41,8 @@ docs/
 │       └── 11-business-logic-domain.md
 ├── solutions/                  design solutions, one file per bottleneck
 │   ├── 01-token-and-cost/      B01–B08 + shared architecture
-│   └── 02-reasoning-and-intelligence/  B09–B15 + control plane
+│   ├── 02-reasoning-and-intelligence/  B09–B15 + control plane
+│   └── 03-user-experience/     B16–B24 + integration map
 ├── architecture/               attack plans, layered design
 ├── analysis/                   AI vs user needs, vision maps
 ├── investigations/             JCode, OpenCode

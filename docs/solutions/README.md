@@ -30,7 +30,22 @@ Design solutions per bottleneck. One file per bottleneck, grouped by category.
 | B15 | `02-reasoning-and-intelligence/B15-impact-map.md` |
 | shared | `02-reasoning-and-intelligence/shared-control-plane.md` |
 
+## Category 3: User experience (B16–B24)
+
+| ID | File |
+| --- | --- |
+| B16 | `03-user-experience/B16-confidence-disclosure.md` |
+| B17 | `03-user-experience/B17-evidence-completion.md` |
+| B18 | `03-user-experience/B18-additive-code-check.md` |
+| B19 | `03-user-experience/B19-scope-enforcement.md` |
+| B20 | `03-user-experience/B20-project-memory.md` |
+| B21 | `03-user-experience/B21-minimal-interaction.md` |
+| B22 | `03-user-experience/B22-task-decomposition.md` |
+| B23 | `03-user-experience/B23-permissions-sandbox.md` |
+| B24 | `03-user-experience/B24-token-dashboard.md` |
+| shared | `03-user-experience/shared-integration.md` |
+
 ## Pending
 
-- Category 3: User experience (B16–B24)
-- Categories 4–15: not yet covered
+- Category 4: Harness and infrastructure (B25–B27)
+- Categories 5–15: not yet covered
