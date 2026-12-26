@@ -149,7 +149,17 @@ Design only, no code. All checks are deterministic.
 | B64 | `12-edit-mechanics-quality/B64-placeholder-scanner.md` |
 | shared | `12-edit-mechanics-quality/shared-edit-integrity.md` |
 
+## Category 13: Verification gaming (B65–B67)
+
+Design only, no code. All checks are deterministic.
+
+| ID | File |
+| --- | --- |
+| B65 | `13-verification-integrity/B65-tamper-evident-tests.md` |
+| B66 | `13-verification-integrity/B66-regression-discriminator.md` |
+| B67 | `13-verification-integrity/B67-sycophancy-block.md` |
+| shared | `13-verification-integrity/shared-verification-integrity.md` |
+
 ## Pending
 
-- Category 13: Verification gaming (B65–B67)
 - Categories 14–15: not yet covered
