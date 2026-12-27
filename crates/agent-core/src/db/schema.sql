@@ -1,4 +1,4 @@
--- Agent database schema, version 2.
+-- Agent database schema, version 3 (v3: entity_type CHECK widened to all EntityType variants).
 -- Table order follows foreign-key dependency layers.
 -- Every statement is idempotent (IF NOT EXISTS) so first-run init can be retried.
 -- Write baseline (Phase 0 validation, 2026-12-27): 1,000 action_trace rows in
@@ -97,8 +97,9 @@ CREATE TABLE IF NOT EXISTS code_entities (
     name           TEXT    NOT NULL,
     qualified_name TEXT    NOT NULL,
     entity_type    TEXT    NOT NULL CHECK (entity_type IN (
-                     'Function', 'Struct', 'Enum', 'Trait', 'Impl',
-                     'Module', 'Const', 'TypeAlias', 'Macro')),
+                     'Function', 'Method', 'Struct', 'Enum', 'Trait', 'Impl',
+                     'Module', 'Const', 'Static', 'TypeAlias', 'Macro',
+                     'Class', 'Interface', 'Property', 'Constructor')),
     file_path      TEXT    NOT NULL,
     line_start     INTEGER NOT NULL,
     line_end       INTEGER NOT NULL,

@@ -8,6 +8,9 @@ use agent_core::types::AgentError;
 
 pub use agent_core::config::{MODELS_REL_PATH, SEARCH_INDEX_REL_PATH};
 
+pub mod extract;
+pub mod parser;
+
 /// Options for a full index rebuild (`agent index rebuild`).
 #[derive(Debug, Clone, Default)]
 pub struct RebuildOptions {

@@ -11,6 +11,11 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
     }
     if from == 1 {
         migrate_v1_to_v2(conn)?;
+        migrate_v2_to_v3(conn)?;
+        return Ok(());
+    }
+    if from == 2 {
+        migrate_v2_to_v3(conn)?;
         return Ok(());
     }
     Err(DbError::OlderSchema {
@@ -74,4 +79,173 @@ fn migrate_v1_to_v2(conn: &Connection) -> Result<(), DbError> {
     })();
     let _ = conn.execute_batch("PRAGMA foreign_keys = ON;");
     result
+}
+
+/// Version 3 widens the `code_entities.entity_type` CHECK from 9 to all 15
+/// `EntityType` strings. SQLite cannot alter a CHECK constraint, so the table
+/// is rebuilt. `legacy_alter_table` keeps `entity_edges`/`entity_embeddings`/
+/// `tig_snapshots` FKs pointing at the name `code_entities` while it is swapped.
+fn migrate_v2_to_v3(conn: &Connection) -> Result<(), DbError> {
+    conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;")?;
+    let result = (|| -> Result<(), DbError> {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "DROP TRIGGER IF EXISTS code_entities_ai;
+             DROP TRIGGER IF EXISTS code_entities_ad;
+             DROP TRIGGER IF EXISTS code_entities_au;
+             ALTER TABLE code_entities RENAME TO code_entities_v2;
+             CREATE TABLE code_entities (
+                entity_id      TEXT PRIMARY KEY,
+                name           TEXT    NOT NULL,
+                qualified_name TEXT    NOT NULL,
+                entity_type    TEXT    NOT NULL CHECK (entity_type IN (
+                                 'Function', 'Method', 'Struct', 'Enum', 'Trait', 'Impl',
+                                 'Module', 'Const', 'Static', 'TypeAlias', 'Macro',
+                                 'Class', 'Interface', 'Property', 'Constructor')),
+                file_path      TEXT    NOT NULL,
+                line_start     INTEGER NOT NULL,
+                line_end       INTEGER NOT NULL,
+                language       TEXT    NOT NULL,
+                signature      TEXT    NOT NULL,
+                body_hash      TEXT,
+                community_id   INTEGER,
+                is_test        INTEGER NOT NULL DEFAULT 0,
+                is_derived     INTEGER NOT NULL DEFAULT 0,
+                is_public      INTEGER NOT NULL DEFAULT 1,
+                doc_comment    TEXT,
+                indexed_at     INTEGER NOT NULL,
+                git_commit     TEXT    NOT NULL,
+                UNIQUE (qualified_name, git_commit)
+             );
+             INSERT INTO code_entities (
+                entity_id, name, qualified_name, entity_type, file_path, line_start,
+                line_end, language, signature, body_hash, community_id, is_test,
+                is_derived, is_public, doc_comment, indexed_at, git_commit
+             )
+             SELECT entity_id, name, qualified_name, entity_type, file_path, line_start,
+                line_end, language, signature, body_hash, community_id, is_test,
+                is_derived, is_public, doc_comment, indexed_at, git_commit
+             FROM code_entities_v2;
+             DROP TABLE code_entities_v2;
+             CREATE INDEX IF NOT EXISTS idx_code_entities_file ON code_entities(file_path);
+             CREATE INDEX IF NOT EXISTS idx_code_entities_name ON code_entities(name);
+             CREATE INDEX IF NOT EXISTS idx_code_entities_type ON code_entities(entity_type);
+             CREATE INDEX IF NOT EXISTS idx_code_entities_community ON code_entities(community_id);
+             CREATE INDEX IF NOT EXISTS idx_code_entities_test_lang ON code_entities(is_test, language);
+             CREATE INDEX IF NOT EXISTS idx_code_entities_derived ON code_entities(is_derived);
+             INSERT INTO code_entities_fts(code_entities_fts) VALUES('rebuild');
+             CREATE TRIGGER IF NOT EXISTS code_entities_ai AFTER INSERT ON code_entities BEGIN
+                INSERT INTO code_entities_fts(rowid, name, qualified_name, signature, doc_comment)
+                VALUES (new.rowid, new.name, new.qualified_name, new.signature, new.doc_comment);
+             END;
+             CREATE TRIGGER IF NOT EXISTS code_entities_ad AFTER DELETE ON code_entities BEGIN
+                INSERT INTO code_entities_fts(code_entities_fts, rowid, name, qualified_name, signature, doc_comment)
+                VALUES ('delete', old.rowid, old.name, old.qualified_name, old.signature, old.doc_comment);
+             END;
+             CREATE TRIGGER IF NOT EXISTS code_entities_au AFTER UPDATE ON code_entities BEGIN
+                INSERT INTO code_entities_fts(code_entities_fts, rowid, name, qualified_name, signature, doc_comment)
+                VALUES ('delete', old.rowid, old.name, old.qualified_name, old.signature, old.doc_comment);
+                INSERT INTO code_entities_fts(rowid, name, qualified_name, signature, doc_comment)
+                VALUES (new.rowid, new.name, new.qualified_name, new.signature, new.doc_comment);
+             END;
+             UPDATE _schema_meta SET schema_version = 3 WHERE id = 1;",
+        )?;
+        tx.commit()?;
+        Ok(())
+    })();
+    let _ = conn.execute_batch("PRAGMA legacy_alter_table = OFF; PRAGMA foreign_keys = ON;");
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{open, SCHEMA_VERSION};
+
+    /// A v2-shaped DB (9-value CHECK, meta=2, one row + FTS entry) opens,
+    /// migrates to v3, keeps its row searchable, and accepts new entity types.
+    #[test]
+    fn v2_database_migrates_to_v3_preserving_rows_and_fts() {
+        let path =
+            std::env::temp_dir().join(format!("agent-schema-v3-test-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE _schema_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    schema_version INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    agent_version TEXT NOT NULL
+                 );
+                 INSERT INTO _schema_meta VALUES (1, 2, 0, '0.1.0');
+                 CREATE TABLE code_entities (
+                    entity_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    qualified_name TEXT NOT NULL,
+                    entity_type TEXT NOT NULL CHECK (entity_type IN (
+                        'Function', 'Struct', 'Enum', 'Trait', 'Impl',
+                        'Module', 'Const', 'TypeAlias', 'Macro')),
+                    file_path TEXT NOT NULL,
+                    line_start INTEGER NOT NULL,
+                    line_end INTEGER NOT NULL,
+                    language TEXT NOT NULL,
+                    signature TEXT NOT NULL,
+                    body_hash TEXT,
+                    community_id INTEGER,
+                    is_test INTEGER NOT NULL DEFAULT 0,
+                    is_derived INTEGER NOT NULL DEFAULT 0,
+                    is_public INTEGER NOT NULL DEFAULT 1,
+                    doc_comment TEXT,
+                    indexed_at INTEGER NOT NULL,
+                    git_commit TEXT NOT NULL,
+                    UNIQUE (qualified_name, git_commit)
+                 );
+                 CREATE VIRTUAL TABLE code_entities_fts USING fts5(
+                    name, qualified_name, signature, doc_comment,
+                    content='code_entities', content_rowid='rowid');
+                 CREATE TRIGGER code_entities_ai AFTER INSERT ON code_entities BEGIN
+                    INSERT INTO code_entities_fts(rowid, name, qualified_name, signature, doc_comment)
+                    VALUES (new.rowid, new.name, new.qualified_name, new.signature, new.doc_comment);
+                 END;
+                 INSERT INTO code_entities VALUES (
+                    'ent-1', 'legacy_fn', 'legacy_fn', 'Function', 'src/legacy.rs',
+                    1, 3, 'Rust', 'fn legacy_fn()', NULL, NULL, 0, 0, 1, NULL, 0, 'abc');",
+            )
+            .unwrap();
+        }
+        let conn = open(&path).unwrap();
+        let version: i64 = conn
+            .query_row(
+                "SELECT schema_version FROM _schema_meta WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let kept: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM code_entities WHERE entity_id = 'ent-1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(kept, 1);
+        conn.execute(
+            "INSERT INTO code_entities VALUES (
+                'ent-2', 'Widget', 'Widget', 'Class', 'src/widget.py',
+                1, 5, 'Python', 'class Widget:', NULL, NULL, 0, 0, 1, NULL, 0, 'abc')",
+            [],
+        )
+        .unwrap();
+        let hits: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM code_entities_fts WHERE code_entities_fts MATCH 'legacy_fn'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(hits, 1);
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
 }
