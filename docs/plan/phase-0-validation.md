@@ -54,6 +54,8 @@ subsection instead of trusting the stated 179.
       page_size/journal verified as file-persistent facts via Python)
 - [x] Single `_schema_meta` row — **correction:** version is **2**, not checklist's 1
       (`SCHEMA_VERSION = 2` since sub-phase 0.7; v1→v2 migration path exists)
+      — **superseded by sub-phase 1.1:** schema is now **3** (entity_type CHECK
+      widened to all 15 `EntityType` strings; v2→v3 migration with FTS rebuild)
 - [x] FK insert with nonexistent session fails on a fresh agent connection
 - [x] FTS5: insert → MATCH hit → delete → empty, for `code_entities` and
       `project_memory` — **correction:** checklist query must join by `rowid`;

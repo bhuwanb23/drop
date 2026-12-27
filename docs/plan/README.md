@@ -48,6 +48,7 @@ Detailed guides and status for each sub-phase live under `subphases/<phase-folde
 | 0.5 | `subphases/00-workspace-foundation/0.5-cli-skeleton.md` | Done |
 | 0.6 | `subphases/00-workspace-foundation/0.6-tui-skeleton.md` | Done |
 | 0.7 | `subphases/00-workspace-foundation/0.7-logging-action-trace.md` | Done |
+| 1.1 | `subphases/01-knowledge-layer/1.1-tree-sitter-parser.md` | Done |
 
 ## Milestones
 
