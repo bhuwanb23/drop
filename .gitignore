@@ -7,3 +7,4 @@
 /.agent/checkpoints/
 /.agent/search_index/
 /.agent/config.toml.backup
+/graphify-out/
