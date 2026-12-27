@@ -44,6 +44,7 @@ fn render_ollama(s: &mut String, config: &Config, detected_models: &[String]) {
     render_opt(s, "tier2_model", &o.tier2_model, "qwen2.5-coder:3b");
     render_opt(s, "tier3_model", &o.tier3_model, "qwen2.5-coder:7b");
     render_opt(s, "reasoning_model", &o.reasoning_model, "deepseek-r1:14b");
+    s.push_str("# Model used for embeddings (semantic search).\n");
     s.push_str(&format!("embedding_model = \"{}\"\n", o.embedding_model));
     s.push_str("# Pull missing models automatically at startup (may take minutes).\n");
     s.push_str(&format!("pull_on_start = {}\n", o.pull_on_start));
@@ -67,32 +68,40 @@ fn render_budget(s: &mut String, config: &Config) {
     let b = &config.budget;
     s.push_str("# ─── [budget] Token budgets and circuit breaker ────────────────────────\n");
     s.push_str("[budget]\n");
+    s.push_str("# Token budget for a simple (single-file) task.\n");
     s.push_str(&format!("simple_task_tokens = {}\n", b.simple_task_tokens));
+    s.push_str("# Token budget for a moderate (multi-file) task.\n");
     s.push_str(&format!(
         "moderate_task_tokens = {}\n",
         b.moderate_task_tokens
     ));
+    s.push_str("# Token budget for a complex (cross-cutting) task.\n");
     s.push_str(&format!(
         "complex_task_tokens = {}\n",
         b.complex_task_tokens
     ));
+    s.push_str("# Hard cap on tokens for any single task.\n");
     s.push_str(&format!("max_task_tokens = {}\n", b.max_task_tokens));
-    s.push_str("# Fractions of task budget: warn < critical < exhausted < 1.0.\n");
+    s.push_str("# Fraction of task budget where a warning is issued.\n");
     s.push_str(&format!("warn_threshold = {}\n", b.warn_threshold));
+    s.push_str("# Fraction of task budget where the task must be cut short.\n");
     s.push_str(&format!("critical_threshold = {}\n", b.critical_threshold));
+    s.push_str("# Fraction of task budget at which the task is halted (exhausted).\n");
     s.push_str(&format!(
         "exhausted_threshold = {}\n",
         b.exhausted_threshold
     ));
-    s.push_str("# Same-type error counts: soft < medium < hard.\n");
+    s.push_str("# Same-type errors before a soft warning from the circuit breaker.\n");
     s.push_str(&format!(
         "circuit_breaker_soft = {}\n",
         b.circuit_breaker_soft
     ));
+    s.push_str("# Same-type errors before the circuit breaker trips (medium).\n");
     s.push_str(&format!(
         "circuit_breaker_medium = {}\n",
         b.circuit_breaker_medium
     ));
+    s.push_str("# Same-type errors before the circuit breaker halts the task (hard).\n");
     s.push_str(&format!(
         "circuit_breaker_hard = {}\n\n",
         b.circuit_breaker_hard
@@ -103,26 +112,35 @@ fn render_phases(s: &mut String, config: &Config) {
     let p = &config.phases;
     s.push_str("# ─── [phases] Turn limits and context windows ──────────────────────────\n");
     s.push_str("[phases]\n");
+    s.push_str("# Maximum model turns allowed in the ORIENT phase.\n");
     s.push_str(&format!("orient_max_turns = {}\n", p.orient_max_turns));
+    s.push_str("# Maximum model turns allowed in the PLAN phase.\n");
     s.push_str(&format!("plan_max_turns = {}\n", p.plan_max_turns));
+    s.push_str("# Maximum model turns allowed in the EXECUTE phase.\n");
     s.push_str(&format!("execute_max_turns = {}\n", p.execute_max_turns));
+    s.push_str("# Maximum model turns allowed in the VERIFY phase.\n");
     s.push_str(&format!("verify_max_turns = {}\n", p.verify_max_turns));
+    s.push_str("# Context token budget for the ORIENT phase.\n");
     s.push_str(&format!(
         "orient_context_tokens = {}\n",
         p.orient_context_tokens
     ));
+    s.push_str("# Context token budget for the PLAN phase.\n");
     s.push_str(&format!(
         "plan_context_tokens = {}\n",
         p.plan_context_tokens
     ));
+    s.push_str("# Context token budget for the EXECUTE phase (largest wins).\n");
     s.push_str(&format!(
         "execute_context_tokens = {}\n",
         p.execute_context_tokens
     ));
+    s.push_str("# Context token budget for the VERIFY phase.\n");
     s.push_str(&format!(
         "verify_context_tokens = {}\n",
         p.verify_context_tokens
     ));
+    s.push_str("# Save a resumable checkpoint every N EXECUTE turns.\n");
     s.push_str(&format!(
         "checkpoint_interval_turns = {}\n\n",
         p.checkpoint_interval_turns
@@ -138,28 +156,36 @@ fn render_knowledge(s: &mut String, config: &Config) {
         "embedding_dimensions = {}\n",
         k.embedding_dimensions
     ));
+    s.push_str("# Weight of BM25 scores relative to semantic scores in hybrid search.\n");
     s.push_str(&format!("bm25_weight = {}\n", k.bm25_weight));
+    s.push_str("# Maximum number of results returned by code search.\n");
     s.push_str(&format!(
         "search_result_limit = {}\n",
         k.search_result_limit
     ));
+    s.push_str("# Max tokens returned at the GCD signature tier.\n");
     s.push_str(&format!(
         "gcd_signature_max_tokens = {}\n",
         k.gcd_signature_max_tokens
     ));
+    s.push_str("# Max tokens returned at the GCD body tier.\n");
     s.push_str(&format!(
         "gcd_body_max_tokens = {}\n",
         k.gcd_body_max_tokens
     ));
+    s.push_str("# Max tokens returned at the GCD full-file tier.\n");
     s.push_str(&format!(
         "gcd_file_max_tokens = {}\n",
         k.gcd_file_max_tokens
     ));
+    s.push_str("# Re-index files automatically when they change on disk.\n");
     s.push_str(&format!("reindex_on_change = {}\n", k.reindex_on_change));
+    s.push_str("# Minimum community size for Louvain community detection.\n");
     s.push_str(&format!(
         "community_detection_min_size = {}\n",
         k.community_detection_min_size
     ));
+    s.push_str("# Languages to index (empty = all supported languages).\n");
     s.push_str(&format!(
         "index_languages = {}\n\n",
         fmt_str_list(&k.index_languages)
@@ -176,21 +202,28 @@ fn render_git(s: &mut String, config: &Config, ecosystems: &[String]) {
             ecosystems.join(", ")
         ));
     }
+    s.push_str("# Branches the agent must never commit directly to.\n");
     s.push_str(&format!(
         "protected_branches = {}\n",
         fmt_str_list(&g.protected_branches)
     ));
+    s.push_str("# Require conventional-commit style messages (fix:, feat:, ...).\n");
     s.push_str(&format!(
         "require_conventional_commits = {}\n",
         g.require_conventional_commits
     ));
+    s.push_str("# Maximum changed lines allowed in a pull request.\n");
     s.push_str(&format!("max_pr_lines = {}\n", g.max_pr_lines));
+    s.push_str("# Create a feature branch automatically instead of using the current one.\n");
     s.push_str(&format!(
         "auto_create_feature_branch = {}\n",
         g.auto_create_feature_branch
     ));
+    s.push_str("# Prefix for auto-created feature branches.\n");
     s.push_str(&format!("branch_prefix = \"{}\"\n", g.branch_prefix));
+    s.push_str("# Add a Co-Authored-By trailer to agent commits.\n");
     s.push_str(&format!("inject_coauthor = {}\n", g.inject_coauthor));
+    s.push_str("# Squash the task branch into one commit before opening a PR.\n");
     s.push_str(&format!("squash_before_pr = {}\n\n", g.squash_before_pr));
 }
 
@@ -198,24 +231,31 @@ fn render_verification(s: &mut String, config: &Config) {
     let v = &config.verification;
     s.push_str("# ─── [verification] Tests and checks ───────────────────────────────────\n");
     s.push_str("[verification]\n");
+    s.push_str("# Run the full test suite (not just covering tests) before completion.\n");
     s.push_str(&format!(
         "run_full_suite_on_complete = {}\n",
         v.run_full_suite_on_complete
     ));
+    s.push_str("# Run mutation sanity checks on changed code.\n");
     s.push_str(&format!(
         "mutation_sanity_check = {}\n",
         v.mutation_sanity_check
     ));
+    s.push_str("# Timeout in seconds for mutation checks.\n");
     s.push_str(&format!(
         "mutation_timeout_seconds = {}\n",
         v.mutation_timeout_seconds
     ));
+    s.push_str("# Fraction of tests held out to detect test weakening.\n");
     s.push_str(&format!("holdout_fraction = {}\n", v.holdout_fraction));
+    s.push_str("# Extra reruns allowed before a flaky test is classified.\n");
     s.push_str(&format!("flaky_rerun_count = {}\n", v.flaky_rerun_count));
+    s.push_str("# Duration in seconds for concurrency stress tests.\n");
     s.push_str(&format!(
         "stress_test_duration_seconds = {}\n",
         v.stress_test_duration_seconds
     ));
+    s.push_str("# Repetitions multiplier for stress tests.\n");
     s.push_str(&format!(
         "stress_test_multiplier = {}\n\n",
         v.stress_test_multiplier
@@ -235,14 +275,17 @@ fn render_tools(s: &mut String, config: &Config) {
         &t.storybook_url,
         "http://localhost:6006",
     );
+    s.push_str("# Run axe accessibility checks as part of visual verification.\n");
     s.push_str(&format!(
         "accessibility_check = {}\n",
         t.accessibility_check
     ));
+    s.push_str("# Run static concurrency / race analysis on changed code.\n");
     s.push_str(&format!(
         "concurrency_analysis = {}\n",
         t.concurrency_analysis
     ));
+    s.push_str("# Audit packages before installation (CVE, typosquat, license).\n");
     s.push_str(&format!(
         "supply_chain_audit = {}\n\n",
         t.supply_chain_audit
@@ -253,15 +296,19 @@ fn render_security(s: &mut String, config: &Config) {
     let sec = &config.security;
     s.push_str("# ─── [security] Supply chain gates ─────────────────────────────────────\n");
     s.push_str("[security]\n");
+    s.push_str("# Package ecosystems covered by the supply-chain audit gate.\n");
     s.push_str(&format!(
         "audit_ecosystems = {}\n",
         fmt_str_list(&sec.audit_ecosystems)
     ));
+    s.push_str("# Licenses that block package installation.\n");
     s.push_str(&format!(
         "license_blocklist = {}\n",
         fmt_str_list(&sec.license_blocklist)
     ));
+    s.push_str("# Minimum CVSS score that blocks a package outright.\n");
     s.push_str(&format!("min_cvss_to_block = {}\n", sec.min_cvss_to_block));
+    s.push_str("# Days vulnerability results stay cached before re-fetch.\n");
     s.push_str(&format!("vuln_cache_days = {}\n\n", sec.vuln_cache_days));
 }
 
@@ -269,9 +316,13 @@ fn render_mcp(s: &mut String, config: &Config) {
     let m = &config.mcp;
     s.push_str("# ─── [mcp] MCP server ──────────────────────────────────────────────────\n");
     s.push_str("[mcp]\n");
+    s.push_str("# Enable the MCP server (agent serve).\n");
     s.push_str(&format!("enabled = {}\n", m.enabled));
+    s.push_str("# MCP transport: stdio or http.\n");
     s.push_str(&format!("transport = \"{}\"\n", m.transport.as_str()));
+    s.push_str("# Port for the HTTP transport (unused with stdio).\n");
     s.push_str(&format!("port = {}\n", m.port));
+    s.push_str("# Bind address for the HTTP transport (unused with stdio).\n");
     s.push_str(&format!("bind_address = \"{}\"\n", m.bind_address));
 }
 

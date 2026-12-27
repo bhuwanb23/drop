@@ -174,6 +174,17 @@ fn session_planning_tool_and_code_types_serialize() {
     };
     assert!(serde_json::to_value((&tool_call, &tool_result, &trace)).is_ok());
 
+    // Full JSON round-trips (serialize -> deserialize -> equal) for group 6.
+    let call_back: ToolCall =
+        serde_json::from_str(&serde_json::to_string(&tool_call).unwrap()).unwrap();
+    assert_eq!(call_back, tool_call);
+    let result_back: ToolResult =
+        serde_json::from_str(&serde_json::to_string(&tool_result).unwrap()).unwrap();
+    assert_eq!(result_back, tool_result);
+    let trace_back: ActionTrace =
+        serde_json::from_str(&serde_json::to_string(&trace).unwrap()).unwrap();
+    assert_eq!(trace_back, trace);
+
     // Group 7: code entities.
     let entity = CodeEntity {
         entity_id: eid,

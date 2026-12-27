@@ -2,7 +2,41 @@
 //!
 //! Built in Phase 1.
 
+use std::path::Path;
+
+use agent_core::types::AgentError;
+
 pub use agent_core::config::{MODELS_REL_PATH, SEARCH_INDEX_REL_PATH};
+
+/// Options for a full index rebuild (`agent index rebuild`).
+#[derive(Debug, Clone, Default)]
+pub struct RebuildOptions {
+    /// Only index these languages (empty = all supported).
+    pub languages: Vec<String>,
+    /// Number of parallel parsing workers (None = logical CPUs).
+    pub workers: Option<u32>,
+    /// Skip embedding generation.
+    pub no_embeddings: bool,
+}
+
+/// Summary returned by a completed index rebuild.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IndexStats {
+    /// Number of code entities written to the index.
+    pub entities_indexed: usize,
+}
+
+/// Entry point for `agent index rebuild`.
+///
+/// Phase 0 stub: returns a typed not-yet-implemented error naming the
+/// sub-phase that fills it in (Phase 1.12). The CLI already calls this
+/// function, so the real implementation needs no CLI changes.
+pub fn rebuild_index(_root: &Path, _options: &RebuildOptions) -> Result<IndexStats, AgentError> {
+    Err(AgentError::Internal {
+        message: "knowledge index rebuild is not implemented yet (Phase 1.12)".into(),
+        context: Some("knowledge::rebuild_index".into()),
+    })
+}
 
 #[cfg(test)]
 mod tests {
@@ -49,5 +83,16 @@ mod tests {
             .collect();
         assert!(walk_files.iter().any(|p| p.ends_with("src/main.rs")));
         fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn rebuild_index_stub_names_phase_1_12() {
+        let err =
+            super::rebuild_index(std::path::Path::new("."), &super::RebuildOptions::default())
+                .unwrap_err();
+        assert!(
+            err.to_string().contains("Phase 1.12"),
+            "stub error should name its sub-phase: {err}"
+        );
     }
 }

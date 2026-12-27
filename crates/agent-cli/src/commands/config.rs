@@ -26,24 +26,31 @@ pub enum ConfigCommand {
     /// Create .agent/config.toml with defaults and comments.
     Init(config_init::InitArgs),
     /// Load config, run validation, and report errors and warnings.
-    Validate,
+    Validate(ValidateArgs),
     /// Show the resolved config after defaults, file, and env.
     Show(config_show::ShowArgs),
     /// Probe Ollama and list available models.
     CheckOllama,
 }
 
+#[derive(Debug, Args)]
+pub struct ValidateArgs {
+    /// Output a JSON report: {"valid": bool, "errors": [...], "warnings": [...]}.
+    #[arg(long)]
+    pub json: bool,
+}
+
 pub fn execute(args: ConfigArgs, global: GlobalArgs) -> Result<(), AgentError> {
     let output = Output::from_global(&global);
     match args.command {
         ConfigCommand::Init(init) => config_init::execute(init, &global, &output),
-        ConfigCommand::Validate => validate(&global, &output),
+        ConfigCommand::Validate(validate_args) => validate(&global, &output, validate_args.json),
         ConfigCommand::Show(show) => config_show::execute(show, &global, &output),
         ConfigCommand::CheckOllama => config_ollama::execute(&global, &output),
     }
 }
 
-fn validate(global: &GlobalArgs, output: &Output) -> Result<(), AgentError> {
+fn validate(global: &GlobalArgs, output: &Output, json: bool) -> Result<(), AgentError> {
     let root = &global.resolved_project_root;
     let path = root.join(config::DEFAULT_CONFIG_REL_PATH);
     let mut errors: Vec<String> = Vec::new();
@@ -88,7 +95,7 @@ fn validate(global: &GlobalArgs, output: &Output) -> Result<(), AgentError> {
     }
 
     let valid = errors.is_empty();
-    if output.ci {
+    if json || output.ci {
         let json = serde_json::json!({
             "valid": valid,
             "errors": errors,

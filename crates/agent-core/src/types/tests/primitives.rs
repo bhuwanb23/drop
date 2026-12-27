@@ -53,19 +53,30 @@ fn language_from_extension() {
     let cases = [
         ("rs", Language::Rust),
         ("py", Language::Python),
+        ("ts", Language::TypeScript),
         ("tsx", Language::TypeScript),
         ("js", Language::JavaScript),
+        ("jsx", Language::JavaScript),
         ("go", Language::Go),
         ("java", Language::Java),
+        ("c", Language::C),
         ("h", Language::C),
+        ("cpp", Language::Cpp),
         ("cc", Language::Cpp),
+        ("hh", Language::Cpp),
         ("rb", Language::Ruby),
         ("toml", Language::Toml),
         ("json", Language::Json),
+        ("yaml", Language::Yaml),
         ("yml", Language::Yaml),
         ("sql", Language::Sql),
+        ("html", Language::Html),
         ("htm", Language::Html),
+        ("css", Language::Css),
         ("scss", Language::Css),
+        ("sass", Language::Css),
+        ("less", Language::Css),
+        ("xyz", Language::Unknown),
         ("makefile", Language::Unknown),
     ];
     for (ext, expected) in cases {
@@ -78,6 +89,8 @@ fn language_from_extension() {
 fn change_type_prefixes() {
     assert_eq!(ChangeType::Fix.conventional_prefix(), "fix:");
     assert_eq!(ChangeType::Feature.conventional_prefix(), "feat:");
+    assert_eq!(ChangeType::Refactor.conventional_prefix(), "refactor:");
+    assert_eq!(ChangeType::Test.conventional_prefix(), "test:");
     assert_eq!(
         ChangeType::Migration.conventional_prefix(),
         "chore(migration):"
@@ -197,4 +210,121 @@ fn audit_enum_roundtrip_and_orderings() {
     assert!(Severity::Warning < Severity::Blocker);
     assert!(TaskComplexity::Simple < TaskComplexity::Moderate);
     assert!(TaskComplexity::Moderate < TaskComplexity::Complex);
+
+    // Remaining variants from the checklist 4.1 matrix. ESCE layers use the
+    // single-letter DB forms (C/D/E/N), not CODE/ENVIRONMENT/... words.
+    for (variant, expected) in [
+        (BudgetState::Nominal, "NOMINAL"),
+        (BudgetState::Exhausted, "EXHAUSTED"),
+    ] {
+        assert_eq!(variant.to_string(), expected);
+        assert_eq!(BudgetState::from_str(expected).unwrap(), variant);
+    }
+    for (variant, expected) in [
+        (FailureClass::PreExisting, "PRE_EXISTING"),
+        (FailureClass::NewlyFlaky, "NEWLY_FLAKY"),
+        (FailureClass::KnownFlaky, "KNOWN_FLAKY"),
+    ] {
+        assert_eq!(variant.to_string(), expected);
+        assert_eq!(FailureClass::from_str(expected).unwrap(), variant);
+    }
+    for (variant, expected) in [(Severity::Info, "INFO"), (Severity::Warning, "WARNING")] {
+        assert_eq!(variant.to_string(), expected);
+        assert_eq!(Severity::from_str(expected).unwrap(), variant);
+    }
+    for (variant, expected) in [
+        (EsceLayer::Code, "C"),
+        (EsceLayer::Dependency, "D"),
+        (EsceLayer::Network, "N"),
+    ] {
+        assert_eq!(variant.to_string(), expected);
+        assert_eq!(EsceLayer::from_str(expected).unwrap(), variant);
+    }
+    for (variant, expected) in [
+        (SessionStatus::Completed, "COMPLETED"),
+        (SessionStatus::Failed, "FAILED"),
+    ] {
+        assert_eq!(variant.to_string(), expected);
+        assert_eq!(SessionStatus::from_str(expected).unwrap(), variant);
+    }
+}
+
+#[test]
+fn all_agent_error_variants_construct() {
+    let variants: Vec<AgentError> = vec![
+        AgentError::Config {
+            message: "m".into(),
+            field: Some("ollama.host".into()),
+        },
+        AgentError::Database {
+            message: "m".into(),
+            query: Some("SELECT 1".into()),
+        },
+        AgentError::Ollama {
+            message: "m".into(),
+            model: Some("qwen".into()),
+            status_code: Some(404),
+        },
+        AgentError::Tool {
+            tool_name: "edit_file".into(),
+            stage: 2,
+            message: "m".into(),
+        },
+        AgentError::Io {
+            message: "m".into(),
+            path: Some(std::path::PathBuf::from("src/lib.rs")),
+        },
+        AgentError::Git {
+            message: "m".into(),
+            operation: "commit".into(),
+        },
+        AgentError::Parse {
+            message: "m".into(),
+            location: Some("line 1".into()),
+        },
+        AgentError::Validation {
+            message: "m".into(),
+            findings: vec!["f".into()],
+        },
+        AgentError::Budget {
+            state: BudgetState::Critical,
+            tokens_used: 90,
+            budget: 100,
+        },
+        AgentError::Infeasible {
+            declaration: Box::new(ImpossibilityDeclaration {
+                category: FeasibilityCheckType::Dependency,
+                confidence: EsceConfidence::Medium,
+                specific_constraint: "c".into(),
+                evidence_chain: vec![],
+                approaches_tried: vec![],
+                what_would_make_feasible: "x".into(),
+                adjacent_alternatives: vec![],
+                declared_at_turn: 1,
+            }),
+        },
+        AgentError::Interrupted {
+            checkpoint_exists: true,
+        },
+        AgentError::NotFound {
+            item_type: "session".into(),
+            identifier: "abc".into(),
+        },
+        AgentError::Timeout {
+            operation: "ollama".into(),
+            duration_seconds: 30,
+        },
+        AgentError::Security {
+            message: "m".into(),
+            finding: "f".into(),
+        },
+        AgentError::Internal {
+            message: "m".into(),
+            context: None,
+        },
+    ];
+    assert_eq!(variants.len(), 15);
+    for variant in &variants {
+        assert!(!variant.to_string().is_empty());
+    }
 }

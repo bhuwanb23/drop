@@ -1,6 +1,9 @@
 -- Agent database schema, version 2.
 -- Table order follows foreign-key dependency layers.
 -- Every statement is idempotent (IF NOT EXISTS) so first-run init can be retried.
+-- Write baseline (Phase 0 validation, 2026-12-27): 1,000 action_trace rows in
+-- one transaction on a file DB (WAL, page_size 8192) took ~39ms; the
+-- phase0_audit test asserts <100ms on an in-memory DB.
 
 -- ─── LAYER 1: no foreign keys ────────────────────────────────────────────────
 

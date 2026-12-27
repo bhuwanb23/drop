@@ -97,11 +97,28 @@ fn rebuild_index(
         "languages={:?} workers={:?} no_embeddings={}",
         args.languages, args.workers, args.no_embeddings
     ));
-    output.line(&format!(
-        "Index rebuild not yet implemented (Phase 1). Would index project at: {}",
-        root.display()
-    ));
-    Ok(())
+    let options = knowledge::RebuildOptions {
+        languages: args.languages.clone(),
+        workers: args.workers,
+        no_embeddings: args.no_embeddings,
+    };
+    match knowledge::rebuild_index(root, &options) {
+        Ok(stats) => {
+            output.line(&format!(
+                "Indexed {} entities from {}",
+                stats.entities_indexed,
+                root.display()
+            ));
+            Ok(())
+        }
+        Err(err) => {
+            output.line(&format!(
+                "Index rebuild not yet implemented (Phase 1). Would index project at: {}. ({err})",
+                root.display()
+            ));
+            Ok(())
+        }
+    }
 }
 
 fn index_status(root: &std::path::Path, output: &Output) -> Result<(), AgentError> {

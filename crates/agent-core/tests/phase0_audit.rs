@@ -196,8 +196,13 @@ fn schema_audit() {
         .to_string()
         .contains("FOREIGN KEY constraint failed"));
 
+    // Update every FTS-indexed column (name, qualified_name, signature);
+    // updating only `name` would leave 'test_fn' tokenized in the others.
     conn.execute(
-        "UPDATE code_entities SET name = 'test_fn_v2' WHERE entity_id = 'test-uuid'",
+        "UPDATE code_entities SET name = 'other_thing',
+            qualified_name = 'crate::other_thing',
+            signature = 'fn other_thing()'
+         WHERE entity_id = 'test-uuid'",
         [],
     )
     .unwrap();
@@ -205,7 +210,7 @@ fn schema_audit() {
         .query_row(
             "SELECT e.entity_id FROM code_entities_fts f
              JOIN code_entities e ON e.rowid = f.rowid
-             WHERE code_entities_fts MATCH 'test_fn_v2'",
+             WHERE code_entities_fts MATCH 'other_thing'",
             [],
             |r| r.get(0),
         )
