@@ -1,5 +1,6 @@
--- Agent database schema, version 4 (v4: file_index_cache + unresolved_edges for sub-phase 1.2;
--- v3 widened entity_type CHECK to all EntityType variants).
+-- Agent database schema, version 5 (v5: entity_edges gains nullable to_entity_id +
+-- qualified-name columns + confidence for sub-phase 1.3 resolution;
+-- v4: file_index_cache + unresolved_edges; v3 widened entity_type CHECK).
 -- Table order follows foreign-key dependency layers.
 -- Every statement is idempotent (IF NOT EXISTS) so first-run init can be retried.
 -- Write baseline (Phase 0 validation, 2026-12-27): 1,000 action_trace rows in
@@ -309,13 +310,17 @@ CREATE INDEX IF NOT EXISTS idx_process_registry_status ON process_registry(statu
 -- ─── LAYER 3: reference layer 2 ──────────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS entity_edges (
-    edge_id        TEXT PRIMARY KEY,
-    from_entity_id TEXT    NOT NULL REFERENCES code_entities(entity_id),
-    to_entity_id   TEXT    NOT NULL REFERENCES code_entities(entity_id),
-    edge_type      TEXT    NOT NULL CHECK (edge_type IN (
-                     'Calls', 'Imports', 'Implements', 'Tests', 'Extends', 'Uses', 'References')),
-    weight         REAL    NOT NULL DEFAULT 1.0,
-    git_commit     TEXT    NOT NULL
+    edge_id              TEXT PRIMARY KEY,
+    from_entity_id       TEXT    NOT NULL REFERENCES code_entities(entity_id),
+    to_entity_id         TEXT    REFERENCES code_entities(entity_id),
+    from_qualified_name  TEXT    NOT NULL,
+    to_qualified_name    TEXT    NOT NULL,
+    edge_type            TEXT    NOT NULL CHECK (edge_type IN (
+                         'Calls', 'Imports', 'Implements', 'Tests', 'Extends', 'Uses', 'References')),
+    weight               REAL    NOT NULL DEFAULT 1.0,
+    confidence           REAL    NOT NULL DEFAULT 1.0,
+    git_commit           TEXT    NOT NULL,
+    UNIQUE (from_entity_id, to_qualified_name, edge_type)
 );
 CREATE INDEX IF NOT EXISTS idx_entity_edges_from ON entity_edges(from_entity_id);
 CREATE INDEX IF NOT EXISTS idx_entity_edges_to ON entity_edges(to_entity_id);

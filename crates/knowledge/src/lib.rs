@@ -14,6 +14,8 @@ pub mod coordinator;
 pub mod detector;
 pub mod extract;
 pub mod parser;
+pub mod queries;
+pub mod resolve;
 pub mod walker;
 pub mod writer;
 

@@ -49,6 +49,12 @@ impl BatchWriter {
         self.conn
     }
 
+    /// Mutable access for the coordinator's post-write resolution step
+    /// (sub-phase 1.3: stub resolution runs on the same connection).
+    pub fn connection_mut(&mut self) -> &mut Connection {
+        &mut self.conn
+    }
+
     /// Cached index entry for one file (relative path, forward slashes).
     pub fn load_cache(&self, rel: &str) -> Result<Option<CachedIndex>, rusqlite::Error> {
         let mut stmt = self
@@ -115,11 +121,18 @@ fn replace_file(
     file: &FileWrite,
 ) -> Result<(u32, u32), rusqlite::Error> {
     let rel = rel_string(&file.rel_path);
-    // Stale cleanup (children before parents for FK order).
+    // Stale cleanup (children before parents for FK order). Outgoing
+    // edges of this file's entities are deleted (re-resolved from the
+    // fresh stubs); incoming edges from other files keep their row with
+    // a NULL target (schema v5 qnames retained) so the resolver's
+    // retarget sweep can repoint them at the replacement entities.
     tx.execute(
         "DELETE FROM entity_edges WHERE from_entity_id IN \
-             (SELECT entity_id FROM code_entities WHERE file_path = ?1) \
-          OR to_entity_id IN \
+             (SELECT entity_id FROM code_entities WHERE file_path = ?1)",
+        params![rel],
+    )?;
+    tx.execute(
+        "UPDATE entity_edges SET to_entity_id = NULL WHERE to_entity_id IN \
              (SELECT entity_id FROM code_entities WHERE file_path = ?1)",
         params![rel],
     )?;

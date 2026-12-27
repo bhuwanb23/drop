@@ -176,8 +176,8 @@ fn schema_audit() {
 
     let edge_err = conn
         .execute(
-            "INSERT INTO entity_edges (edge_id, from_entity_id, to_entity_id, edge_type, weight, git_commit)
-             VALUES ('edge-uuid', 'test-uuid', 'nonexistent-uuid', 'Calls', 1.0, 'HEAD')",
+            "INSERT INTO entity_edges (edge_id, from_entity_id, to_entity_id, from_qualified_name, to_qualified_name, edge_type, weight, git_commit)
+             VALUES ('edge-uuid', 'test-uuid', 'nonexistent-uuid', 'test.entity', 'missing.entity', 'Calls', 1.0, 'HEAD')",
             [],
         )
         .unwrap_err();

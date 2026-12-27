@@ -181,12 +181,52 @@ fn index_status(root: &std::path::Path, output: &Output) -> Result<(), AgentErro
         output.line(&format!("  {language:<12} {count:>6}"));
     }
 
-    // Edge counts: resolved (entity_edges, empty until Phase 1.3) + pending.
-    let resolved_edges = count_rows(&conn, "SELECT COUNT(*) FROM entity_edges")?;
-    let pending_edges = count_rows(&conn, "SELECT COUNT(*) FROM unresolved_edges")?;
+    // Edge Graph block (sub-phase 1.3): resolved edges by type, external
+    // share, permanent stub store size, and connectivity coverage.
+    let total_edges = count_rows(&conn, "SELECT COUNT(*) FROM entity_edges")?;
+    let resolved_targets = count_rows(
+        &conn,
+        "SELECT COUNT(*) FROM entity_edges WHERE to_entity_id IS NOT NULL",
+    )?;
+    let stub_count = count_rows(&conn, "SELECT COUNT(*) FROM unresolved_edges")?;
+    output.line("Edge Graph:");
     output.line(&format!(
-        "Edges: {resolved_edges} resolved, {pending_edges} unresolved (Phase 1.3)"
+        "  edges: {total_edges} total, {resolved_targets} resolved to entities, {} external",
+        total_edges - resolved_targets
     ));
+    output.line(&format!(
+        "  stubs (permanent store): {stub_count} unresolved edge stubs"
+    ));
+    let mut edge_stmt = conn
+        .prepare(
+            "SELECT edge_type, COUNT(*) FROM entity_edges GROUP BY edge_type ORDER BY COUNT(*) DESC",
+        )
+        .map_err(|e| db_err(e, None))?;
+    let edge_rows = edge_stmt
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        })
+        .map_err(|e| db_err(e, None))?;
+    output.line("  by type:");
+    for row in edge_rows {
+        let (edge_type, count) = row.map_err(|e| db_err(e, None))?;
+        let pct = if total_edges > 0 {
+            count as f64 * 100.0 / total_edges as f64
+        } else {
+            0.0
+        };
+        output.line(&format!("    {edge_type:<12} {count:>6} ({pct:.1}%)"));
+    }
+    match knowledge::resolve::compute_coverage(&conn) {
+        Ok(cov) => output.line(&format!(
+            "  connectivity: outgoing {:.1}%, incoming {:.1}%, largest component {} of {} entities",
+            cov.outgoing_fraction * 100.0,
+            cov.incoming_fraction * 100.0,
+            cov.largest_component,
+            cov.total_entities
+        )),
+        Err(e) => output.line(&format!("  connectivity: unavailable ({e})")),
+    }
 
     // Currency: last indexed commit vs current HEAD, plus changed files.
     let last_commit: Option<String> = conn

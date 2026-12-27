@@ -46,6 +46,9 @@ pub struct IndexResult {
     pub duration_ms: u64,
     pub git_commit: String,
     pub entities_per_language: HashMap<Language, u32>,
+    /// Stub-resolution outcome for this run (sub-phase 1.3). Incremental
+    /// no-ops (nothing queued) report zeroed stats.
+    pub resolution: Option<crate::resolve::ResolutionStats>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +74,9 @@ struct ProducerReport {
     items_len: u32,
     skipped_unchanged: u32,
     skipped_error: u32,
+    /// Relative paths actually queued for extraction (incremental
+    /// resolution scope in sub-phase 1.3).
+    queued_files: Vec<String>,
 }
 
 thread_local! {
@@ -153,6 +159,7 @@ pub fn run_index(
         producer_total.store(items_len, Ordering::Relaxed);
         let mut skipped_unchanged = 0u32;
         let mut skipped_error = 0u32;
+        let mut queued_files: Vec<String> = Vec::new();
         for item in &items {
             if !language_filter.is_empty() && !language_filter.contains(&item.language) {
                 continue;
@@ -174,6 +181,7 @@ pub fn run_index(
                     continue;
                 }
             }
+            queued_files.push(rel_str.clone());
             let item = WorkItem {
                 rel_path: item.rel_path.clone(),
                 language: item.language,
@@ -189,6 +197,7 @@ pub fn run_index(
             items_len,
             skipped_unchanged,
             skipped_error,
+            queued_files,
         }
     });
 
@@ -294,6 +303,30 @@ pub fn run_index(
         .join()
         .map_err(|_| internal("producer thread panicked".to_string()))?;
 
+    // Sub-phase 1.3: turn this run's stubs into entity_edges. Full
+    // re-resolves everything; Incremental resolves only queued files'
+    // stubs plus the retarget sweep for previously-external edges.
+    let resolution = match mode {
+        IndexMode::Full => Some(
+            crate::resolve::resolve_all(writer.connection_mut(), root)
+                .map_err(|e| internal(format!("resolve edges: {e}")))?,
+        ),
+        IndexMode::Incremental => {
+            if report.queued_files.is_empty() {
+                Some(crate::resolve::ResolutionStats::default())
+            } else {
+                Some(
+                    crate::resolve::resolve_files(
+                        writer.connection_mut(),
+                        root,
+                        &report.queued_files,
+                    )
+                    .map_err(|e| internal(format!("resolve edges: {e}")))?,
+                )
+            }
+        }
+    };
+
     Ok(IndexResult {
         files_scanned: report.items_len
             + report.walk_stats.skipped_unsupported
@@ -311,6 +344,7 @@ pub fn run_index(
         duration_ms: started.elapsed().as_millis() as u64,
         git_commit,
         entities_per_language: per_language,
+        resolution,
     })
 }
 

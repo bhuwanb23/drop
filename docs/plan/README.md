@@ -50,6 +50,7 @@ Detailed guides and status for each sub-phase live under `subphases/<phase-folde
 | 0.7 | `subphases/00-workspace-foundation/0.7-logging-action-trace.md` | Done |
 | 1.1 | `subphases/01-knowledge-layer/1.1-tree-sitter-parser.md` | Done |
 | 1.2 | `subphases/01-knowledge-layer/1.2-entity-extractor.md` | Done |
+| 1.3 | `subphases/01-knowledge-layer/1.3-import-call-graph.md` | Done |
 
 ## Milestones
 

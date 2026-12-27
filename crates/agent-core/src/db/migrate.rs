@@ -13,15 +13,22 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v1_to_v2(conn)?;
         migrate_v2_to_v3(conn)?;
         migrate_v3_to_v4(conn)?;
+        migrate_v4_to_v5(conn)?;
         return Ok(());
     }
     if from == 2 {
         migrate_v2_to_v3(conn)?;
         migrate_v3_to_v4(conn)?;
+        migrate_v4_to_v5(conn)?;
         return Ok(());
     }
     if from == 3 {
         migrate_v3_to_v4(conn)?;
+        migrate_v4_to_v5(conn)?;
+        return Ok(());
+    }
+    if from == 4 {
+        migrate_v4_to_v5(conn)?;
         return Ok(());
     }
     Err(DbError::OlderSchema {
@@ -197,6 +204,82 @@ fn migrate_v3_to_v4(conn: &Connection) -> Result<(), DbError> {
     Ok(())
 }
 
+/// Version 5 rebuilds `entity_edges` for sub-phase 1.3 resolution: nullable
+/// `to_entity_id` (external targets), `from/to_qualified_name`, `confidence`,
+/// and `UNIQUE(from_entity_id, to_qualified_name, edge_type)`. Existing rows
+/// (all internal by the old NOT NULL FK) get qnames backfilled by join.
+fn migrate_v4_to_v5(conn: &Connection) -> Result<(), DbError> {
+    // Minimal/partial DBs (e.g. older test fixtures) may not have the table
+    // yet; `init_schema` would create the v5 shape right after migration.
+    let has_edges: bool = conn
+        .query_row(
+            "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'entity_edges'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(false);
+    if !has_edges {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS entity_edges (
+                edge_id              TEXT PRIMARY KEY,
+                from_entity_id       TEXT    NOT NULL REFERENCES code_entities(entity_id),
+                to_entity_id         TEXT    REFERENCES code_entities(entity_id),
+                from_qualified_name  TEXT    NOT NULL,
+                to_qualified_name    TEXT    NOT NULL,
+                edge_type            TEXT    NOT NULL,
+                weight               REAL    NOT NULL DEFAULT 1.0,
+                confidence           REAL    NOT NULL DEFAULT 1.0,
+                git_commit           TEXT    NOT NULL,
+                UNIQUE (from_entity_id, to_qualified_name, edge_type)
+             );
+             UPDATE _schema_meta SET schema_version = 5 WHERE id = 1;",
+        )?;
+        tx.commit()?;
+        return Ok(());
+    }
+    conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;")?;
+    let result = (|| -> Result<(), DbError> {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "ALTER TABLE entity_edges RENAME TO entity_edges_v4;
+             CREATE TABLE entity_edges (
+                edge_id              TEXT PRIMARY KEY,
+                from_entity_id       TEXT    NOT NULL REFERENCES code_entities(entity_id),
+                to_entity_id         TEXT    REFERENCES code_entities(entity_id),
+                from_qualified_name  TEXT    NOT NULL,
+                to_qualified_name    TEXT    NOT NULL,
+                edge_type            TEXT    NOT NULL CHECK (edge_type IN (
+                                     'Calls', 'Imports', 'Implements', 'Tests', 'Extends', 'Uses', 'References')),
+                weight               REAL    NOT NULL DEFAULT 1.0,
+                confidence           REAL    NOT NULL DEFAULT 1.0,
+                git_commit           TEXT    NOT NULL,
+                UNIQUE (from_entity_id, to_qualified_name, edge_type)
+             );
+             INSERT INTO entity_edges (
+                edge_id, from_entity_id, to_entity_id, from_qualified_name,
+                to_qualified_name, edge_type, weight, confidence, git_commit)
+             SELECT e.edge_id, e.from_entity_id, e.to_entity_id,
+                COALESCE(f.qualified_name, 'unknown'),
+                COALESCE(t.qualified_name, 'unknown'),
+                e.edge_type, e.weight, 1.0, e.git_commit
+             FROM entity_edges_v4 e
+             LEFT JOIN code_entities f ON f.entity_id = e.from_entity_id
+             LEFT JOIN code_entities t ON t.entity_id = e.to_entity_id;
+             DROP TABLE entity_edges_v4;
+             CREATE INDEX IF NOT EXISTS idx_entity_edges_from ON entity_edges(from_entity_id);
+             CREATE INDEX IF NOT EXISTS idx_entity_edges_to ON entity_edges(to_entity_id);
+             CREATE INDEX IF NOT EXISTS idx_entity_edges_type ON entity_edges(edge_type);
+             CREATE INDEX IF NOT EXISTS idx_entity_edges_from_type ON entity_edges(from_entity_id, edge_type);
+             UPDATE _schema_meta SET schema_version = 5 WHERE id = 1;",
+        )?;
+        tx.commit()?;
+        Ok(())
+    })();
+    let _ = conn.execute_batch("PRAGMA legacy_alter_table = OFF; PRAGMA foreign_keys = ON;");
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{open, SCHEMA_VERSION};
@@ -362,6 +445,94 @@ mod tests {
             [],
         )
         .unwrap();
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A v4-shaped DB migrates to v5: edge preserved with backfilled
+    /// qualified names, NULL targets accepted, uniqueness enforced.
+    #[test]
+    fn v4_database_migrates_to_v5_rebuilding_entity_edges() {
+        let path =
+            std::env::temp_dir().join(format!("agent-schema-v5-test-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE _schema_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    schema_version INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    agent_version TEXT NOT NULL
+                 );
+                 INSERT INTO _schema_meta VALUES (1, 4, 0, '0.1.0');
+                 CREATE TABLE code_entities (
+                    entity_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    qualified_name TEXT NOT NULL,
+                    entity_type TEXT NOT NULL,
+                    file_path TEXT NOT NULL,
+                    line_start INTEGER NOT NULL,
+                    line_end INTEGER NOT NULL,
+                    language TEXT NOT NULL,
+                    signature TEXT NOT NULL,
+                    body_hash TEXT,
+                    community_id INTEGER,
+                    is_test INTEGER NOT NULL DEFAULT 0,
+                    is_derived INTEGER NOT NULL DEFAULT 0,
+                    is_public INTEGER NOT NULL DEFAULT 1,
+                    doc_comment TEXT,
+                    indexed_at INTEGER NOT NULL,
+                    git_commit TEXT NOT NULL,
+                    UNIQUE (qualified_name, git_commit)
+                 );
+                 CREATE TABLE entity_edges (
+                    edge_id TEXT PRIMARY KEY,
+                    from_entity_id TEXT NOT NULL REFERENCES code_entities(entity_id),
+                    to_entity_id TEXT NOT NULL REFERENCES code_entities(entity_id),
+                    edge_type TEXT NOT NULL,
+                    weight REAL NOT NULL DEFAULT 1.0,
+                    git_commit TEXT NOT NULL
+                 );
+                 INSERT INTO code_entities VALUES
+                    ('e1', 'a', 'a', 'Function', 'src/a.rs', 1, 1, 'rust', 'fn a()', NULL, NULL, 0, 0, 1, NULL, 0, 'abc'),
+                    ('e2', 'b', 'b', 'Function', 'src/b.rs', 1, 1, 'rust', 'fn b()', NULL, NULL, 0, 0, 1, NULL, 0, 'abc');
+                 INSERT INTO entity_edges VALUES ('edge-1', 'e1', 'e2', 'Calls', 1.0, 'abc');",
+            )
+            .unwrap();
+        }
+        let conn = open(&path).unwrap();
+        let version: i64 = conn
+            .query_row(
+                "SELECT schema_version FROM _schema_meta WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let (from_q, to_q): (String, String) = conn
+            .query_row(
+                "SELECT from_qualified_name, to_qualified_name FROM entity_edges WHERE edge_id = 'edge-1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((from_q.as_str(), to_q.as_str()), ("a", "b"));
+        // External (NULL target) edge accepted.
+        conn.execute(
+            "INSERT INTO entity_edges VALUES ('edge-2', 'e1', NULL, 'a', 'std::fmt::Display', 'Implements', 2.0, 1.0, 'abc')",
+            [],
+        )
+        .unwrap();
+        // Duplicate (from, to_qname, type) rejected.
+        let dup = conn.execute(
+            "INSERT INTO entity_edges VALUES ('edge-3', 'e1', NULL, 'a', 'std::fmt::Display', 'Implements', 2.0, 1.0, 'abc')",
+            [],
+        );
+        assert!(
+            dup.is_err(),
+            "UNIQUE(from,to_qname,type) must reject duplicates"
+        );
         drop(conn);
         let _ = std::fs::remove_file(&path);
     }
