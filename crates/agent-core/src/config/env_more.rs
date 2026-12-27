@@ -27,6 +27,12 @@ pub(super) fn apply_knowledge(
     set_env!(
         lookup,
         "KNOWLEDGE",
+        "COMMUNITY_RESOLUTION",
+        cfg.knowledge.community_resolution
+    );
+    set_env!(
+        lookup,
+        "KNOWLEDGE",
         "SEARCH_RESULT_LIMIT",
         cfg.knowledge.search_result_limit
     );

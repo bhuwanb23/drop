@@ -85,6 +85,7 @@ fn full_then_incremental_embedding_lifecycle() {
         0,
         &[],
         Some(&service),
+        None,
         Arc::new(|_| {}),
     )
     .unwrap();
@@ -117,6 +118,7 @@ fn full_then_incremental_embedding_lifecycle() {
         0,
         &[],
         Some(&service),
+        None,
         Arc::new(|_| {}),
     )
     .unwrap();

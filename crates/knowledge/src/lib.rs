@@ -15,6 +15,7 @@ pub mod detector;
 pub mod embed;
 pub mod extract;
 pub mod hybrid;
+pub mod louvain;
 pub mod parser;
 pub mod queries;
 pub mod read_tools;
@@ -37,7 +38,7 @@ pub struct RebuildOptions {
 }
 
 /// Summary returned by a completed index rebuild.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct IndexStats {
     /// Number of code entities written to the index.
     pub entities_indexed: usize,
@@ -56,6 +57,13 @@ pub struct IndexStats {
     pub embeddings_written: u32,
     /// Wall-clock duration of the embedding pass, ms.
     pub embedding_duration_ms: u64,
+    /// Functional communities detected (sub-phase 1.7); `None` when
+    /// detection was skipped or failed.
+    pub communities_detected: Option<u32>,
+    /// Entities assigned to the isolated pseudo-community (0).
+    pub isolated_entities: Option<u32>,
+    /// Overall modularity Q of the detected partition.
+    pub community_modularity: Option<f32>,
 }
 
 /// Entry point for `agent index rebuild`: full reindex via the coordinator
@@ -84,25 +92,21 @@ pub fn rebuild_index(root: &Path, options: &RebuildOptions) -> Result<IndexStats
     // Sub-phase 1.5: construct the embedding service unless skipped.
     // Construction probes Ollama and may pull the model / load fastembed;
     // any failure degrades to BM25-only (logged), never failing rebuild.
+    let project_config = match agent_core::config::load_project(root, false, false) {
+        Ok(loaded) => loaded.config,
+        Err(e) => {
+            log::warn!("config load failed ({e}); using defaults");
+            agent_core::config::Config::default()
+        }
+    };
+    // Sub-phase 1.7: Louvain resolution gamma from project config.
+    let louvain_resolution = project_config.knowledge.community_resolution;
     let embedding_service = if options.no_embeddings {
         None
     } else {
-        let (ollama_cfg, batch_size) = match agent_core::config::load_project(root, false, false) {
-            Ok(loaded) => (
-                loaded.config.ollama.clone(),
-                loaded.config.knowledge.embedding_batch_size,
-            ),
-            Err(e) => {
-                log::warn!("config load failed ({e}); using embedding defaults");
-                (
-                    agent_core::config::OllamaConfig::default(),
-                    agent_core::config::KnowledgeConfig::default().embedding_batch_size,
-                )
-            }
-        };
         match embed::EmbeddingService::from_config(
-            &ollama_cfg,
-            batch_size,
+            &project_config.ollama,
+            project_config.knowledge.embedding_batch_size,
             &root.join(MODELS_REL_PATH),
         ) {
             Ok(service) => Some(service),
@@ -119,6 +123,7 @@ pub fn rebuild_index(root: &Path, options: &RebuildOptions) -> Result<IndexStats
         options.workers.unwrap_or(0) as usize,
         &languages,
         embedding_service.as_ref(),
+        Some(louvain_resolution),
         Arc::new(progress),
     )?;
     Ok(IndexStats {
@@ -129,6 +134,9 @@ pub fn rebuild_index(root: &Path, options: &RebuildOptions) -> Result<IndexStats
         embedding_model: result.embeddings.as_ref().map(|e| e.model_name.clone()),
         embeddings_written: result.embeddings.as_ref().map_or(0, |e| e.embedded),
         embedding_duration_ms: result.embeddings.as_ref().map_or(0, |e| e.duration_ms),
+        communities_detected: result.communities.as_ref().map(|c| c.communities),
+        isolated_entities: result.communities.as_ref().map(|c| c.isolated_entities),
+        community_modularity: result.communities.as_ref().map(|c| c.modularity),
     })
 }
 

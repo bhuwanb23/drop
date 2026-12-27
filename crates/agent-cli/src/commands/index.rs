@@ -118,6 +118,15 @@ fn rebuild_index(
         )),
         None => output.line("Semantic index: unavailable"),
     }
+    match stats.communities_detected {
+        Some(n) => output.line(&format!(
+            "Communities: {} functional + {} isolated (Q={:.2})",
+            n,
+            stats.isolated_entities.unwrap_or(0),
+            stats.community_modularity.unwrap_or(0.0)
+        )),
+        None => output.line("Communities: unavailable"),
+    }
     Ok(())
 }
 
@@ -377,6 +386,55 @@ fn index_status(root: &std::path::Path, output: &Output) -> Result<(), AgentErro
         Err(e) => output.line(&format!(
             "Semantic Embedding Index: status unavailable ({e})"
         )),
+    }
+    // Louvain community structure (sub-phase 1.7).
+    output.line("Community Structure (Louvain):");
+    match knowledge::louvain::status_snapshot(&conn) {
+        Ok(status) if status.detected => {
+            output.line(&format!(
+                "  Status:          ✓ detected — {} functional communities, {} isolated entities",
+                status.functional, status.isolated
+            ));
+            output.line(&format!(
+                "  Modularity Q:    {:.2} ({})",
+                status.modularity,
+                knowledge::louvain::modularity_band(status.modularity)
+            ));
+            output.line(&format!(
+                "  Resolution γ:    {}",
+                loaded.config.knowledge.community_resolution
+            ));
+            if !status.top.is_empty() {
+                output.line("  Top communities:");
+                for c in &status.top {
+                    let lang_note = c
+                        .dominant_language
+                        .as_deref()
+                        .map(|l| {
+                            let mut chars = l.chars();
+                            let capitalized = match chars.next() {
+                                Some(first) => {
+                                    first.to_uppercase().collect::<String>() + chars.as_str()
+                                }
+                                None => String::new(),
+                            };
+                            format!(" ({capitalized})")
+                        })
+                        .unwrap_or_default();
+                    let hub_note = c
+                        .hub_qualified_name
+                        .as_deref()
+                        .map(|h| format!("  hub: {h}"))
+                        .unwrap_or_default();
+                    output.line(&format!(
+                        "    {}  {} entities{}{}",
+                        c.name, c.entity_count, lang_note, hub_note
+                    ));
+                }
+            }
+        }
+        Ok(_) => output.line("  Status:          ✗ not detected — run 'agent index rebuild'"),
+        Err(e) => output.line(&format!("  Status:          unavailable ({e})")),
     }
     Ok(())
 }

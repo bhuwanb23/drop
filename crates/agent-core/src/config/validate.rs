@@ -203,6 +203,10 @@ fn check_knowledge_and_git(config: &Config, r: &mut ValidationReport) {
         r.errors
             .push("[knowledge.rrf_k] must be between 1 and 1000".into());
     }
+    if !(0.1..=10.0).contains(&k.community_resolution) {
+        r.errors
+            .push("[knowledge.community_resolution] must be between 0.1 and 10.0".into());
+    }
     if !(3..=50).contains(&k.search_result_limit) {
         r.errors
             .push("[knowledge.search_result_limit] must be between 3 and 50".into());

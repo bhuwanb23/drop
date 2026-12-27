@@ -57,6 +57,10 @@ pub struct IndexResult {
     /// when embeddings were skipped or the pass failed (logged — the
     /// index simply degrades to BM25-only retrieval).
     pub embeddings: Option<crate::embed::EmbeddingStats>,
+    /// Louvain community-detection outcome for this run (sub-phase
+    /// 1.7); `None` when detection was not requested or failed
+    /// (logged — search simply runs without community coherence).
+    pub communities: Option<crate::louvain::CommunityStats>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,6 +127,7 @@ fn process_item(item: WorkItem, ctx: &ParseContext) -> WorkerMsg {
 /// Run one indexing pass, taking ownership of `conn` for the writer.
 /// `workers == 0` means `available_parallelism` (min 1).
 /// `progress` is invoked from the calling thread every 100 files or 500ms.
+#[allow(clippy::too_many_arguments)]
 pub fn run_index(
     root: &Path,
     conn: rusqlite::Connection,
@@ -130,6 +135,7 @@ pub fn run_index(
     workers: usize,
     languages: &[Language],
     embedding: Option<&crate::embed::EmbeddingService>,
+    louvain_resolution: Option<f32>,
     progress: Arc<dyn Fn(IndexProgress) + Send + Sync>,
 ) -> Result<IndexResult, AgentError> {
     let started = Instant::now();
@@ -343,6 +349,12 @@ pub fn run_index(
     // priority queue; failures degrade to BM25-only, never fatal).
     let embeddings = embedding.and_then(|service| embedding_step(writer.connection_mut(), service));
 
+    // Sub-phase 1.7: Louvain community detection, full re-run on both
+    // modes (ids are relabelled deterministically every run, so a
+    // partial update is meaningless). Failures degrade gracefully.
+    let communities = louvain_resolution
+        .and_then(|resolution| louvain_step(writer.connection_mut(), root, resolution));
+
     Ok(IndexResult {
         files_scanned: report.items_len
             + report.walk_stats.skipped_unsupported
@@ -363,6 +375,7 @@ pub fn run_index(
         resolution,
         bm25,
         embeddings,
+        communities,
     })
 }
 
@@ -430,6 +443,29 @@ fn embedding_step(
     }
 }
 
+/// Sub-phase 1.7: Louvain community detection step. Runs the full
+/// detection + writeback; any failure is logged and degrades to "no
+/// community data this run" (coherence/filter features simply see the
+/// previous — or empty — assignments), never failing the index run.
+fn louvain_step(
+    conn: &rusqlite::Connection,
+    root: &Path,
+    resolution: f32,
+) -> Option<crate::louvain::CommunityStats> {
+    let started = Instant::now();
+    let git_commit = detector::head_commit(root);
+    match crate::louvain::run_detection(conn, resolution, &git_commit) {
+        Ok(mut stats) => {
+            stats.duration_ms = started.elapsed().as_millis() as u64;
+            Some(stats)
+        }
+        Err(e) => {
+            log::warn!("community detection failed: {e}");
+            None
+        }
+    }
+}
+
 /// Session-start decision: empty cache → Full; HEAD moved → Incremental;
 /// otherwise the index is current.
 pub fn needed_mode(cache_empty: bool, last_commit: Option<&str>, head: &str) -> Option<IndexMode> {
@@ -450,6 +486,7 @@ pub fn maybe_reindex(
     workers: usize,
     progress: Arc<dyn Fn(IndexProgress) + Send + Sync>,
     embedding: Option<&crate::embed::EmbeddingService>,
+    louvain_resolution: Option<f32>,
 ) -> Result<Option<IndexResult>, AgentError> {
     let head = detector::head_commit(root);
     let writer = BatchWriter::new(conn);
@@ -467,6 +504,7 @@ pub fn maybe_reindex(
         workers,
         &[],
         embedding,
+        louvain_resolution,
         progress,
     )
     .map(Some)

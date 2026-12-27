@@ -82,6 +82,7 @@ fn e2e_hybrid_search_and_suppression() {
         0,
         &[],
         Some(&service),
+        None,
         Arc::new(|_| {}),
     )
     .unwrap();
@@ -281,6 +282,7 @@ fn guide4_real_fastembed_recall() {
         0,
         &[],
         Some(&service),
+        None,
         Arc::new(|_| {}),
     )
     .unwrap();

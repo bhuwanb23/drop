@@ -1,4 +1,5 @@
--- Agent database schema, version 7 (v7: entity_embeddings gains source_hash +
+-- Agent database schema, version 8 (v8: communities table for sub-phase 1.7
+-- Louvain detection; v7: entity_embeddings gains source_hash +
 -- dimensions for sub-phase 1.5 semantic index; v6: _schema_meta.tantivy_schema_hash
 -- for sub-phase 1.4 BM25 index lifecycle; v5: entity_edges gains nullable
 -- to_entity_id + qualified-name columns + confidence for sub-phase 1.3
@@ -337,6 +338,20 @@ CREATE TABLE IF NOT EXISTS entity_embeddings (
     created_at  INTEGER NOT NULL,
     dimensions  INTEGER NOT NULL DEFAULT 0,
     source_hash TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS communities (
+    community_id            INTEGER PRIMARY KEY,
+    name                    TEXT    NOT NULL,
+    entity_count            INTEGER NOT NULL,
+    hub_entity_id           TEXT,
+    hub_entity_name         TEXT,
+    modularity_contribution REAL,
+    internal_edge_weight    REAL,
+    external_edge_weight    REAL,
+    dominant_language       TEXT,
+    git_commit              TEXT    NOT NULL,
+    detected_at             INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS read_cache (

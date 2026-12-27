@@ -16,6 +16,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v4_to_v5(conn)?;
         migrate_v5_to_v6(conn)?;
         migrate_v6_to_v7(conn)?;
+        migrate_v7_to_v8(conn)?;
         return Ok(());
     }
     if from == 2 {
@@ -24,6 +25,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v4_to_v5(conn)?;
         migrate_v5_to_v6(conn)?;
         migrate_v6_to_v7(conn)?;
+        migrate_v7_to_v8(conn)?;
         return Ok(());
     }
     if from == 3 {
@@ -31,21 +33,29 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v4_to_v5(conn)?;
         migrate_v5_to_v6(conn)?;
         migrate_v6_to_v7(conn)?;
+        migrate_v7_to_v8(conn)?;
         return Ok(());
     }
     if from == 4 {
         migrate_v4_to_v5(conn)?;
         migrate_v5_to_v6(conn)?;
         migrate_v6_to_v7(conn)?;
+        migrate_v7_to_v8(conn)?;
         return Ok(());
     }
     if from == 5 {
         migrate_v5_to_v6(conn)?;
         migrate_v6_to_v7(conn)?;
+        migrate_v7_to_v8(conn)?;
         return Ok(());
     }
     if from == 6 {
         migrate_v6_to_v7(conn)?;
+        migrate_v7_to_v8(conn)?;
+        return Ok(());
+    }
+    if from == 7 {
+        migrate_v7_to_v8(conn)?;
         return Ok(());
     }
     Err(DbError::OlderSchema {
@@ -333,6 +343,31 @@ fn migrate_v6_to_v7(conn: &Connection) -> Result<(), DbError> {
     tx.execute(
         "UPDATE _schema_meta SET schema_version = 7 WHERE id = 1",
         [],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Version 8 adds the `communities` table for Louvain community
+/// detection (sub-phase 1.7). `init_schema` may already have created it
+/// (fresh/minimal DBs); CREATE IF NOT EXISTS keeps this idempotent.
+fn migrate_v7_to_v8(conn: &Connection) -> Result<(), DbError> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS communities (
+            community_id            INTEGER PRIMARY KEY,
+            name                    TEXT    NOT NULL,
+            entity_count            INTEGER NOT NULL,
+            hub_entity_id           TEXT,
+            hub_entity_name         TEXT,
+            modularity_contribution REAL,
+            internal_edge_weight    REAL,
+            external_edge_weight    REAL,
+            dominant_language       TEXT,
+            git_commit              TEXT    NOT NULL,
+            detected_at             INTEGER NOT NULL
+         );
+         UPDATE _schema_meta SET schema_version = 8 WHERE id = 1;",
     )?;
     tx.commit()?;
     Ok(())
@@ -683,6 +718,54 @@ mod tests {
             .unwrap();
         assert_eq!(src_hash, "");
         assert_eq!(dims, 0);
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A v7-shaped DB migrates to v8: communities table appears.
+    #[test]
+    fn v7_database_migrates_to_v8_adding_communities_table() {
+        let path =
+            std::env::temp_dir().join(format!("agent-schema-v8-test-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE _schema_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    schema_version INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    agent_version TEXT NOT NULL,
+                    tantivy_schema_hash TEXT
+                 );
+                 INSERT INTO _schema_meta VALUES (1, 7, 0, '0.1.0', 'abc12345');",
+            )
+            .unwrap();
+        }
+        let conn = open(&path).unwrap();
+        let version: i64 = conn
+            .query_row(
+                "SELECT schema_version FROM _schema_meta WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let has_table: bool = conn
+            .query_row(
+                "SELECT COUNT(*) > 0 FROM sqlite_master
+                 WHERE type = 'table' AND name = 'communities'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(has_table, "communities table must exist after v8 migration");
+        conn.execute(
+            "INSERT INTO communities (community_id, name, entity_count, git_commit, detected_at)
+             VALUES (0, 'isolated', 0, 'test', 0)",
+            [],
+        )
+        .unwrap();
         drop(conn);
         let _ = std::fs::remove_file(&path);
     }

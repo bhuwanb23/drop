@@ -165,6 +165,11 @@ fn render_knowledge(s: &mut String, config: &Config) {
         "community_coherence_bonus = {}\n",
         k.community_coherence_bonus
     ));
+    s.push_str("# Louvain resolution gamma (higher = more, smaller communities).\n");
+    s.push_str(&format!(
+        "community_resolution = {}\n",
+        k.community_resolution
+    ));
     s.push_str("# Maximum number of results returned by code search.\n");
     s.push_str(&format!(
         "search_result_limit = {}\n",
