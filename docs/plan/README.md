@@ -35,6 +35,14 @@ This plan has 17 phases (0–17). The source calls it 120 sub-phases, but its ow
 | 16 | `phases/16-mcp-server.md` | MCP server | Editor integration | Claude Desktop connects |
 | 17 | `phases/17-hardening.md` | Hardening | Tests, benchmarks, v0.1.0 | 9 of 9 ship checks pass |
 
+## Sub-phase docs and build status
+
+Detailed guides and status for each sub-phase live under `subphases/<phase-folder>/`.
+
+| Sub-phase | Doc | Status |
+| --- | --- | --- |
+| 0.1 | `subphases/00-workspace-foundation/0.1-cargo-workspace-scaffold.md` | Done |
+
 ## Milestones
 
 | After phase | State | Meaning |

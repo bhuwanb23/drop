@@ -1,0 +1,108 @@
+[workspace]
+members = [
+    "crates/agent-core",
+    "crates/agent-cli",
+    "crates/knowledge",
+    "crates/session",
+    "crates/tools",
+    "crates/verification",
+    "crates/environment",
+    "crates/domain",
+    "crates/mcp-server",
+]
+resolver = "2"
+
+[workspace.package]
+edition   = "2021"
+version   = "0.1.0"
+license   = "MIT"
+authors   = ["Agent"]
+
+[workspace.dependencies]
+
+# ─── ASYNC RUNTIME ───────────────────────────────────────────────────────────
+tokio        = { version = "1",    features = ["full"] }
+tokio-stream = { version = "0.1",  features = ["full"] }
+rayon        = "1"
+
+# ─── SERIALIZATION ───────────────────────────────────────────────────────────
+serde        = { version = "1",    features = ["derive"] }
+serde_json   = "1"
+toml         = "0.8"
+
+# ─── ERROR HANDLING ──────────────────────────────────────────────────────────
+anyhow       = "1"
+thiserror    = "1"
+
+# ─── STORAGE ─────────────────────────────────────────────────────────────────
+rusqlite     = { version = "0.31", features = ["bundled", "vtab", "array"] }
+
+# ─── LLM CLIENT — OLLAMA ─────────────────────────────────────────────────────
+ollama-rs    = { version = "0.2",  features = ["stream", "macros"] }
+
+# ─── MCP ─────────────────────────────────────────────────────────────────────
+rmcp         = { version = "0.3",  features = ["server", "client", "macros"] }
+
+# ─── KNOWLEDGE LAYER ─────────────────────────────────────────────────────────
+tree-sitter            = "0.22"
+tree-sitter-rust       = "0.21"
+tree-sitter-python     = "0.21"
+tree-sitter-typescript = "0.21"
+tree-sitter-javascript = "0.21"
+tree-sitter-go         = "0.21"
+tree-sitter-java       = "0.21"
+tree-sitter-c          = "0.21"
+tree-sitter-cpp        = "0.21"
+tree-sitter-ruby       = "0.21"
+tree-sitter-toml       = "0.21"
+tree-sitter-json       = "0.21"
+tree-sitter-yaml       = "0.21"
+tree-sitter-sql        = "0.2"
+tantivy                = "0.21"
+fastembed              = "3"
+sqlparser              = "0.49"
+
+# ─── GIT ─────────────────────────────────────────────────────────────────────
+git2         = { version = "0.18", features = ["vendored-openssl"] }
+
+# ─── BROWSER (optional, feature `browser` in crates/domain) ──────────────────
+chromiumoxide = "0.7"
+
+# ─── HTTP / NETWORK ──────────────────────────────────────────────────────────
+reqwest      = { version = "0.12", features = ["json", "stream"] }
+
+# ─── CLI / TUI ───────────────────────────────────────────────────────────────
+clap         = { version = "4",    features = ["derive", "env"] }
+ratatui      = "0.26"
+crossterm    = "0.27"
+owo-colors   = "4"
+
+# ─── FILESYSTEM ──────────────────────────────────────────────────────────────
+notify       = "6"
+tempfile     = "3"
+walkdir      = "2"
+ignore       = "0.4"
+
+# ─── UTILITIES ───────────────────────────────────────────────────────────────
+regex        = "1"
+uuid         = { version = "1",    features = ["v4"] }
+chrono       = { version = "0.4",  features = ["serde"] }
+sha2         = "0.10"
+hex          = "0.4"
+base64       = "0.21"
+strsim       = "0.11"
+
+# ─── HTTP SERVER ─────────────────────────────────────────────────────────────
+axum         = { version = "0.7",  features = ["http2", "ws"] }
+tower        = "0.4"
+tower-http   = { version = "0.5",  features = ["cors"] }
+
+[profile.release]
+opt-level     = 3
+lto           = "thin"
+codegen-units = 1
+strip         = "symbols"
+
+[profile.dev]
+opt-level     = 0
+debug         = true
