@@ -12,10 +12,16 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
     if from == 1 {
         migrate_v1_to_v2(conn)?;
         migrate_v2_to_v3(conn)?;
+        migrate_v3_to_v4(conn)?;
         return Ok(());
     }
     if from == 2 {
         migrate_v2_to_v3(conn)?;
+        migrate_v3_to_v4(conn)?;
+        return Ok(());
+    }
+    if from == 3 {
+        migrate_v3_to_v4(conn)?;
         return Ok(());
     }
     Err(DbError::OlderSchema {
@@ -157,6 +163,40 @@ fn migrate_v2_to_v3(conn: &Connection) -> Result<(), DbError> {
     result
 }
 
+/// Version 4 adds the incremental indexer's tables (sub-phase 1.2):
+/// `file_index_cache` and `unresolved_edges`. Pure additions — no rebuild.
+fn migrate_v3_to_v4(conn: &Connection) -> Result<(), DbError> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS file_index_cache (
+            file_path    TEXT PRIMARY KEY,
+            file_hash    TEXT    NOT NULL,
+            git_commit   TEXT    NOT NULL,
+            entity_count INTEGER NOT NULL,
+            edge_count   INTEGER NOT NULL,
+            language     TEXT    NOT NULL,
+            indexed_at   INTEGER NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS unresolved_edges (
+            edge_id        TEXT PRIMARY KEY,
+            from_entity_id TEXT REFERENCES code_entities(entity_id),
+            source_module  TEXT,
+            target_name    TEXT    NOT NULL,
+            edge_type      TEXT    NOT NULL CHECK (edge_type IN (
+                             'Calls', 'Imports', 'Implements', 'Tests', 'Extends', 'Uses', 'References')),
+            weight         REAL    NOT NULL DEFAULT 1.0,
+            git_commit     TEXT    NOT NULL,
+            file_path      TEXT    NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_unresolved_edges_from ON unresolved_edges(from_entity_id);
+         CREATE INDEX IF NOT EXISTS idx_unresolved_edges_file ON unresolved_edges(file_path);
+         CREATE INDEX IF NOT EXISTS idx_unresolved_edges_target ON unresolved_edges(target_name);
+         UPDATE _schema_meta SET schema_version = 4 WHERE id = 1;",
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{open, SCHEMA_VERSION};
@@ -245,6 +285,83 @@ mod tests {
             )
             .unwrap();
         assert_eq!(hits, 1);
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A v3-shaped DB (meta=3, one Class row) migrates to v4: row preserved,
+    /// `file_index_cache` and `unresolved_edges` accept rows.
+    #[test]
+    fn v3_database_migrates_to_v4_adding_indexer_tables() {
+        let path =
+            std::env::temp_dir().join(format!("agent-schema-v4-test-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE _schema_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    schema_version INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    agent_version TEXT NOT NULL
+                 );
+                 INSERT INTO _schema_meta VALUES (1, 3, 0, '0.1.0');
+                 CREATE TABLE code_entities (
+                    entity_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    qualified_name TEXT NOT NULL,
+                    entity_type TEXT NOT NULL CHECK (entity_type IN (
+                        'Function', 'Method', 'Struct', 'Enum', 'Trait', 'Impl',
+                        'Module', 'Const', 'Static', 'TypeAlias', 'Macro',
+                        'Class', 'Interface', 'Property', 'Constructor')),
+                    file_path TEXT NOT NULL,
+                    line_start INTEGER NOT NULL,
+                    line_end INTEGER NOT NULL,
+                    language TEXT NOT NULL,
+                    signature TEXT NOT NULL,
+                    body_hash TEXT,
+                    community_id INTEGER,
+                    is_test INTEGER NOT NULL DEFAULT 0,
+                    is_derived INTEGER NOT NULL DEFAULT 0,
+                    is_public INTEGER NOT NULL DEFAULT 1,
+                    doc_comment TEXT,
+                    indexed_at INTEGER NOT NULL,
+                    git_commit TEXT NOT NULL,
+                    UNIQUE (qualified_name, git_commit)
+                 );
+                 INSERT INTO code_entities VALUES (
+                    'ent-9', 'Widget', 'Widget', 'Class', 'src/widget.py',
+                    1, 5, 'python', 'class Widget:', NULL, NULL, 0, 0, 1, NULL, 0, 'abc');",
+            )
+            .unwrap();
+        }
+        let conn = open(&path).unwrap();
+        let version: i64 = conn
+            .query_row(
+                "SELECT schema_version FROM _schema_meta WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let kept: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM code_entities WHERE entity_id = 'ent-9'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(kept, 1);
+        conn.execute(
+            "INSERT INTO file_index_cache VALUES ('src/widget.py', 'deadbeef', 'abc', 1, 0, 'python', 0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO unresolved_edges VALUES ('edge-1', NULL, 'src.widget', 'helper', 'Imports', 1.0, 'abc', 'src/widget.py')",
+            [],
+        )
+        .unwrap();
         drop(conn);
         let _ = std::fs::remove_file(&path);
     }

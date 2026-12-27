@@ -1,4 +1,5 @@
--- Agent database schema, version 3 (v3: entity_type CHECK widened to all EntityType variants).
+-- Agent database schema, version 4 (v4: file_index_cache + unresolved_edges for sub-phase 1.2;
+-- v3 widened entity_type CHECK to all EntityType variants).
 -- Table order follows foreign-key dependency layers.
 -- Every statement is idempotent (IF NOT EXISTS) so first-run init can be retried.
 -- Write baseline (Phase 0 validation, 2026-12-27): 1,000 action_trace rows in
@@ -121,6 +122,35 @@ CREATE INDEX IF NOT EXISTS idx_code_entities_type ON code_entities(entity_type);
 CREATE INDEX IF NOT EXISTS idx_code_entities_community ON code_entities(community_id);
 CREATE INDEX IF NOT EXISTS idx_code_entities_test_lang ON code_entities(is_test, language);
 CREATE INDEX IF NOT EXISTS idx_code_entities_derived ON code_entities(is_derived);
+
+-- Incremental indexer state (sub-phase 1.2): one row per indexed file.
+CREATE TABLE IF NOT EXISTS file_index_cache (
+    file_path    TEXT PRIMARY KEY,
+    file_hash    TEXT    NOT NULL,
+    git_commit   TEXT    NOT NULL,
+    entity_count INTEGER NOT NULL,
+    edge_count   INTEGER NOT NULL,
+    language     TEXT    NOT NULL,
+    indexed_at   INTEGER NOT NULL
+);
+
+-- Edges whose target entity is not resolved yet (filled by sub-phase 1.3
+-- into entity_edges). Exactly one source per row by convention:
+-- from_entity_id for in-entity sources, source_module for file-scope ones.
+CREATE TABLE IF NOT EXISTS unresolved_edges (
+    edge_id        TEXT PRIMARY KEY,
+    from_entity_id TEXT REFERENCES code_entities(entity_id),
+    source_module  TEXT,
+    target_name    TEXT    NOT NULL,
+    edge_type      TEXT    NOT NULL CHECK (edge_type IN (
+                     'Calls', 'Imports', 'Implements', 'Tests', 'Extends', 'Uses', 'References')),
+    weight         REAL    NOT NULL DEFAULT 1.0,
+    git_commit     TEXT    NOT NULL,
+    file_path      TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_unresolved_edges_from ON unresolved_edges(from_entity_id);
+CREATE INDEX IF NOT EXISTS idx_unresolved_edges_file ON unresolved_edges(file_path);
+CREATE INDEX IF NOT EXISTS idx_unresolved_edges_target ON unresolved_edges(target_name);
 
 CREATE TABLE IF NOT EXISTS flaky_registry (
     test_id             TEXT PRIMARY KEY,

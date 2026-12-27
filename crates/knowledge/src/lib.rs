@@ -3,13 +3,19 @@
 //! Built in Phase 1.
 
 use std::path::Path;
+use std::str::FromStr;
+use std::sync::Arc;
 
-use agent_core::types::AgentError;
+use agent_core::types::{AgentError, Language};
 
 pub use agent_core::config::{MODELS_REL_PATH, SEARCH_INDEX_REL_PATH};
 
+pub mod coordinator;
+pub mod detector;
 pub mod extract;
 pub mod parser;
+pub mod walker;
+pub mod writer;
 
 /// Options for a full index rebuild (`agent index rebuild`).
 #[derive(Debug, Clone, Default)]
@@ -27,17 +33,47 @@ pub struct RebuildOptions {
 pub struct IndexStats {
     /// Number of code entities written to the index.
     pub entities_indexed: usize,
+    /// Number of files actually extracted.
+    pub files_indexed: u32,
+    /// Wall-clock duration of the run.
+    pub duration_ms: u64,
 }
 
-/// Entry point for `agent index rebuild`.
-///
-/// Phase 0 stub: returns a typed not-yet-implemented error naming the
-/// sub-phase that fills it in (Phase 1.12). The CLI already calls this
-/// function, so the real implementation needs no CLI changes.
-pub fn rebuild_index(_root: &Path, _options: &RebuildOptions) -> Result<IndexStats, AgentError> {
-    Err(AgentError::Internal {
-        message: "knowledge index rebuild is not implemented yet (Phase 1.12)".into(),
-        context: Some("knowledge::rebuild_index".into()),
+/// Entry point for `agent index rebuild`: full reindex via the coordinator
+/// (sub-phase 1.2). Progress is reported as CI-style lines on stderr.
+pub fn rebuild_index(root: &Path, options: &RebuildOptions) -> Result<IndexStats, AgentError> {
+    let (conn, _db_path) =
+        agent_core::db::open_project(root).map_err(|e| AgentError::Internal {
+            message: format!("open database: {e:?}"),
+            context: Some("knowledge::rebuild_index".into()),
+        })?;
+    let languages: Vec<Language> = options
+        .languages
+        .iter()
+        .filter_map(|l| Language::from_str(l).ok())
+        .collect();
+    let progress = |p: coordinator::IndexProgress| {
+        if p.total > 0 {
+            eprintln!(
+                "agent index rebuild: indexed {}/{} files ({}%)",
+                p.current,
+                p.total,
+                p.current * 100 / p.total.max(1)
+            );
+        }
+    };
+    let result = coordinator::run_index(
+        root,
+        conn,
+        coordinator::IndexMode::Full,
+        options.workers.unwrap_or(0) as usize,
+        &languages,
+        Arc::new(progress),
+    )?;
+    Ok(IndexStats {
+        entities_indexed: result.entities_extracted as usize,
+        files_indexed: result.files_indexed,
+        duration_ms: result.duration_ms,
     })
 }
 
@@ -89,13 +125,11 @@ mod tests {
     }
 
     #[test]
-    fn rebuild_index_stub_names_phase_1_12() {
-        let err =
-            super::rebuild_index(std::path::Path::new("."), &super::RebuildOptions::default())
-                .unwrap_err();
-        assert!(
-            err.to_string().contains("Phase 1.12"),
-            "stub error should name its sub-phase: {err}"
-        );
+    fn rebuild_index_indexes_temp_project() {
+        let dir = temp_project("rebuild");
+        let stats = super::rebuild_index(&dir, &super::RebuildOptions::default()).unwrap();
+        assert_eq!(stats.files_indexed, 1);
+        assert_eq!(stats.entities_indexed, 1, "fn main() is one entity");
+        fs::remove_dir_all(dir).ok();
     }
 }

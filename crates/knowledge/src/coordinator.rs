@@ -1,0 +1,362 @@
+//! Indexer coordinator (sub-phase 1.2): orchestrates walker → detector →
+//! parallel extraction → single-threaded batch writer, with a progress
+//! callback. Entry point for `agent index rebuild` (Full) and
+//! session-start/file-watcher reindexing (Incremental).
+//!
+//! Pipeline: a producer thread walks + detects and pushes work items into
+//! a bounded channel (256 — backpressure keeps memory flat); worker
+//! threads (thread-local `ParserRegistry`, `catch_unwind` per file) parse
+//! and push results into a second bounded channel; the calling thread
+//! collects and owns the only DB writer.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::sync_channel;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use agent_core::types::{AgentError, Language};
+use chrono::Utc;
+
+use crate::detector::{self, CachedIndex, Change};
+use crate::extract::ParseContext;
+use crate::parser::ParserRegistry;
+use crate::walker::{self, WalkStats};
+use crate::writer::{BatchWriter, FileWrite, EDGE_BATCH, ENTITY_BATCH};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IndexMode {
+    /// Ignore the detector; clear and rebuild everything.
+    Full,
+    /// Only extract files whose content hash or commit changed.
+    Incremental,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct IndexResult {
+    /// Every file outcome the walker produced (indexed + all skip classes).
+    pub files_scanned: u32,
+    pub files_skipped_unchanged: u32,
+    pub files_indexed: u32,
+    pub files_skipped_unsupported: u32,
+    pub files_skipped_error: u32,
+    pub entities_extracted: u32,
+    pub edges_extracted: u32,
+    pub duration_ms: u64,
+    pub git_commit: String,
+    pub entities_per_language: HashMap<Language, u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IndexProgress {
+    pub current: u32,
+    pub total: u32,
+}
+
+struct WorkItem {
+    rel_path: PathBuf,
+    language: Language,
+    bytes: Vec<u8>,
+    file_hash: String,
+}
+
+enum WorkerMsg {
+    Done(FileWrite),
+    Failed,
+}
+
+struct ProducerReport {
+    walk_stats: WalkStats,
+    items_len: u32,
+    skipped_unchanged: u32,
+    skipped_error: u32,
+}
+
+thread_local! {
+    static REGISTRY: ParserRegistry = ParserRegistry::new();
+}
+
+fn internal(message: String) -> AgentError {
+    AgentError::Internal {
+        message,
+        context: Some("knowledge::coordinator".to_string()),
+    }
+}
+
+fn process_item(item: WorkItem, ctx: &ParseContext) -> WorkerMsg {
+    let rel_path = item.rel_path.clone();
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        REGISTRY
+            .with(|registry| registry.parse_file(&item.rel_path, item.language, &item.bytes, ctx))
+    }));
+    match outcome {
+        Ok(outcome) => WorkerMsg::Done(FileWrite {
+            rel_path,
+            language: item.language,
+            file_hash: item.file_hash,
+            git_commit: ctx.git_commit.clone(),
+            indexed_at: ctx.indexed_at.timestamp(),
+            outcome,
+        }),
+        Err(_) => {
+            log::debug!("indexer: worker panicked on {}", item.rel_path.display());
+            WorkerMsg::Failed
+        }
+    }
+}
+
+/// Run one indexing pass, taking ownership of `conn` for the writer.
+/// `workers == 0` means `available_parallelism` (min 1).
+/// `progress` is invoked from the calling thread every 100 files or 500ms.
+pub fn run_index(
+    root: &Path,
+    conn: rusqlite::Connection,
+    mode: IndexMode,
+    workers: usize,
+    languages: &[Language],
+    progress: Arc<dyn Fn(IndexProgress) + Send + Sync>,
+) -> Result<IndexResult, AgentError> {
+    let started = Instant::now();
+    let git_commit = detector::head_commit(root);
+    let indexed_at = Utc::now();
+    let ctx = ParseContext {
+        git_commit: git_commit.clone(),
+        indexed_at,
+    };
+    let mut writer = BatchWriter::new(conn);
+    if mode == IndexMode::Full {
+        writer
+            .clear_all()
+            .map_err(|e| internal(format!("clear index: {e}")))?;
+    }
+    let cache: Arc<HashMap<String, CachedIndex>> = Arc::new(if mode == IndexMode::Incremental {
+        writer
+            .load_all_cache()
+            .map_err(|e| internal(format!("load file cache: {e}")))?
+    } else {
+        HashMap::new()
+    });
+
+    let (work_tx, work_rx) = sync_channel::<WorkItem>(256);
+    let (result_tx, result_rx) = sync_channel::<WorkerMsg>(256);
+    let work_rx = Arc::new(Mutex::new(work_rx));
+
+    let total_hint = Arc::new(AtomicU32::new(0));
+    let producer_root = root.to_path_buf();
+    let producer_commit = git_commit.clone();
+    let language_filter: Vec<Language> = languages.to_vec();
+    let producer_total = Arc::clone(&total_hint);
+    let producer = std::thread::spawn(move || {
+        let (items, walk_stats) = walker::walk(&producer_root);
+        let items_len = items.len() as u32;
+        producer_total.store(items_len, Ordering::Relaxed);
+        let mut skipped_unchanged = 0u32;
+        let mut skipped_error = 0u32;
+        for item in &items {
+            if !language_filter.is_empty() && !language_filter.contains(&item.language) {
+                continue;
+            }
+            let rel_str = item.rel_path.to_string_lossy().replace('\\', "/");
+            let bytes = match std::fs::read(producer_root.join(&item.rel_path)) {
+                Ok(b) => b,
+                Err(e) => {
+                    log::debug!("indexer: cannot read {}: {e}", item.rel_path.display());
+                    skipped_error += 1;
+                    continue;
+                }
+            };
+            let hash = detector::file_hash(&bytes);
+            if mode == IndexMode::Incremental {
+                let stored = cache.get(&rel_str);
+                if detector::classify(stored, &hash, &producer_commit) == Change::Unchanged {
+                    skipped_unchanged += 1;
+                    continue;
+                }
+            }
+            let item = WorkItem {
+                rel_path: item.rel_path.clone(),
+                language: item.language,
+                bytes,
+                file_hash: hash,
+            };
+            if work_tx.send(item).is_err() {
+                break;
+            }
+        }
+        ProducerReport {
+            walk_stats,
+            items_len,
+            skipped_unchanged,
+            skipped_error,
+        }
+    });
+
+    let worker_count = if workers == 0 {
+        std::thread::available_parallelism().map_or(4, |n| n.get())
+    } else {
+        workers
+    }
+    .max(1);
+    let mut worker_handles = Vec::new();
+    for _ in 0..worker_count {
+        let rx = Arc::clone(&work_rx);
+        let tx = result_tx.clone();
+        let ctx = ctx.clone();
+        worker_handles.push(std::thread::spawn(move || loop {
+            let next = {
+                let guard = rx.lock().unwrap_or_else(|p| p.into_inner());
+                guard.recv()
+            };
+            let Ok(item) = next else { break };
+            if tx.send(process_item(item, &ctx)).is_err() {
+                break;
+            }
+        }));
+    }
+    drop(result_tx);
+
+    // Collector on this thread: sole writer, owns batching + progress.
+    let mut batch: Vec<FileWrite> = Vec::new();
+    let mut batch_entities = 0usize;
+    let mut batch_edges = 0usize;
+    let mut entities_total = 0u32;
+    let mut edges_total = 0u32;
+    let mut files_indexed = 0u32;
+    let mut worker_failed = 0u32;
+    let mut per_language: HashMap<Language, u32> = HashMap::new();
+    let mut done = 0u32;
+    let mut last_emit = Instant::now();
+    let mut flush = |writer: &mut BatchWriter,
+                     batch: &mut Vec<FileWrite>,
+                     batch_entities: &mut usize,
+                     batch_edges: &mut usize|
+     -> Result<(), rusqlite::Error> {
+        if batch.is_empty() {
+            return Ok(());
+        }
+        let counts = writer.flush(batch)?;
+        for (file, (entities, edges)) in batch.iter().zip(&counts) {
+            entities_total += entities;
+            edges_total += edges;
+            *per_language.entry(file.language).or_default() += entities;
+        }
+        batch.clear();
+        *batch_entities = 0;
+        *batch_edges = 0;
+        Ok(())
+    };
+
+    for msg in result_rx {
+        match msg {
+            WorkerMsg::Done(file) => {
+                batch_entities += file.outcome.entities.len();
+                batch_edges += file.outcome.edges.len();
+                batch.push(file);
+                files_indexed += 1;
+            }
+            WorkerMsg::Failed => worker_failed += 1,
+        }
+        done += 1;
+        if batch_entities >= ENTITY_BATCH || batch_edges >= EDGE_BATCH {
+            flush(
+                &mut writer,
+                &mut batch,
+                &mut batch_entities,
+                &mut batch_edges,
+            )
+            .map_err(|e| internal(format!("write batch: {e}")))?;
+        }
+        if done.is_multiple_of(100) || last_emit.elapsed().as_millis() >= 500 {
+            progress(IndexProgress {
+                current: done,
+                total: total_hint.load(Ordering::Relaxed),
+            });
+            last_emit = Instant::now();
+        }
+    }
+    flush(
+        &mut writer,
+        &mut batch,
+        &mut batch_entities,
+        &mut batch_edges,
+    )
+    .map_err(|e| internal(format!("write batch: {e}")))?;
+    progress(IndexProgress {
+        current: done,
+        total: total_hint.load(Ordering::Relaxed),
+    });
+
+    for handle in worker_handles {
+        let _ = handle.join();
+    }
+    let report = producer
+        .join()
+        .map_err(|_| internal("producer thread panicked".to_string()))?;
+
+    Ok(IndexResult {
+        files_scanned: report.items_len
+            + report.walk_stats.skipped_unsupported
+            + report.walk_stats.skipped_lockfile
+            + report.walk_stats.skipped_large
+            + report.walk_stats.skipped_empty
+            + report.walk_stats.skipped_generated,
+        files_skipped_unchanged: report.skipped_unchanged,
+        files_indexed,
+        files_skipped_unsupported: report.walk_stats.skipped_unsupported
+            + report.walk_stats.skipped_lockfile,
+        files_skipped_error: report.skipped_error + worker_failed,
+        entities_extracted: entities_total,
+        edges_extracted: edges_total,
+        duration_ms: started.elapsed().as_millis() as u64,
+        git_commit,
+        entities_per_language: per_language,
+    })
+}
+
+/// Session-start decision: empty cache → Full; HEAD moved → Incremental;
+/// otherwise the index is current.
+pub fn needed_mode(cache_empty: bool, last_commit: Option<&str>, head: &str) -> Option<IndexMode> {
+    if cache_empty {
+        Some(IndexMode::Full)
+    } else if last_commit.is_some_and(|c| c != head) {
+        Some(IndexMode::Incremental)
+    } else {
+        None
+    }
+}
+
+/// Run a reindex only when `needed_mode` says one is due.
+/// Returns `Ok(None)` when the index is already current.
+pub fn maybe_reindex(
+    root: &Path,
+    conn: rusqlite::Connection,
+    workers: usize,
+    progress: Arc<dyn Fn(IndexProgress) + Send + Sync>,
+) -> Result<Option<IndexResult>, AgentError> {
+    let head = detector::head_commit(root);
+    let writer = BatchWriter::new(conn);
+    let cache = writer
+        .load_all_cache()
+        .map_err(|e| internal(format!("load file cache: {e}")))?;
+    let last_commit = cache.values().next().map(|c| c.git_commit.clone());
+    let Some(mode) = needed_mode(cache.is_empty(), last_commit.as_deref(), &head) else {
+        return Ok(None);
+    };
+    run_index(root, writer.into_connection(), mode, workers, &[], progress).map(Some)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn needed_mode_rules() {
+        assert_eq!(needed_mode(true, None, "h"), Some(IndexMode::Full));
+        assert_eq!(
+            needed_mode(false, Some("old"), "new"),
+            Some(IndexMode::Incremental)
+        );
+        assert_eq!(needed_mode(false, Some("h"), "h"), None);
+    }
+}

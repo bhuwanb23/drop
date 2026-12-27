@@ -5,7 +5,7 @@ Goal: the agent can understand a codebase. Entity extraction, search, and graph 
 | Sub-phase | What gets built |
 | --- | --- |
 | 1.1 | Tree-sitter multi-language parser: AST extraction for Rust, Python, TypeScript, JavaScript, Go, Java, C/C++, Ruby (8 languages) — **Done** ([record](../subphases/01-knowledge-layer/1.1-tree-sitter-parser.md)) |
-| 1.2 | Entity extractor: functions, structs, classes, modules, impls into `code_entities` with signatures, line ranges, body hashes |
+| 1.2 | Entity extractor: functions, structs, classes, modules, impls into `code_entities` with signatures, line ranges, body hashes — **Done** ([record](../subphases/01-knowledge-layer/1.2-entity-extractor.md)) |
 | 1.3 | Import and call graph: `entity_edges` table filled with `Calls`, `Imports`, `Implements` edges from AST analysis |
 | 1.4 | BM25 full-text index: Tantivy index over entity names and signatures, updated as files change |
 | 1.5 | Semantic embedding index: `nomic-embed-text` via Ollama (fallback `fastembed`), stored in `entity_embeddings` |
