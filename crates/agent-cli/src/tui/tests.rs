@@ -328,3 +328,36 @@ fn session_start_and_end_banners_flow_through_tracer_channels() {
         "session end status missing:\n{text}"
     );
 }
+
+#[test]
+fn log_panel_tag_colors_match_theme() {
+    let cases = [
+        (LogTag::Tool, Color::Cyan),
+        (LogTag::Result, Color::Green),
+        (LogTag::Fail, Color::Red),
+        (LogTag::Sim, Color::Blue),
+        (LogTag::Eil, Color::Yellow),
+        (LogTag::Bard, Color::Magenta),
+        (LogTag::Budget, Color::Rgb(255, 165, 0)),
+        (LogTag::Phase, Color::White),
+        (LogTag::Info, Color::White),
+        (LogTag::Warn, Color::Yellow),
+        (LogTag::Error, Color::Red),
+    ];
+    for (tag, expected) in cases {
+        let mut state = AppState::placeholder("test task");
+        state.entries.clear();
+        state.entries.push(LogEntry::new(tag, "message"));
+        let buffer = render_state(&state, 100, 24);
+        let text = buffer_text(&buffer);
+        let marker = format!("[{}]", tag.tag());
+        let (row, line) = text
+            .lines()
+            .enumerate()
+            .find(|(_, line)| line.contains(&marker))
+            .expect("tag line rendered");
+        let col = line.find(&marker).expect("tag column");
+        let cell = buffer.get(col as u16, row as u16);
+        assert_eq!(cell.fg, expected, "wrong color for {tag:?}");
+    }
+}

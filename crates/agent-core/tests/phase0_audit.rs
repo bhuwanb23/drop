@@ -197,6 +197,30 @@ fn schema_audit() {
         .contains("FOREIGN KEY constraint failed"));
 
     conn.execute(
+        "UPDATE code_entities SET name = 'test_fn_v2' WHERE entity_id = 'test-uuid'",
+        [],
+    )
+    .unwrap();
+    let updated: String = conn
+        .query_row(
+            "SELECT e.entity_id FROM code_entities_fts f
+             JOIN code_entities e ON e.rowid = f.rowid
+             WHERE code_entities_fts MATCH 'test_fn_v2'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(updated, "test-uuid");
+    let old_count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM code_entities_fts WHERE code_entities_fts MATCH 'test_fn'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(old_count, 0);
+
+    conn.execute(
         "DELETE FROM entity_embeddings WHERE entity_id = 'test-uuid'",
         [],
     )

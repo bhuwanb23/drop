@@ -110,17 +110,22 @@ fn error_display_and_boxing() {
     };
     assert!(err.to_string().contains("EXHAUSTED"));
 
+    let declaration = ImpossibilityDeclaration {
+        category: FeasibilityCheckType::Permission,
+        confidence: EsceConfidence::High,
+        specific_constraint: "no write access".into(),
+        evidence_chain: vec![],
+        approaches_tried: vec![],
+        what_would_make_feasible: "grant write access".into(),
+        adjacent_alternatives: vec![],
+        declared_at_turn: 4,
+    };
+    let declaration_json = serde_json::to_string(&declaration).unwrap();
+    let declaration_back: ImpossibilityDeclaration =
+        serde_json::from_str(&declaration_json).unwrap();
+    assert_eq!(declaration_back, declaration);
     let infeasible = AgentError::Infeasible {
-        declaration: Box::new(ImpossibilityDeclaration {
-            category: FeasibilityCheckType::Permission,
-            confidence: EsceConfidence::High,
-            specific_constraint: "no write access".into(),
-            evidence_chain: vec![],
-            approaches_tried: vec![],
-            what_would_make_feasible: "grant write access".into(),
-            adjacent_alternatives: vec![],
-            declared_at_turn: 4,
-        }),
+        declaration: Box::new(declaration),
     };
     assert!(infeasible.to_string().contains("infeasible"));
 
@@ -134,4 +139,62 @@ fn error_display_and_boxing() {
         message: "bug".into(),
         context: None,
     });
+}
+
+#[test]
+fn audit_enum_roundtrip_and_orderings() {
+    let phase_json = serde_json::to_string(&Phase::Execute).unwrap();
+    assert_eq!(phase_json, "\"EXECUTE\"");
+    assert_eq!(
+        serde_json::from_str::<Phase>(&phase_json).unwrap(),
+        Phase::Execute
+    );
+    let budget_json = serde_json::to_string(&BudgetState::Warning).unwrap();
+    assert_eq!(budget_json, "\"WARNING\"");
+    assert_eq!(
+        serde_json::from_str::<BudgetState>(&budget_json).unwrap(),
+        BudgetState::Warning
+    );
+    let failure_json = serde_json::to_string(&FailureClass::NewFailure).unwrap();
+    assert_eq!(failure_json, "\"NEW_FAILURE\"");
+    assert_eq!(
+        serde_json::from_str::<FailureClass>(&failure_json).unwrap(),
+        FailureClass::NewFailure
+    );
+    let severity_json = serde_json::to_string(&Severity::Blocker).unwrap();
+    assert_eq!(severity_json, "\"BLOCKER\"");
+    assert_eq!(
+        serde_json::from_str::<Severity>(&severity_json).unwrap(),
+        Severity::Blocker
+    );
+    // 0.2 schema stores ESCE layers as C/E/D/N letters.
+    let esce_json = serde_json::to_string(&EsceLayer::Environment).unwrap();
+    assert_eq!(esce_json, "\"E\"");
+    assert_eq!(
+        serde_json::from_str::<EsceLayer>(&esce_json).unwrap(),
+        EsceLayer::Environment
+    );
+    let status_json = serde_json::to_string(&SessionStatus::Halted).unwrap();
+    assert_eq!(status_json, "\"HALTED\"");
+    assert_eq!(
+        serde_json::from_str::<SessionStatus>(&status_json).unwrap(),
+        SessionStatus::Halted
+    );
+
+    let phases = [Phase::Orient, Phase::Plan, Phase::Execute, Phase::Verify];
+    for pair in phases.windows(2) {
+        assert!(pair[0] < pair[1]);
+    }
+    for i in 0..phases.len() {
+        for j in (i + 1)..phases.len() {
+            assert!(phases[i] < phases[j]);
+        }
+    }
+    assert!(BudgetState::Nominal < BudgetState::Warning);
+    assert!(BudgetState::Warning < BudgetState::Critical);
+    assert!(BudgetState::Critical < BudgetState::Exhausted);
+    assert!(Severity::Info < Severity::Warning);
+    assert!(Severity::Warning < Severity::Blocker);
+    assert!(TaskComplexity::Simple < TaskComplexity::Moderate);
+    assert!(TaskComplexity::Moderate < TaskComplexity::Complex);
 }

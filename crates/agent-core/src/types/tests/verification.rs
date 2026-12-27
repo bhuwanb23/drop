@@ -113,7 +113,9 @@ fn evidence_verification_env_and_git_types_serialize() {
         verdict: CompletionVerdict::Complete,
         blocking_reasons: vec![],
     };
-    assert!(serde_json::to_value(&evidence).is_ok());
+    let evidence_json = serde_json::to_string(&evidence).unwrap();
+    let evidence_back: CompletionEvidence = serde_json::from_str(&evidence_json).unwrap();
+    assert_eq!(evidence_back, evidence);
 
     // Group 8: verification.
     let _baseline = TestBaseline {

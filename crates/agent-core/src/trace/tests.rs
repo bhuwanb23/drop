@@ -138,6 +138,7 @@ fn phase_transition_reaches_tui_channel() {
         .unwrap();
     let entry: LogEntry = rx.recv().unwrap();
     assert_eq!(entry.tag, LogTag::Phase);
+    assert!(!entry.verbose_only);
     assert!(entry.message.contains("ORIENT complete"));
     assert!(message_contains(&entry.message, "PLAN"));
     assert!(rx.try_recv().is_err());

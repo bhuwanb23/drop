@@ -114,7 +114,12 @@ fn session_planning_tool_and_code_types_serialize() {
         complexity: TaskComplexity::Simple,
         token_budget: 15_000,
     };
-    assert!(serde_json::to_value(&task_plan_full).is_ok());
+    let plan_json = serde_json::to_string(&task_plan_full).unwrap();
+    let plan_back: TaskPlanFull = serde_json::from_str(&plan_json).unwrap();
+    assert_eq!(plan_back, task_plan_full);
+    let node_json = serde_json::to_string(&tdg_node).unwrap();
+    let node_back: TDGNode = serde_json::from_str(&node_json).unwrap();
+    assert_eq!(node_back, tdg_node);
 
     let _constraint = Constraint {
         constraint_id: cid,

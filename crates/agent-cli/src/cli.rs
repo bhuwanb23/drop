@@ -116,6 +116,10 @@ fn env_truthy(name: &str) -> bool {
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Run a task in a new or resumed session.
+    ///
+    /// Examples:
+    ///   agent run "fix the auth bug"
+    ///   agent --ci run --task-file task.md
     Run(run_cmd::RunArgs),
     /// Inspect and manage sessions.
     Session(session_cmd::SessionArgs),
