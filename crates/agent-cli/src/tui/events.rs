@@ -48,7 +48,9 @@ pub fn run_loop<B: Backend>(
 
         let timeout = TICK_INTERVAL.saturating_sub(last_tick.elapsed());
         if event::poll(timeout).map_err(io_error)? {
-            match event::read().map_err(io_error)? {
+            let event = event::read().map_err(io_error)?;
+            log::trace!("TUI event: {:?}", event);
+            match event {
                 Event::Key(key) if is_actionable(key) => {
                     match handle_key(state, key, visible_rows(area)) {
                         KeyOutcome::Continue => {}
@@ -193,7 +195,11 @@ fn clicked_entry(state: &AppState, row: u16, log: Rect) -> Option<usize> {
 
     let mut current_line = 0usize;
     for (entry_index, entry) in state.entries.iter().enumerate() {
-        let span = 1 + usize::from(state.verbose && entry.detail.is_some());
+        if !entry.visible(state.verbose) {
+            continue;
+        }
+        let expanded = state.verbose || state.selected_entry == Some(entry_index);
+        let span = 1 + usize::from(expanded && entry.full_content.is_some());
         if line_index >= current_line && line_index < current_line + span {
             return Some(entry_index);
         }

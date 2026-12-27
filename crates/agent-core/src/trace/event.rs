@@ -1,0 +1,277 @@
+//! Rich input events accepted by the `Tracer`.
+//!
+//! `ActionType` is the short database discriminant. `TraceEvent` carries the
+//! fields that a caller knows at the moment an event happens.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::path::PathBuf;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::types::{
+    BudgetState, CircuitTripState, CompletionVerdict, EosbRerunResult, EosbTriggerType,
+    EsceConfidence, EsceLayer, FailureClass, GdesFinding, ImpossibilityDeclaration, Phase,
+    SessionStatus, Severity, TaskComplexity, TestStatus, TigFinding, TigOverallVerdict,
+};
+
+macro_rules! simple_enum {
+    ($name:ident { $($variant:ident => $text:literal),+ $(,)? }) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        pub enum $name { $($variant),+ }
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(match self { $(Self::$variant => $text),+ })
+            }
+        }
+    };
+}
+
+simple_enum!(ModelResponseType {
+    TextOnly => "TEXT_ONLY",
+    ToolCall => "TOOL_CALL",
+    ToolCallWithText => "TOOL_CALL_WITH_TEXT",
+    Error => "ERROR",
+});
+
+simple_enum!(SimVerdict {
+    Pass => "PASS",
+    Warn => "WARN",
+    Block => "BLOCK",
+    Checkpoint => "CHECKPOINT",
+});
+
+simple_enum!(EilFindingType {
+    DerivedFile => "DERIVED_FILE",
+    Freshness => "FRESHNESS",
+    FuzzyMatch => "FUZZY_MATCH",
+    Placeholder => "PLACEHOLDER",
+    Style => "STYLE",
+    Other => "OTHER",
+});
+
+simple_enum!(EilAction {
+    Blocked => "BLOCKED",
+    AutoCorrected => "AUTO_CORRECTED",
+    Warned => "WARNED",
+    Allowed => "ALLOWED",
+});
+
+simple_enum!(PhaseTransitionReason {
+    NaturalCompletion => "NATURAL_COMPLETION",
+    TurnLimitReached => "TURN_LIMIT_REACHED",
+    BudgetPressure => "BUDGET_PRESSURE",
+    ValidationFailed => "VALIDATION_FAILED",
+});
+
+simple_enum!(CompactionTrigger {
+    WarnThreshold => "WARN_THRESHOLD",
+    MandatoryThreshold => "MANDATORY_THRESHOLD",
+    TurnLimit => "TURN_LIMIT",
+    StateDrift => "STATE_DRIFT",
+});
+
+simple_enum!(GitOperation {
+    Commit => "COMMIT",
+    Branch => "BRANCH",
+    StageFile => "STAGE_FILE",
+    UnstageFile => "UNSTAGE_FILE",
+    Stash => "STASH",
+    PrCreated => "PR_CREATED",
+});
+
+/// One event from any of the 15 trace categories.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "event")]
+pub enum TraceEvent {
+    ToolCalled {
+        call_id: Uuid,
+        tool_name: String,
+        parameters: serde_json::Value,
+        phase: Phase,
+        turn_number: u32,
+    },
+    ToolResultReceived {
+        call_id: Uuid,
+        tool_name: String,
+        trl_stage_reached: u8,
+        success: bool,
+        output: serde_json::Value,
+        error: Option<String>,
+        esce_layer: Option<EsceLayer>,
+        duration_ms: u64,
+        cache_hit: bool,
+    },
+    ModelResponseReceived {
+        model_name: String,
+        tier: u8,
+        tokens_in_prompt: u32,
+        tokens_in_completion: u32,
+        tokens_total: u32,
+        response_type: ModelResponseType,
+        tool_call_count: u32,
+        duration_ms: u64,
+        finish_reason: String,
+    },
+    SimCheckRan {
+        sim_layer: u8,
+        check_name: String,
+        verdict: SimVerdict,
+        evidence: Option<String>,
+        action_taken: Option<String>,
+        pevg_score: f32,
+        forward_signals: u32,
+        backward_signals: u32,
+    },
+    EilFinding {
+        eil_stage: u8,
+        stage_name: String,
+        file_path: PathBuf,
+        finding_type: EilFindingType,
+        severity: Severity,
+        description: String,
+        action_taken: EilAction,
+        correction_detail: Option<String>,
+    },
+    BardClassification {
+        test_id: String,
+        baseline_status: TestStatus,
+        current_status: TestStatus,
+        classification: FailureClass,
+        rerun_count: u32,
+        rationale: String,
+    },
+    TigVerdict {
+        test_file: PathBuf,
+        verdict: TigOverallVerdict,
+        nqd_score: i32,
+        findings: Vec<TigFinding>,
+    },
+    EosbEvent {
+        trigger_type: EosbTriggerType,
+        user_message_excerpt: String,
+        rerun_performed: bool,
+        rerun_result: EosbRerunResult,
+        override_accepted: bool,
+    },
+    BudgetStateChanged {
+        previous_state: BudgetState,
+        new_state: BudgetState,
+        tokens_at_transition: u32,
+        budget_total: u32,
+        fraction_consumed: f32,
+    },
+    CircuitBreakerFired {
+        error_type: String,
+        consecutive_count: u32,
+        trip_level: CircuitTripState,
+        cooldown_until: Option<DateTime<Utc>>,
+    },
+    PhaseTransition {
+        from_phase: Phase,
+        to_phase: Phase,
+        turns_in_from_phase: u32,
+        tokens_in_from_phase: u32,
+        reason: PhaseTransitionReason,
+        output_summary: String,
+    },
+    CompactionRan {
+        trigger_reason: CompactionTrigger,
+        tokens_before: u32,
+        tokens_after: u32,
+        tokens_saved: u32,
+        gist_sizes: HashMap<String, u32>,
+    },
+    CheckpointSaved {
+        checkpoint_number: u32,
+        git_commit: String,
+        description: String,
+        nodes_complete: u32,
+        tests_passing: u32,
+    },
+    ImpossibilityDeclared {
+        declaration: ImpossibilityDeclaration,
+        turns_spent_before_declaration: u32,
+    },
+    SessionStarted {
+        task_description: String,
+        git_branch: String,
+        git_commit: String,
+        project_root: PathBuf,
+        tier1_model: String,
+        tier2_model: String,
+        tier3_model: String,
+        token_budget: u32,
+        complexity: Option<TaskComplexity>,
+    },
+    SessionEnded {
+        final_status: SessionStatus,
+        verdict: CompletionVerdict,
+        total_tokens: u32,
+        total_turns: u32,
+        wall_time_seconds: u64,
+        nodes_completed: u32,
+        nodes_total: u32,
+    },
+    UserOverrideRecorded {
+        override_id: Uuid,
+        override_type: String,
+        check_skipped: String,
+        failure_at_time: Option<String>,
+        rerun_result: EosbRerunResult,
+    },
+    EsceClassified {
+        esce_layer: EsceLayer,
+        confidence: EsceConfidence,
+        root_signal: String,
+        edit_authorized: bool,
+        tool_name: String,
+        call_id: Uuid,
+    },
+    GitOperationPerformed {
+        operation: GitOperation,
+        gdes_findings: Vec<GdesFinding>,
+        commit_hash: Option<String>,
+        files_affected: Vec<PathBuf>,
+        protected_hunks_excluded: u32,
+    },
+    ScsgAuditCompleted {
+        package_name: String,
+        package_version: String,
+        ecosystem: String,
+        overall_verdict: String,
+        gate_verdicts: [String; 5],
+        installed_version: Option<String>,
+        blocking_reason: Option<String>,
+    },
+}
+
+impl TraceEvent {
+    /// Short event name for diagnostic logs and payload metadata.
+    pub fn event_name(&self) -> &'static str {
+        match self {
+            TraceEvent::ToolCalled { .. } => "ToolCalled",
+            TraceEvent::ToolResultReceived { .. } => "ToolResultReceived",
+            TraceEvent::ModelResponseReceived { .. } => "ModelResponseReceived",
+            TraceEvent::SimCheckRan { .. } => "SimCheckRan",
+            TraceEvent::EilFinding { .. } => "EilFinding",
+            TraceEvent::BardClassification { .. } => "BardClassification",
+            TraceEvent::TigVerdict { .. } => "TigVerdict",
+            TraceEvent::EosbEvent { .. } => "EosbEvent",
+            TraceEvent::BudgetStateChanged { .. } => "BudgetStateChanged",
+            TraceEvent::CircuitBreakerFired { .. } => "CircuitBreakerFired",
+            TraceEvent::PhaseTransition { .. } => "PhaseTransition",
+            TraceEvent::CompactionRan { .. } => "CompactionRan",
+            TraceEvent::CheckpointSaved { .. } => "CheckpointSaved",
+            TraceEvent::ImpossibilityDeclared { .. } => "ImpossibilityDeclared",
+            TraceEvent::SessionStarted { .. } => "SessionStarted",
+            TraceEvent::SessionEnded { .. } => "SessionEnded",
+            TraceEvent::UserOverrideRecorded { .. } => "UserOverrideRecorded",
+            TraceEvent::EsceClassified { .. } => "EsceClassified",
+            TraceEvent::GitOperationPerformed { .. } => "GitOperationPerformed",
+            TraceEvent::ScsgAuditCompleted { .. } => "ScsgAuditCompleted",
+        }
+    }
+}

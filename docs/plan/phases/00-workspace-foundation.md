@@ -2,7 +2,7 @@
 
 Goal: a compiling Rust workspace with the database, config, and CLI skeleton. Nothing runs yet, but everything has a home.
 
-Status: 0.1 through 0.6 done. Sub-phase docs live under `../../subphases/00-workspace-foundation/`.
+Status: 0.1 through 0.7 done. Phase 0 is complete. Sub-phase docs live under `../../subphases/00-workspace-foundation/`.
 
 - [0.1 Cargo workspace scaffold](../../subphases/00-workspace-foundation/0.1-cargo-workspace-scaffold.md) — done.
 - [0.2 SQLite schema](../../subphases/00-workspace-foundation/0.2-sqlite-schema.md) — done. Running `agent` creates `.agent/agent.db` with 25 base tables, 2 FTS5 tables, 34 indices, 6 triggers, and 6 PRAGMAs.
@@ -10,6 +10,7 @@ Status: 0.1 through 0.6 done. Sub-phase docs live under `../../subphases/00-work
 - [0.4 Shared types](../../subphases/00-workspace-foundation/0.4-shared-types.md) — done. 11 groups of data types, identifiers, unified `AgentError`, 9 type tests.
 - [0.5 CLI skeleton](../../subphases/00-workspace-foundation/0.5-cli-skeleton.md) — done. clap 4 commands (`run`, `session`, `config`, `index`), global flags, exit codes, signals, config/session/index real checks, stubs for Phase 1+.
 - [0.6 TUI skeleton](../../subphases/00-workspace-foundation/0.6-tui-skeleton.md) — done. ratatui + crossterm shell with title bar, phase bar, status bar, log/info panels, footer, help popup, 100 ms event loop, minimum size guard, channels, and 8 TestBackend tests. `agent run` opens it in an interactive terminal.
+- [0.7 Logging and action trace](../../subphases/00-workspace-foundation/0.7-logging-action-trace.md) — done. Schema v2 with migration, `Tracer` for 20 event variants, evidence hashes, large payload offload, PEVG, TUI log/state channels, real session start/end rows, `RUST_LOG` diagnostics, 7 trace tests, event coverage test, TUI banner test, and 2 integration tests.
 
 | Sub-phase | What gets built |
 | --- | --- |

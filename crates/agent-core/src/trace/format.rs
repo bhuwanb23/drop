@@ -1,0 +1,286 @@
+//! Pure formatting from a `TraceEvent` to one human-readable log entry.
+
+use crate::types::{Severity, TestStatus};
+
+use super::event::{EilAction, ModelResponseType, PhaseTransitionReason, SimVerdict, TraceEvent};
+use super::format_helpers::{
+    budget_log, checkpoint_log, compaction_log, esce_log, git_log, impossibility_log,
+    params_summary, result_summary, scsg_log, session_ended_log, session_started_log,
+    truncate_chars, user_override_log,
+};
+use super::log::LogTag;
+
+#[derive(Debug, Clone)]
+pub struct FormattedLog {
+    pub tag: LogTag,
+    pub message: String,
+    pub full_content: Option<String>,
+    pub severity: Severity,
+    pub verbose_only: bool,
+}
+
+pub fn format_log(event: &TraceEvent) -> FormattedLog {
+    match event {
+        TraceEvent::ToolCalled {
+            tool_name,
+            parameters,
+            ..
+        } => {
+            let summary = params_summary(tool_name, parameters);
+            FormattedLog {
+                tag: LogTag::Tool,
+                message: format!("{tool_name} {summary}").trim_end().to_string(),
+                full_content: Some(format!(
+                    "params: {}",
+                    serde_json::to_string(parameters).unwrap_or_default()
+                )),
+                severity: Severity::Info,
+                verbose_only: false,
+            }
+        }
+        TraceEvent::ToolResultReceived {
+            tool_name,
+            success,
+            output,
+            error,
+            cache_hit,
+            trl_stage_reached,
+            ..
+        } => {
+            let message = if *success {
+                result_summary(tool_name, output)
+            } else {
+                let reason = error.clone().unwrap_or_else(|| "tool returned an error".into());
+                format!("{tool_name} failed: {}", truncate_chars(&reason, 80))
+            };
+            let mut full = format!(
+                "stage {} {}",
+                trl_stage_reached,
+                if *cache_hit { "(cache hit)" } else { "(executed)" }
+            );
+            if let Some(err) = error {
+                full.push_str(&format!(" error={err}"));
+            }
+            FormattedLog {
+                tag: if *success { LogTag::Result } else { LogTag::Fail },
+                message,
+                full_content: Some(full),
+                severity: if *success {
+                    Severity::Info
+                } else {
+                    Severity::Warning
+                },
+                verbose_only: *cache_hit && *success,
+            }
+        }
+        TraceEvent::ModelResponseReceived {
+            tier,
+            tokens_total,
+            response_type,
+            tool_call_count,
+            duration_ms,
+            finish_reason,
+            ..
+        } => {
+            if finish_reason == "length" {
+                FormattedLog {
+                    tag: LogTag::Warn,
+                    message: "Model truncated — increase context window or reduce input.".into(),
+                    full_content: Some(format!(
+                        "tier {tier}, {tokens_total} tokens, finish_reason=length"
+                    )),
+                    severity: Severity::Warning,
+                    verbose_only: false,
+                }
+            } else {
+                let mut message =
+                    format!("Model response: {tokens_total} tokens ({response_type}), {duration_ms}ms");
+                if *response_type == ModelResponseType::ToolCall
+                    || *response_type == ModelResponseType::ToolCallWithText
+                {
+                    message.push_str(&format!(
+                        " — {} tool call{}",
+                        tool_call_count,
+                        if *tool_call_count == 1 { "" } else { "s" }
+                    ));
+                }
+                FormattedLog {
+                    tag: LogTag::Info,
+                    message,
+                    full_content: Some(format!("tier {tier}, finish_reason={finish_reason}")),
+                    severity: Severity::Info,
+                    verbose_only: false,
+                }
+            }
+        }
+        TraceEvent::SimCheckRan {
+            sim_layer,
+            check_name,
+            verdict,
+            evidence,
+            action_taken,
+            pevg_score,
+            ..
+        } => {
+            let mut message = format!("SIM Layer {sim_layer}: {check_name} — {verdict}");
+            if let Some(evidence) = evidence {
+                message.push_str(&format!(": {evidence}"));
+            }
+            let full = action_taken
+                .as_ref()
+                .map(|a| format!("action={a}, pevg={pevg_score:.2}"));
+            FormattedLog {
+                tag: LogTag::Sim,
+                message,
+                full_content: full,
+                severity: match verdict {
+                    SimVerdict::Block => Severity::Blocker,
+                    SimVerdict::Warn => Severity::Warning,
+                    SimVerdict::Pass | SimVerdict::Checkpoint => Severity::Info,
+                },
+                verbose_only: *verdict == SimVerdict::Pass,
+            }
+        }
+        TraceEvent::EilFinding {
+            eil_stage,
+            description,
+            severity,
+            action_taken,
+            correction_detail,
+            ..
+        } => {
+            let mut message = format!("EIL Stage {eil_stage}: {description}");
+            if *action_taken == EilAction::Blocked {
+                message = format!("EIL Stage {eil_stage}: edit blocked — {description}");
+            }
+            FormattedLog {
+                tag: match severity {
+                    Severity::Blocker => LogTag::Error,
+                    Severity::Warning => LogTag::Eil,
+                    Severity::Info => LogTag::Info,
+                },
+                message,
+                full_content: correction_detail.clone(),
+                severity: *severity,
+                verbose_only: false,
+            }
+        }
+        TraceEvent::BardClassification {
+            test_id,
+            classification,
+            current_status,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Bard,
+            message: format!("{test_id}: {classification} ({})", status_label(current_status)),
+            full_content: None,
+            severity: if *classification == crate::types::FailureClass::NewFailure {
+                Severity::Blocker
+            } else {
+                Severity::Warning
+            },
+            verbose_only: false,
+        },
+        TraceEvent::TigVerdict {
+            test_file,
+            verdict,
+            nqd_score,
+            ..
+        } => {
+            let blocked = *verdict == crate::types::TigOverallVerdict::Blocked;
+            FormattedLog {
+                tag: if blocked { LogTag::Error } else { LogTag::Eil },
+                message: format!(
+                    "TIG: {} — {verdict} (NQD {nqd_score})",
+                    test_file.display()
+                ),
+                full_content: None,
+                severity: if blocked {
+                    Severity::Blocker
+                } else {
+                    Severity::Warning
+                },
+                verbose_only: false,
+            }
+        }
+        TraceEvent::EosbEvent {
+            trigger_type,
+            rerun_result,
+            override_accepted,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Warn,
+            message: format!(
+                "EOSB: {trigger_type} — re-run {rerun_result}, override accepted: {override_accepted}"
+            ),
+            full_content: None,
+            severity: Severity::Warning,
+            verbose_only: false,
+        },
+        TraceEvent::BudgetStateChanged { .. } => budget_log(event),
+        TraceEvent::CircuitBreakerFired {
+            error_type,
+            consecutive_count,
+            trip_level,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Error,
+            message: format!(
+                "Circuit breaker: {consecutive_count} consecutive {error_type} — {trip_level}"
+            ),
+            full_content: None,
+            severity: Severity::Blocker,
+            verbose_only: false,
+        },
+        TraceEvent::PhaseTransition {
+            from_phase,
+            to_phase,
+            reason,
+            output_summary,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: phase_message(*from_phase, *to_phase, *reason, output_summary),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: false,
+        },
+        TraceEvent::CompactionRan { .. } => compaction_log(event),
+        TraceEvent::CheckpointSaved { .. } => checkpoint_log(event),
+        TraceEvent::ImpossibilityDeclared { .. } => impossibility_log(event),
+        TraceEvent::SessionStarted { .. } => session_started_log(event),
+        TraceEvent::SessionEnded { .. } => session_ended_log(event),
+        TraceEvent::UserOverrideRecorded { .. } => user_override_log(event),
+        TraceEvent::EsceClassified { .. } => esce_log(event),
+        TraceEvent::GitOperationPerformed { .. } => git_log(event),
+        TraceEvent::ScsgAuditCompleted { .. } => scsg_log(event),
+    }
+}
+
+fn phase_message(
+    from: crate::types::Phase,
+    to: crate::types::Phase,
+    reason: PhaseTransitionReason,
+    summary: &str,
+) -> String {
+    let head = match reason {
+        PhaseTransitionReason::NaturalCompletion => format!("{from} complete"),
+        PhaseTransitionReason::TurnLimitReached => format!("{from} turn limit reached"),
+        PhaseTransitionReason::BudgetPressure => format!("{from} stopped — budget pressure"),
+        PhaseTransitionReason::ValidationFailed => format!("{from} validation failed"),
+    };
+    if summary.trim().is_empty() {
+        format!("{head} → {to}")
+    } else {
+        format!("{head} — {summary} (→ {to})")
+    }
+}
+
+fn status_label(status: &TestStatus) -> &'static str {
+    match status {
+        TestStatus::Pass => "PASS",
+        TestStatus::Fail { .. } => "FAIL",
+        TestStatus::Skip { .. } => "SKIP",
+        TestStatus::Error { .. } => "ERROR",
+    }
+}

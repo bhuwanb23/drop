@@ -1,4 +1,4 @@
--- Agent database schema, version 1.
+-- Agent database schema, version 2.
 -- Table order follows foreign-key dependency layers.
 -- Every statement is idempotent (IF NOT EXISTS) so first-run init can be retried.
 
@@ -50,14 +50,18 @@ CREATE TABLE IF NOT EXISTS action_trace (
     trace_id          TEXT PRIMARY KEY,
     session_id        TEXT    NOT NULL REFERENCES sessions(session_id),
     turn_number       INTEGER NOT NULL,
+    sequence_number   INTEGER NOT NULL DEFAULT 0,
     phase             TEXT    NOT NULL,
     action_type       TEXT    NOT NULL CHECK (action_type IN (
                         'TOOL_CALL', 'TOOL_RESULT', 'MODEL_RESPONSE', 'SIM_CHECK',
                         'EIL_FINDING', 'VIS_FINDING', 'BUDGET_EVENT', 'PHASE_TRANSITION',
-                        'COMPACTION', 'CHECKPOINT', 'IMPOSSIBILITY_DECLARATION')),
+                        'COMPACTION', 'CHECKPOINT', 'IMPOSSIBILITY_DECLARATION',
+                        'USER_OVERRIDE', 'SESSION_START', 'SESSION_END')),
     tool_name         TEXT,
+    tool_call_id      TEXT,
     tool_input        TEXT,
     tool_output       TEXT,
+    payload           TEXT,
     evidence_hash     TEXT,
     esce_layer        TEXT    CHECK (esce_layer IN ('C', 'D', 'E', 'N')),
     sim_check         TEXT,
@@ -75,6 +79,15 @@ CREATE INDEX IF NOT EXISTS idx_action_trace_session_type ON action_trace(session
 CREATE INDEX IF NOT EXISTS idx_action_trace_session_tool ON action_trace(session_id, tool_name);
 CREATE INDEX IF NOT EXISTS idx_action_trace_session_pevg ON action_trace(session_id, turn_number, action_type, forward_signals, backward_signals);
 CREATE INDEX IF NOT EXISTS idx_action_trace_tool_dedup ON action_trace(session_id, tool_name, evidence_hash);
+CREATE INDEX IF NOT EXISTS idx_action_trace_sequence ON action_trace(session_id, turn_number, sequence_number);
+
+CREATE TABLE IF NOT EXISTS trace_payloads (
+    trace_id   TEXT PRIMARY KEY REFERENCES action_trace(trace_id),
+    payload    BLOB    NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    compressed INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS code_entities (
     entity_id      TEXT PRIMARY KEY,

@@ -1,8 +1,12 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicU32;
+use std::sync::Arc;
 
 use agent_core::config;
-use agent_core::types::{AgentError, Phase};
+use agent_core::db;
+use agent_core::trace::{create_session, TraceEvent, Tracer};
+use agent_core::types::{AgentError, CompletionVerdict, Phase, SessionStatus};
 use clap::{Args, ValueEnum};
 
 use crate::cli::GlobalArgs;
@@ -158,13 +162,69 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         return Ok(());
     }
 
-    // CI mode has no TUI. In an interactive terminal, start the skeleton.
-    if global.ci {
+    // Open the database and create the real session row.
+    log::debug!("Opening project database for run");
+    let (conn, _path) = db::open_project(root).map_err(|e| AgentError::Database {
+        message: e.to_string(),
+        query: None,
+    })?;
+    let session = create_session(&conn, &task, root, &loaded.config)?;
+    log::debug!("Created session {}", session.session_id);
+
+    let channels = if global.ci {
+        None
+    } else {
+        Some(crate::tui::channels::TuiChannels::new())
+    };
+    let log_tx = channels.as_ref().map(|c| c.log_sender.clone());
+    let state_tx = channels.as_ref().map(|c| c.state_sender.clone());
+    let tracer = Arc::new(Tracer::new(
+        conn,
+        session.session_id,
+        log_tx,
+        state_tx,
+        Arc::new(AtomicU32::new(1)),
+    ));
+
+    let start_event = TraceEvent::SessionStarted {
+        task_description: task.clone(),
+        git_branch: session.git_branch.clone(),
+        git_commit: session.git_commit.clone(),
+        project_root: session.project_root.clone(),
+        tier1_model: session.tier1_model.clone(),
+        tier2_model: session.tier2_model.clone(),
+        tier3_model: session.tier3_model.clone(),
+        token_budget: session.token_budget,
+        complexity: None,
+    };
+    if let Err(err) = tracer.record(start_event) {
+        output.warn(&format!(
+            "unable to write action trace — disk may be full. Session continues but trace may be incomplete. ({err})"
+        ));
+    }
+
+    // CI mode has no TUI. In an interactive terminal, start the TUI.
+    if let Some(channels) = channels {
+        crate::tui::run(&task, &session, channels, tracer)
+    } else {
         output.line(&format!(
             "Session would start for task: '{task}'. Implementation pending Phase 3."
         ));
-        return Ok(());
+        let end_event = TraceEvent::SessionEnded {
+            final_status: SessionStatus::Completed,
+            verdict: CompletionVerdict::Complete,
+            total_tokens: 0,
+            total_turns: 0,
+            wall_time_seconds: 0,
+            nodes_completed: 0,
+            nodes_total: 0,
+        };
+        if let Err(err) = tracer.record(end_event) {
+            output.warn(&format!("unable to write action trace: {err}"));
+        }
+        if let Err(err) = tracer.flush() {
+            output.warn(&format!("unable to flush action trace: {err}"));
+        }
+        Ok(())
     }
-
-    crate::tui::run(&task)
 }

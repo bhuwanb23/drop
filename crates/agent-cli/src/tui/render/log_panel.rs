@@ -6,7 +6,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Paragraph};
 use ratatui::Frame;
 
-use crate::tui::state::{AppState, LogEntry, PanelFocus};
+use agent_core::trace::LogEntry;
+
+use crate::tui::state::{AppState, PanelFocus};
 use crate::tui::theme;
 
 pub fn draw(frame: &mut Frame, area: Rect, state: &AppState) {
@@ -65,10 +67,15 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &AppState) {
 pub fn build_lines(state: &AppState) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     for (index, entry) in state.entries.iter().enumerate() {
+        if !entry.visible(state.verbose) {
+            continue;
+        }
         let selected = state.selected_entry == Some(index);
         lines.push(entry_line(entry, selected));
-        if state.verbose {
-            if let Some(detail) = &entry.detail {
+        // Selected entries expand their full content (click-to-expand), and
+        // verbose mode expands every entry that carries detail.
+        if state.verbose || selected {
+            if let Some(detail) = &entry.full_content {
                 let mut style = theme::dim();
                 if selected {
                     style = style.bg(theme::SELECTED_BG);
@@ -91,7 +98,7 @@ fn entry_line(entry: &LogEntry, selected: bool) -> Line<'static> {
     };
 
     let mut time_style = theme::dim();
-    let mut tag_style = theme::log_tag_style(entry.kind);
+    let mut tag_style = theme::log_tag_style(entry.tag);
     let mut msg_style = Style::default();
     if let Some(bg) = bg {
         time_style = time_style.bg(bg);
@@ -99,9 +106,10 @@ fn entry_line(entry: &LogEntry, selected: bool) -> Line<'static> {
         msg_style = msg_style.bg(bg);
     }
 
-    let tag = format!("{:<8}", format!("[{}]", entry.kind.tag()));
+    let tag = format!("{:<8}", format!("[{}]", entry.tag.tag()));
+    let time = entry.timestamp.format("%H:%M:%S").to_string();
     Line::from(vec![
-        Span::styled(format!("{:<8}  ", entry.timestamp), time_style),
+        Span::styled(format!("{:<8}  ", time), time_style),
         Span::styled(tag, tag_style),
         Span::styled(" ", msg_style),
         Span::styled(entry.message.clone(), msg_style),

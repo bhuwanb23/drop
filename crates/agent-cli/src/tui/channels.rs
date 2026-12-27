@@ -1,44 +1,11 @@
-//! Channels between the UI thread and the future agent thread.
-//!
-//! The skeleton creates the channels but has no agent thread yet. Phase 3 will
-//! send log entries and state updates through these endpoints.
+//! Channels between the UI thread and the agent/trace layer.
 
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use agent_core::types::{BudgetState, Phase};
+use agent_core::trace::{LogEntry, StateUpdate};
+use agent_core::types::Phase;
 
-use super::state::{LogEntry, StepStatus};
-
-/// Structured updates from the agent thread to the UI thread.
-#[allow(dead_code)]
-#[derive(Debug, Clone)]
-pub enum StateUpdate {
-    PhaseChanged {
-        phase: Phase,
-        status: StepStatus,
-    },
-    Turns {
-        current: u32,
-        max: u32,
-        total: u32,
-    },
-    Tokens {
-        used: u64,
-        budget: u64,
-        state: BudgetState,
-    },
-    Pveg {
-        score: f64,
-    },
-    Entity {
-        name: String,
-        done: u32,
-        total: u32,
-    },
-    ActiveTool {
-        name: Option<String>,
-    },
-}
+use super::state::{AppState, StepStatus};
 
 /// Control messages from the UI thread to the agent thread.
 #[allow(dead_code)]
@@ -49,14 +16,10 @@ pub enum ControlMessage {
     ToggleVerbose,
 }
 
-/// Channel endpoints shared by the event loop and the future worker thread.
+/// Channel endpoints shared by the event loop and the tracer.
 pub struct TuiChannels {
-    /// Kept for Phase 3. The skeleton has no agent thread to send logs.
-    #[allow(dead_code)]
     pub log_sender: Sender<LogEntry>,
     pub log_receiver: Receiver<LogEntry>,
-    /// Kept for Phase 3. The skeleton has no agent thread to send updates.
-    #[allow(dead_code)]
     pub state_sender: Sender<StateUpdate>,
     pub state_receiver: Receiver<StateUpdate>,
     /// Kept for Phase 3. Nothing reads it yet.
@@ -89,7 +52,7 @@ impl Default for TuiChannels {
 
 /// Apply all queued channel messages to the state. Returns true if anything
 /// changed and a redraw is needed.
-pub fn drain_channels(state: &mut super::state::AppState, channels: &TuiChannels) -> bool {
+pub fn drain_channels(state: &mut AppState, channels: &TuiChannels) -> bool {
     let mut changed = false;
     while let Ok(entry) = channels.log_receiver.try_recv() {
         state.append_entry(entry);
@@ -104,12 +67,29 @@ pub fn drain_channels(state: &mut super::state::AppState, channels: &TuiChannels
     changed
 }
 
-fn apply_update(state: &mut super::state::AppState, update: StateUpdate) {
+fn phase_rank(phase: Phase) -> u8 {
+    match phase {
+        Phase::Orient => 0,
+        Phase::Plan => 1,
+        Phase::Execute => 2,
+        Phase::Verify => 3,
+    }
+}
+
+fn apply_update(state: &mut AppState, update: StateUpdate) {
     match update {
-        StateUpdate::PhaseChanged { phase, status } => {
+        StateUpdate::PhaseChanged(phase) => {
             state.current_phase = phase;
-            if let Some(slot) = state.phase_slots.iter_mut().find(|s| s.phase == phase) {
-                slot.status = status;
+            let rank = phase_rank(phase);
+            for slot in &mut state.phase_slots {
+                let slot_rank = phase_rank(slot.phase);
+                slot.status = if slot.phase == phase {
+                    StepStatus::Active
+                } else if slot_rank < rank {
+                    StepStatus::Completed
+                } else {
+                    StepStatus::Pending
+                };
             }
         }
         StateUpdate::Turns {
@@ -129,16 +109,17 @@ fn apply_update(state: &mut super::state::AppState, update: StateUpdate) {
                 slot.turn_max = max;
             }
         }
-        StateUpdate::Tokens {
+        StateUpdate::BudgetUpdated {
             used,
-            budget,
+            total,
             state: budget_state,
         } => {
-            state.tokens_used = used;
-            state.token_budget = budget;
+            state.tokens_used = used as u64;
+            state.token_budget = total as u64;
             state.budget_state = budget_state;
         }
-        StateUpdate::Pveg { score } => {
+        StateUpdate::PevgUpdated(score) => {
+            let score = score as f64;
             state.pevg = score;
             let value = (score.clamp(0.0, 1.0) * 100.0).round() as u64;
             state.pevg_history.push(value);
@@ -146,13 +127,16 @@ fn apply_update(state: &mut super::state::AppState, update: StateUpdate) {
                 state.pevg_history.remove(0);
             }
         }
+        StateUpdate::ToolStarted(name) => {
+            state.active_tool = Some(name);
+        }
+        StateUpdate::ToolEnded => {
+            state.active_tool = None;
+        }
         StateUpdate::Entity { name, done, total } => {
             state.current_entity = name;
             state.tdg_done = done;
             state.tdg_total = total;
-        }
-        StateUpdate::ActiveTool { name } => {
-            state.active_tool = name;
         }
     }
 }

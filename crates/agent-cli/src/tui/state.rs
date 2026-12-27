@@ -4,7 +4,9 @@
 //! fills the state with static placeholder values. Phase 3 will replace only
 //! the values, not the structure.
 
+use agent_core::trace::{LogEntry, LogTag};
 use agent_core::types::{BudgetState, Phase, TaskComplexity};
+use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 
 pub const SPINNER_FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
@@ -25,67 +27,6 @@ pub struct PhaseSlot {
     pub turn_current: u32,
     /// Maximum turns for the active phase.
     pub turn_max: u32,
-}
-
-/// All log tag categories. The placeholder log uses a subset; Phase 3 live
-/// output can use every variant.
-#[allow(dead_code)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LogKind {
-    Tool,
-    Result,
-    Fail,
-    Sim,
-    Eil,
-    Bard,
-    Budget,
-    Phase,
-    Info,
-    Warn,
-    Error,
-}
-
-impl LogKind {
-    pub fn tag(self) -> &'static str {
-        match self {
-            LogKind::Tool => "TOOL",
-            LogKind::Result => "RESULT",
-            LogKind::Fail => "FAIL",
-            LogKind::Sim => "SIM",
-            LogKind::Eil => "EIL",
-            LogKind::Bard => "BARD",
-            LogKind::Budget => "BUDGET",
-            LogKind::Phase => "PHASE",
-            LogKind::Info => "INFO",
-            LogKind::Warn => "WARN",
-            LogKind::Error => "ERROR",
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct LogEntry {
-    pub timestamp: String,
-    pub kind: LogKind,
-    pub message: String,
-    /// Extra line shown only in verbose mode.
-    pub detail: Option<String>,
-}
-
-impl LogEntry {
-    pub fn new(timestamp: &str, kind: LogKind, message: &str) -> Self {
-        Self {
-            timestamp: timestamp.to_string(),
-            kind,
-            message: message.to_string(),
-            detail: None,
-        }
-    }
-
-    pub fn with_detail(mut self, detail: &str) -> Self {
-        self.detail = Some(detail.to_string());
-        self
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -334,78 +275,88 @@ impl AppState {
     }
 }
 
+fn placeholder_time(hms: &str) -> DateTime<Utc> {
+    let time = NaiveTime::parse_from_str(hms, "%H:%M:%S").unwrap_or(NaiveTime::MIN);
+    let date = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap_or(NaiveDate::MIN);
+    DateTime::<Utc>::from_naive_utc_and_offset(date.and_time(time), Utc)
+}
+
+fn pe(hms: &str, tag: LogTag, message: &str) -> LogEntry {
+    LogEntry::new(tag, message).with_timestamp(placeholder_time(hms))
+}
+
 fn placeholder_entries() -> Vec<LogEntry> {
-    use LogKind::*;
+    use LogTag::*;
     vec![
-        LogEntry::new(
+        pe(
             "14:31:00",
             Phase,
             "ORIENT complete — TaskPlan produced (8 entities identified)",
         ),
-        LogEntry::new(
+        pe(
             "14:31:00",
             Phase,
             "PLAN starting — Tier-2 model: qwen2.5-coder:14b",
         ),
-        LogEntry::new("14:31:02", Tool, "get_entity auth::token::validate")
-            .with_detail("params: entity=auth::token::validate, include_body=false"),
-        LogEntry::new(
+        pe("14:31:02", Tool, "get_entity auth::token::validate")
+            .with_full_content("params: entity=auth::token::validate, include_body=false"),
+        pe(
             "14:31:02",
             Result,
             "Entity retrieved: fn validate(token: &str) -> Result<Claims>",
         ),
-        LogEntry::new("14:31:03", Tool, "get_callers auth::token::validate")
-            .with_detail("params: entity=auth::token::validate, limit=20"),
-        LogEntry::new(
+        pe("14:31:03", Tool, "get_callers auth::token::validate")
+            .with_full_content("params: entity=auth::token::validate, limit=20"),
+        pe(
             "14:31:03",
             Result,
             "3 callers found: api::auth_middleware, api::refresh, tests::test_token",
         ),
-        LogEntry::new(
+        pe(
             "14:31:05",
             Phase,
             "PLAN complete — TDG: 8 nodes, 3 parallel groups, Moderate complexity",
         ),
-        LogEntry::new(
+        pe(
             "14:31:05",
             Phase,
             "EXECUTE starting — budget: 35,000 tokens, max 15 turns",
         ),
-        LogEntry::new("14:31:06", Tool, "get_entity auth::token::validate (body)")
-            .with_detail("params: entity=auth::token::validate, include_body=true"),
-        LogEntry::new("14:31:07", Tool, "edit_file src/auth/token.rs")
-            .with_detail("params: path=src/auth/token.rs, stage=apply_edit"),
-        LogEntry::new("14:31:08", Eil, "Stage 2: exact match applied"),
-        LogEntry::new(
+        pe("14:31:06", Tool, "get_entity auth::token::validate (body)")
+            .with_full_content("params: entity=auth::token::validate, include_body=true"),
+        pe("14:31:07", Tool, "edit_file src/auth/token.rs")
+            .with_full_content("params: path=src/auth/token.rs, stage=apply_edit"),
+        pe("14:31:08", Eil, "Stage 2: exact match applied"),
+        pe(
             "14:31:08",
             Eil,
             "Stage 3: rustfmt applied to modified lines",
         ),
-        LogEntry::new("14:31:08", Eil, "Stage 4: no placeholder code detected"),
-        LogEntry::new("14:31:08", Result, "edit_file success — 23 lines changed"),
-        LogEntry::new(
+        pe("14:31:08", Eil, "Stage 4: no placeholder code detected"),
+        pe("14:31:08", Result, "edit_file success — 23 lines changed"),
+        pe(
             "14:31:09",
             Tool,
             "run_tests auth::tests::test_token_validate",
         )
-        .with_detail("params: filter=auth::tests::test_token_validate"),
-        LogEntry::new(
+        .with_full_content("params: filter=auth::tests::test_token_validate"),
+        pe(
             "14:31:12",
             Bard,
             "test_token_validate: PASS (was PASS in baseline)",
         ),
-        LogEntry::new(
+        pe(
             "14:31:12",
             Bard,
             "test_refresh_token: PASS (was PASS in baseline)",
         ),
-        LogEntry::new("14:31:12", Result, "run_tests: 2/2 PASS, 0 NEW_FAILURE"),
-        LogEntry::new(
+        pe("14:31:12", Result, "run_tests: 2/2 PASS, 0 NEW_FAILURE"),
+        pe(
             "14:31:12",
             Sim,
             "Layer 6: CHECKPOINT — solution looks correct, saving",
         ),
-        LogEntry::new(
+        pe(
             "14:31:13",
             Info,
             "PEVG: 0.72 — progress healthy, continuing to next node",

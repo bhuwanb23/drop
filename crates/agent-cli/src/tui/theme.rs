@@ -1,9 +1,8 @@
 //! Color palette, log tag styles, and shared text formatting helpers.
 
+use agent_core::trace::LogTag;
 use agent_core::types::BudgetState;
 use ratatui::style::{Color, Modifier, Style};
-
-use super::state::LogKind;
 
 pub const BG_CHROME: Color = Color::Rgb(32, 32, 48);
 pub const BRAND_BLUE: Color = Color::Rgb(97, 175, 239);
@@ -86,23 +85,23 @@ pub fn pevg_color(score: f64) -> Color {
     }
 }
 
-pub fn log_tag_style(kind: LogKind) -> Style {
+pub fn log_tag_style(kind: LogTag) -> Style {
     match kind {
-        LogKind::Tool => Style::default().fg(Color::Cyan),
-        LogKind::Result => Style::default().fg(Color::Green),
-        LogKind::Fail => Style::default().fg(Color::Red),
-        LogKind::Sim => Style::default().fg(Color::Blue),
-        LogKind::Eil => Style::default().fg(Color::Yellow),
-        LogKind::Bard => Style::default().fg(Color::Magenta),
-        LogKind::Budget => Style::default().fg(Color::Rgb(255, 165, 0)),
-        LogKind::Phase => Style::default()
+        LogTag::Tool => Style::default().fg(Color::Cyan),
+        LogTag::Result => Style::default().fg(Color::Green),
+        LogTag::Fail => Style::default().fg(Color::Red),
+        LogTag::Sim => Style::default().fg(Color::Blue),
+        LogTag::Eil => Style::default().fg(Color::Yellow),
+        LogTag::Bard => Style::default().fg(Color::Magenta),
+        LogTag::Budget => Style::default().fg(Color::Rgb(255, 165, 0)),
+        LogTag::Phase => Style::default()
             .fg(Color::White)
             .add_modifier(Modifier::BOLD),
-        LogKind::Info => Style::default().fg(Color::White),
-        LogKind::Warn => Style::default()
+        LogTag::Info => Style::default().fg(Color::White),
+        LogTag::Warn => Style::default()
             .fg(Color::Yellow)
             .add_modifier(Modifier::BOLD),
-        LogKind::Error => error_style(),
+        LogTag::Error => error_style(),
     }
 }
 

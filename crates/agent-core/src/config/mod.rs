@@ -95,6 +95,7 @@ pub fn load_project(
 ) -> Result<LoadedConfig, ConfigError> {
     ensure_agent_dirs(project_root)?;
     let path = project_root.join(DEFAULT_CONFIG_REL_PATH);
+    log::debug!("Loading config from: {}", path.display());
 
     let mut config = if path.exists() {
         let text = fs::read_to_string(&path)

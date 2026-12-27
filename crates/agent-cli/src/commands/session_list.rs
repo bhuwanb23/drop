@@ -60,7 +60,7 @@ pub fn execute(args: ListArgs, global: &GlobalArgs, output: &Output) -> Result<(
         let marks = vec!["?"; statuses.len()].join(", ");
         sql.push_str(&format!(" WHERE status IN ({marks})"));
     }
-    sql.push_str(" ORDER BY created_at DESC");
+    sql.push_str(" ORDER BY created_at DESC, rowid DESC");
     let params: Vec<String> = statuses.clone();
     if !args.all {
         sql.push_str(&format!(" LIMIT {}", args.limit));

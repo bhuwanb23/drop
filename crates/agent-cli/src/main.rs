@@ -13,6 +13,11 @@ use cli::{Cli, Command};
 use output::Output;
 
 fn main() -> ExitCode {
+    // Developer diagnostics go to stderr only; the TUI owns stdout.
+    let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("off"))
+        .target(env_logger::Target::Stderr)
+        .try_init();
+
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
     if wants_verbose_version(&raw_args) {
         println!(

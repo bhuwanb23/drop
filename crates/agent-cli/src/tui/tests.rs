@@ -1,6 +1,7 @@
 //! Rendering and input tests using ratatui's in-memory TestBackend.
 
-use agent_core::types::BudgetState;
+use agent_core::trace::{LogEntry, LogTag, TraceEvent, Tracer};
+use agent_core::types::{BudgetState, CompletionVerdict, SessionId, SessionStatus};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -9,7 +10,7 @@ use ratatui::Terminal;
 
 use super::events::{handle_key, handle_mouse, KeyOutcome};
 use super::render;
-use super::state::{AppState, LogKind, PanelFocus};
+use super::state::{AppState, PanelFocus};
 
 fn render_state(state: &AppState, width: u16, height: u16) -> Buffer {
     let backend = TestBackend::new(width, height);
@@ -257,11 +258,7 @@ fn tick_advances_spinner_and_clock() {
 fn scrolled_log_title_and_new_entries_indicator() {
     let mut state = AppState::placeholder("test task");
     state.scroll_up(4);
-    state.append_entry(super::state::LogEntry::new(
-        "14:32:10",
-        LogKind::Info,
-        "new event while scrolled",
-    ));
+    state.append_entry(LogEntry::new(LogTag::Info, "new event while scrolled"));
     assert_eq!(state.new_entries, 1);
 
     let buffer = render_state(&state, 90, 30);
@@ -271,4 +268,63 @@ fn scrolled_log_title_and_new_entries_indicator() {
         "scroll title missing:\n{text}"
     );
     assert!(text.contains("↓ 1 new"), "new indicator missing:\n{text}");
+}
+
+#[test]
+fn session_start_and_end_banners_flow_through_tracer_channels() {
+    let channels = super::channels::TuiChannels::new();
+    let tracer = Tracer::in_memory(
+        SessionId::new(),
+        Some(channels.log_sender.clone()),
+        Some(channels.state_sender.clone()),
+    )
+    .expect("in-memory tracer");
+
+    tracer
+        .record(TraceEvent::SessionStarted {
+            task_description: "test task".into(),
+            git_branch: "main".into(),
+            git_commit: "abc1234".into(),
+            project_root: std::path::PathBuf::from("."),
+            tier1_model: "unset".into(),
+            tier2_model: "unset".into(),
+            tier3_model: "unset".into(),
+            token_budget: 35_000,
+            complexity: None,
+        })
+        .unwrap();
+    tracer
+        .record(TraceEvent::SessionEnded {
+            final_status: SessionStatus::Completed,
+            verdict: CompletionVerdict::Complete,
+            total_tokens: 0,
+            total_turns: 0,
+            wall_time_seconds: 0,
+            nodes_completed: 0,
+            nodes_total: 0,
+        })
+        .unwrap();
+
+    let mut state = AppState::placeholder("test task");
+    super::channels::drain_channels(&mut state, &channels);
+    let messages: Vec<&str> = state.entries.iter().map(|e| e.message.as_str()).collect();
+    assert!(
+        messages.iter().any(|m| m.contains("Session started")),
+        "missing session start banner"
+    );
+    assert!(
+        messages.iter().any(|m| m.contains("Session ended")),
+        "missing session end banner"
+    );
+
+    let buffer = render_state(&state, 120, 45);
+    let text = buffer_text(&buffer);
+    assert!(
+        text.contains("Session ended"),
+        "session end banner not rendered:\n{text}"
+    );
+    assert!(
+        text.contains("COMPLETED"),
+        "session end status missing:\n{text}"
+    );
 }

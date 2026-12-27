@@ -9,8 +9,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::Connection;
 
+mod migrate;
+
 /// Current schema version. Bump when the schema changes in a breaking way.
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 /// Agent binary version recorded in `_schema_meta`.
 pub const AGENT_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -69,7 +71,17 @@ pub fn open(path: &Path) -> Result<Connection, DbError> {
         }
     }
 
+    log::debug!("Opening database: {}", path.display());
     let conn = Connection::open(path)?;
+    apply_pragmas(&conn)?;
+    init_schema(&conn)?;
+    Ok(conn)
+}
+
+/// Open a fresh in-memory database with the full schema. Used by tests and
+/// short-lived tooling that does not need persistence.
+pub fn open_in_memory() -> Result<Connection, DbError> {
+    let conn = Connection::open_in_memory()?;
     apply_pragmas(&conn)?;
     init_schema(&conn)?;
     Ok(conn)
@@ -100,6 +112,21 @@ pub fn apply_pragmas(conn: &Connection) -> Result<(), DbError> {
 
 /// Create all tables, indexes, FTS5 tables, and triggers, then check version.
 pub fn init_schema(conn: &Connection) -> Result<(), DbError> {
+    // Check an existing database before applying the new schema: the new
+    // schema has an index on a column that older action_trace tables lack.
+    if let Some(version) = existing_version(conn)? {
+        if version > SCHEMA_VERSION {
+            return Err(DbError::NewerSchema {
+                found: version,
+                supported: SCHEMA_VERSION,
+            });
+        }
+        if version < SCHEMA_VERSION {
+            log::debug!("Migrating database schema from {version} to {SCHEMA_VERSION}");
+            migrate::migrate(conn, version)?;
+        }
+    }
+
     conn.execute_batch(SCHEMA_SQL)?;
 
     let now = unix_now();
@@ -129,6 +156,31 @@ pub fn init_schema(conn: &Connection) -> Result<(), DbError> {
     }
 
     Ok(())
+}
+
+fn existing_version(conn: &Connection) -> Result<Option<i64>, DbError> {
+    let table_exists: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '_schema_meta'",
+        [],
+        |row| row.get(0),
+    )?;
+    if table_exists == 0 {
+        return Ok(None);
+    }
+    let row_count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM _schema_meta WHERE id = 1",
+        [],
+        |row| row.get(0),
+    )?;
+    if row_count == 0 {
+        return Ok(None);
+    }
+    let version: i64 = conn.query_row(
+        "SELECT schema_version FROM _schema_meta WHERE id = 1",
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(Some(version))
 }
 
 fn unix_now() -> i64 {
@@ -189,6 +241,7 @@ mod tests {
             "_schema_meta",
             "sessions",
             "action_trace",
+            "trace_payloads",
             "code_entities",
             "code_entities_fts",
             "entity_edges",
