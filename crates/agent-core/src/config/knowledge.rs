@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct KnowledgeConfig {
     pub embedding_dimensions: u32,
+    pub embedding_batch_size: u32,
     pub bm25_weight: f32,
     pub search_result_limit: u32,
     pub gcd_signature_max_tokens: u32,
@@ -18,6 +19,7 @@ impl Default for KnowledgeConfig {
     fn default() -> Self {
         Self {
             embedding_dimensions: 768,
+            embedding_batch_size: 32,
             bm25_weight: 0.6,
             search_result_limit: 10,
             gcd_signature_max_tokens: 50,

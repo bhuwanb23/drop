@@ -52,6 +52,7 @@ Detailed guides and status for each sub-phase live under `subphases/<phase-folde
 | 1.2 | `subphases/01-knowledge-layer/1.2-entity-extractor.md` | Done |
 | 1.3 | `subphases/01-knowledge-layer/1.3-import-call-graph.md` | Done |
 | 1.4 | `subphases/01-knowledge-layer/1.4-bm25-search.md` | Done |
+| 1.5 | `subphases/01-knowledge-layer/1.5-semantic-embeddings.md` | Done |
 
 ## Milestones
 

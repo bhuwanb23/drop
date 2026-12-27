@@ -12,6 +12,7 @@ pub use agent_core::config::{MODELS_REL_PATH, SEARCH_INDEX_REL_PATH};
 
 pub mod coordinator;
 pub mod detector;
+pub mod embed;
 pub mod extract;
 pub mod parser;
 pub mod queries;
@@ -33,7 +34,7 @@ pub struct RebuildOptions {
 }
 
 /// Summary returned by a completed index rebuild.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexStats {
     /// Number of code entities written to the index.
     pub entities_indexed: usize,
@@ -44,6 +45,14 @@ pub struct IndexStats {
     /// Documents in the BM25 search index after the run (sub-phase 1.4);
     /// `None` when BM25 maintenance failed (rebuild still succeeded).
     pub bm25_documents: Option<u64>,
+    /// Embedding model used by the rebuild (sub-phase 1.5); `None` when
+    /// embeddings were skipped (`no_embeddings`) or no provider was
+    /// available (rebuild still succeeded).
+    pub embedding_model: Option<String>,
+    /// Entities embedded during the rebuild.
+    pub embeddings_written: u32,
+    /// Wall-clock duration of the embedding pass, ms.
+    pub embedding_duration_ms: u64,
 }
 
 /// Entry point for `agent index rebuild`: full reindex via the coordinator
@@ -69,12 +78,44 @@ pub fn rebuild_index(root: &Path, options: &RebuildOptions) -> Result<IndexStats
             );
         }
     };
+    // Sub-phase 1.5: construct the embedding service unless skipped.
+    // Construction probes Ollama and may pull the model / load fastembed;
+    // any failure degrades to BM25-only (logged), never failing rebuild.
+    let embedding_service = if options.no_embeddings {
+        None
+    } else {
+        let (ollama_cfg, batch_size) = match agent_core::config::load_project(root, false, false) {
+            Ok(loaded) => (
+                loaded.config.ollama.clone(),
+                loaded.config.knowledge.embedding_batch_size,
+            ),
+            Err(e) => {
+                log::warn!("config load failed ({e}); using embedding defaults");
+                (
+                    agent_core::config::OllamaConfig::default(),
+                    agent_core::config::KnowledgeConfig::default().embedding_batch_size,
+                )
+            }
+        };
+        match embed::EmbeddingService::from_config(
+            &ollama_cfg,
+            batch_size,
+            &root.join(MODELS_REL_PATH),
+        ) {
+            Ok(service) => Some(service),
+            Err(e) => {
+                log::warn!("semantic embedding provider unavailable: {e}");
+                None
+            }
+        }
+    };
     let result = coordinator::run_index(
         root,
         conn,
         coordinator::IndexMode::Full,
         options.workers.unwrap_or(0) as usize,
         &languages,
+        embedding_service.as_ref(),
         Arc::new(progress),
     )?;
     Ok(IndexStats {
@@ -82,6 +123,9 @@ pub fn rebuild_index(root: &Path, options: &RebuildOptions) -> Result<IndexStats
         files_indexed: result.files_indexed,
         duration_ms: result.duration_ms,
         bm25_documents: result.bm25.map(|b| b.documents),
+        embedding_model: result.embeddings.as_ref().map(|e| e.model_name.clone()),
+        embeddings_written: result.embeddings.as_ref().map_or(0, |e| e.embedded),
+        embedding_duration_ms: result.embeddings.as_ref().map_or(0, |e| e.duration_ms),
     })
 }
 
@@ -135,7 +179,15 @@ mod tests {
     #[test]
     fn rebuild_index_indexes_temp_project() {
         let dir = temp_project("rebuild");
-        let stats = super::rebuild_index(&dir, &super::RebuildOptions::default()).unwrap();
+        // Embeddings off: this test covers walking/extraction mechanics,
+        // not provider construction (which would download a model).
+        let options = super::RebuildOptions {
+            no_embeddings: true,
+            ..super::RebuildOptions::default()
+        };
+        let stats = super::rebuild_index(&dir, &options).unwrap();
+        assert_eq!(stats.embedding_model, None);
+        assert_eq!(stats.embeddings_written, 0);
         assert_eq!(stats.files_indexed, 1);
         assert_eq!(stats.entities_indexed, 1, "fn main() is one entity");
         fs::remove_dir_all(dir).ok();

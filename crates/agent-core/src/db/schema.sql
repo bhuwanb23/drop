@@ -1,5 +1,6 @@
--- Agent database schema, version 6 (v6: _schema_meta.tantivy_schema_hash for
--- sub-phase 1.4 BM25 index lifecycle; v5: entity_edges gains nullable
+-- Agent database schema, version 7 (v7: entity_embeddings gains source_hash +
+-- dimensions for sub-phase 1.5 semantic index; v6: _schema_meta.tantivy_schema_hash
+-- for sub-phase 1.4 BM25 index lifecycle; v5: entity_edges gains nullable
 -- to_entity_id + qualified-name columns + confidence for sub-phase 1.3
 -- resolution; v4: file_index_cache + unresolved_edges; v3 widened entity_type CHECK).
 -- Table order follows foreign-key dependency layers.
@@ -330,10 +331,12 @@ CREATE INDEX IF NOT EXISTS idx_entity_edges_type ON entity_edges(edge_type);
 CREATE INDEX IF NOT EXISTS idx_entity_edges_from_type ON entity_edges(from_entity_id, edge_type);
 
 CREATE TABLE IF NOT EXISTS entity_embeddings (
-    entity_id  TEXT PRIMARY KEY REFERENCES code_entities(entity_id),
-    embedding  BLOB NOT NULL,
-    model_name TEXT NOT NULL,
-    created_at INTEGER NOT NULL
+    entity_id   TEXT PRIMARY KEY REFERENCES code_entities(entity_id),
+    embedding   BLOB NOT NULL,
+    model_name  TEXT NOT NULL,
+    created_at  INTEGER NOT NULL,
+    dimensions  INTEGER NOT NULL DEFAULT 0,
+    source_hash TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS read_cache (

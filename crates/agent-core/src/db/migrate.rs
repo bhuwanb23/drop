@@ -15,6 +15,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v3_to_v4(conn)?;
         migrate_v4_to_v5(conn)?;
         migrate_v5_to_v6(conn)?;
+        migrate_v6_to_v7(conn)?;
         return Ok(());
     }
     if from == 2 {
@@ -22,21 +23,29 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v3_to_v4(conn)?;
         migrate_v4_to_v5(conn)?;
         migrate_v5_to_v6(conn)?;
+        migrate_v6_to_v7(conn)?;
         return Ok(());
     }
     if from == 3 {
         migrate_v3_to_v4(conn)?;
         migrate_v4_to_v5(conn)?;
         migrate_v5_to_v6(conn)?;
+        migrate_v6_to_v7(conn)?;
         return Ok(());
     }
     if from == 4 {
         migrate_v4_to_v5(conn)?;
         migrate_v5_to_v6(conn)?;
+        migrate_v6_to_v7(conn)?;
         return Ok(());
     }
     if from == 5 {
         migrate_v5_to_v6(conn)?;
+        migrate_v6_to_v7(conn)?;
+        return Ok(());
+    }
+    if from == 6 {
+        migrate_v6_to_v7(conn)?;
         return Ok(());
     }
     Err(DbError::OlderSchema {
@@ -296,6 +305,34 @@ fn migrate_v5_to_v6(conn: &Connection) -> Result<(), DbError> {
     tx.execute_batch(
         "ALTER TABLE _schema_meta ADD COLUMN tantivy_schema_hash TEXT;
          UPDATE _schema_meta SET schema_version = 6 WHERE id = 1;",
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Version 7 completes `entity_embeddings` for the semantic index
+/// (sub-phase 1.5): `source_hash` (the `code_entities.body_hash` at
+/// embedding time; `''` default marks pre-existing rows stale) and
+/// `dimensions` (vector length, 0 = unknown/legacy).
+fn migrate_v6_to_v7(conn: &Connection) -> Result<(), DbError> {
+    // init_schema runs before migrate: a DB without entity_embeddings
+    // already got the v7-shaped table from CREATE IF NOT EXISTS.
+    let has_table: bool = conn.query_row(
+        "SELECT COUNT(*) > 0 FROM sqlite_master
+         WHERE type = 'table' AND name = 'entity_embeddings'",
+        [],
+        |r| r.get(0),
+    )?;
+    let tx = conn.unchecked_transaction()?;
+    if has_table {
+        tx.execute_batch(
+            "ALTER TABLE entity_embeddings ADD COLUMN source_hash TEXT NOT NULL DEFAULT '';
+             ALTER TABLE entity_embeddings ADD COLUMN dimensions INTEGER NOT NULL DEFAULT 0;",
+        )?;
+    }
+    tx.execute(
+        "UPDATE _schema_meta SET schema_version = 7 WHERE id = 1",
+        [],
     )?;
     tx.commit()?;
     Ok(())
@@ -595,6 +632,57 @@ mod tests {
             )
             .unwrap();
         assert_eq!(hash, None);
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A v6-shaped DB migrates to v7: entity_embeddings gains
+    /// source_hash/dimensions with stale-marking defaults.
+    #[test]
+    fn v6_database_migrates_to_v7_completing_entity_embeddings() {
+        let path =
+            std::env::temp_dir().join(format!("agent-schema-v7-test-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE _schema_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    schema_version INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    agent_version TEXT NOT NULL,
+                    tantivy_schema_hash TEXT
+                 );
+                 INSERT INTO _schema_meta VALUES (1, 6, 0, '0.1.0', 'abc12345');
+                 CREATE TABLE entity_embeddings (
+                    entity_id TEXT PRIMARY KEY,
+                    embedding BLOB NOT NULL,
+                    model_name TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                 );
+                 INSERT INTO entity_embeddings VALUES ('e1', X'0000803F', 'legacy-model', 7);",
+            )
+            .unwrap();
+        }
+        let conn = open(&path).unwrap();
+        let version: i64 = conn
+            .query_row(
+                "SELECT schema_version FROM _schema_meta WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        // Pre-existing row preserved, defaults mark it stale/unknown-dim.
+        let (src_hash, dims): (String, i64) = conn
+            .query_row(
+                "SELECT source_hash, dimensions FROM entity_embeddings WHERE entity_id = 'e1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(src_hash, "");
+        assert_eq!(dims, 0);
         drop(conn);
         let _ = std::fs::remove_file(&path);
     }

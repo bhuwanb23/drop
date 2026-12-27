@@ -53,6 +53,10 @@ pub struct IndexResult {
     /// when the search index could not be maintained (logged, never
     /// fatal — SQLite remains the source of truth).
     pub bm25: Option<crate::search::Bm25Stats>,
+    /// Semantic embedding outcome for this run (sub-phase 1.5); `None`
+    /// when embeddings were skipped or the pass failed (logged — the
+    /// index simply degrades to BM25-only retrieval).
+    pub embeddings: Option<crate::embed::EmbeddingStats>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,6 +129,7 @@ pub fn run_index(
     mode: IndexMode,
     workers: usize,
     languages: &[Language],
+    embedding: Option<&crate::embed::EmbeddingService>,
     progress: Arc<dyn Fn(IndexProgress) + Send + Sync>,
 ) -> Result<IndexResult, AgentError> {
     let started = Instant::now();
@@ -334,6 +339,10 @@ pub fn run_index(
     // Sub-phase 1.4: maintain the BM25 search index for this run.
     let bm25 = bm25_step(root, writer.connection_mut(), mode, &report.queued_files);
 
+    // Sub-phase 1.5: semantic embeddings (synchronous pass over the
+    // priority queue; failures degrade to BM25-only, never fatal).
+    let embeddings = embedding.and_then(|service| embedding_step(writer.connection_mut(), service));
+
     Ok(IndexResult {
         files_scanned: report.items_len
             + report.walk_stats.skipped_unsupported
@@ -353,6 +362,7 @@ pub fn run_index(
         entities_per_language: per_language,
         resolution,
         bm25,
+        embeddings,
     })
 }
 
@@ -391,6 +401,35 @@ fn bm25_step(
     }
 }
 
+/// Run the semantic embedding pass after a successful index write
+/// (sub-phase 1.5). Failures are logged and reported as `None` — stale
+/// entities simply stay queued for the next run.
+fn embedding_step(
+    conn: &rusqlite::Connection,
+    service: &crate::embed::EmbeddingService,
+) -> Option<crate::embed::EmbeddingStats> {
+    match crate::embed::run_embedding_pass(conn, &*service.provider, service.batch_size, usize::MAX)
+    {
+        Ok(pass) => {
+            let coverage_pct = crate::embed::status_snapshot(conn)
+                .map(|s| s.coverage_pct())
+                .unwrap_or(0.0);
+            Some(crate::embed::EmbeddingStats {
+                model_name: service.provider.model_name().to_string(),
+                embedded: pass.embedded,
+                invalid_skipped: pass.invalid_skipped,
+                failed_batches: pass.failed_batches,
+                duration_ms: pass.duration_ms,
+                coverage_pct,
+            })
+        }
+        Err(e) => {
+            log::warn!("semantic embedding pass failed: {e}");
+            None
+        }
+    }
+}
+
 /// Session-start decision: empty cache → Full; HEAD moved → Incremental;
 /// otherwise the index is current.
 pub fn needed_mode(cache_empty: bool, last_commit: Option<&str>, head: &str) -> Option<IndexMode> {
@@ -410,6 +449,7 @@ pub fn maybe_reindex(
     conn: rusqlite::Connection,
     workers: usize,
     progress: Arc<dyn Fn(IndexProgress) + Send + Sync>,
+    embedding: Option<&crate::embed::EmbeddingService>,
 ) -> Result<Option<IndexResult>, AgentError> {
     let head = detector::head_commit(root);
     let writer = BatchWriter::new(conn);
@@ -420,7 +460,16 @@ pub fn maybe_reindex(
     let Some(mode) = needed_mode(cache.is_empty(), last_commit.as_deref(), &head) else {
         return Ok(None);
     };
-    run_index(root, writer.into_connection(), mode, workers, &[], progress).map(Some)
+    run_index(
+        root,
+        writer.into_connection(),
+        mode,
+        workers,
+        &[],
+        embedding,
+        progress,
+    )
+    .map(Some)
 }
 
 #[cfg(test)]

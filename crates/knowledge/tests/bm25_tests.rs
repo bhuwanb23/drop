@@ -33,7 +33,7 @@ fn write(root: &Path, rel: &str, content: &str) {
 
 fn run(dir: &Path, mode: IndexMode) -> knowledge::coordinator::IndexResult {
     let conn = db::open(&dir.join("index.db")).unwrap();
-    run_index(dir, conn, mode, 0, &[], Arc::new(|_| {})).unwrap()
+    run_index(dir, conn, mode, 0, &[], None, Arc::new(|_| {})).unwrap()
 }
 
 fn open_service(dir: &Path) -> (rusqlite::Connection, SearchService) {

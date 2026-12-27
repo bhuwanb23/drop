@@ -111,6 +111,13 @@ fn rebuild_index(
         Some(n) => output.line(&format!("BM25 index: {n} documents")),
         None => output.line("BM25 index: unavailable (see logs)"),
     }
+    match &stats.embedding_model {
+        Some(model) => output.line(&format!(
+            "Semantic index: {} entities ({model}, {} ms)",
+            stats.embeddings_written, stats.embedding_duration_ms
+        )),
+        None => output.line("Semantic index: unavailable"),
+    }
     Ok(())
 }
 
@@ -301,7 +308,76 @@ fn index_status(root: &std::path::Path, output: &Output) -> Result<(), AgentErro
             None => output.line("  Last updated:    unknown"),
         }
     }
-    output.line("Semantic index: not built (Phase 1.5)");
+    // Semantic embedding index state (sub-phase 1.5).
+    match knowledge::embed::status_snapshot(&conn) {
+        Ok(status) => {
+            output.line("Semantic Embedding Index:");
+            let pct = status.coverage_pct();
+            if status.total == 0 {
+                output.line("  Status:          ✗ not built (no entities indexed)");
+            } else if status.embedded == 0 {
+                // Nothing stored: distinguish "not built yet" (a provider
+                // is reachable or cached) from "unavailable".
+                let tags = config::probe_ollama_models(&loaded.config.ollama.host);
+                let kind = knowledge::embed::select_provider(
+                    tags.as_deref(),
+                    &loaded.config.ollama.embedding_model,
+                    loaded.config.ollama.pull_on_start,
+                );
+                let models_cached = root
+                    .join(knowledge::MODELS_REL_PATH)
+                    .read_dir()
+                    .map(|mut entries| entries.next().is_some())
+                    .unwrap_or(false);
+                if kind == knowledge::embed::ProviderKind::Ollama || models_cached {
+                    output.line("  Status:          ✗ not built — run 'agent index rebuild'");
+                } else {
+                    output.line("  Status:          ⚠ unavailable (no embedding provider)");
+                }
+                output.line(&format!("  Entities:        0/{} embedded", status.total));
+            } else {
+                let current = status.missing == 0 && status.stale == 0;
+                if current {
+                    output.line("  Status:          ✓ current");
+                } else {
+                    output.line(&format!("  Status:          ⚠ partial ({pct:.0}%)"));
+                }
+                let model_label = status.model_name.as_deref().unwrap_or("mixed models");
+                let mode_note = if status.model_name.as_deref()
+                    == Some(knowledge::embed::OLLAMA_STORED_MODEL)
+                {
+                    " (asymmetric)"
+                } else {
+                    ""
+                };
+                output.line(&format!(
+                    "  Model:           {model_label} ({}-dim{mode_note})",
+                    status.dimensions
+                ));
+                output.line(&format!(
+                    "  Entities:        {}/{} embedded ({pct:.0}%)",
+                    status.embedded, status.total
+                ));
+                output.line(&format!("  Missing:         {}", status.missing));
+                output.line(&format!("  Stale:           {}", status.stale));
+                output.line(&format!(
+                    "  Total BLOB size: {:.2} MB",
+                    status.blob_bytes as f64 / 1_000_000.0
+                ));
+                match status.last_updated {
+                    Some(ts) if ts > 0 => output.line(&format!(
+                        "  Last updated:    {}",
+                        ago(std::time::SystemTime::UNIX_EPOCH
+                            + std::time::Duration::from_secs(ts as u64))
+                    )),
+                    _ => output.line("  Last updated:    unknown"),
+                }
+            }
+        }
+        Err(e) => output.line(&format!(
+            "Semantic Embedding Index: status unavailable ({e})"
+        )),
+    }
     Ok(())
 }
 

@@ -8,7 +8,7 @@ Goal: the agent can understand a codebase. Entity extraction, search, and graph 
 | 1.2 | Entity extractor: functions, structs, classes, modules, impls into `code_entities` with signatures, line ranges, body hashes — **Done** ([record](../subphases/01-knowledge-layer/1.2-entity-extractor.md)) |
 | 1.3 | Import and call graph: `entity_edges` table filled with `Calls`, `Imports`, `Implements` edges from AST analysis — **Done** ([record](../subphases/01-knowledge-layer/1.3-import-call-graph.md)) |
 | 1.4 | BM25 full-text index: Tantivy index over entity names and signatures, updated as files change — **Done** ([record](../subphases/01-knowledge-layer/1.4-bm25-search.md)) |
-| 1.5 | Semantic embedding index: `nomic-embed-text` via Ollama (fallback `fastembed`), stored in `entity_embeddings` |
+| 1.5 | Semantic embedding index: `nomic-embed-text` via Ollama (fallback `fastembed`), stored in `entity_embeddings` — **Done** ([record](../subphases/01-knowledge-layer/1.5-semantic-embeddings.md)) |
 | 1.6 | RRF hybrid search: Reciprocal Rank Fusion of BM25 and semantic scores. `search_code` returns ranked results. |
 | 1.7 | Louvain community detection: code graph split into functional communities. `community_id` set on all entities. |
 | 1.8 | GCD (graduated context delivery): signature-only, body, or full-file tiers, enforced on all entity reads |

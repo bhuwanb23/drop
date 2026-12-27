@@ -36,7 +36,7 @@ fn db_path(dir: &Path) -> PathBuf {
 
 fn run(dir: &Path, mode: IndexMode, workers: usize) -> IndexResult {
     let conn = db::open(&db_path(dir)).unwrap();
-    run_index(dir, conn, mode, workers, &[], Arc::new(|_| {})).unwrap()
+    run_index(dir, conn, mode, workers, &[], None, Arc::new(|_| {})).unwrap()
 }
 
 fn query(dir: &Path, sql: &str) -> Vec<(String, String, i64, i64)> {
@@ -235,7 +235,16 @@ fn workspace_index_perf_smoke() {
             .as_nanos()
     ));
     let conn = db::open(&db_file).unwrap();
-    let result = run_index(&workspace, conn, IndexMode::Full, 0, &[], Arc::new(|_| {})).unwrap();
+    let result = run_index(
+        &workspace,
+        conn,
+        IndexMode::Full,
+        0,
+        &[],
+        None,
+        Arc::new(|_| {}),
+    )
+    .unwrap();
     assert!(
         result.entities_extracted >= 100,
         "workspace should yield >=100 entities, got {}",
@@ -366,7 +375,16 @@ fn guide8_get_callers_on_workspace_index() {
             .as_nanos()
     ));
     let conn = db::open(&db_file).unwrap();
-    let result = run_index(&workspace, conn, IndexMode::Full, 0, &[], Arc::new(|_| {})).unwrap();
+    let result = run_index(
+        &workspace,
+        conn,
+        IndexMode::Full,
+        0,
+        &[],
+        None,
+        Arc::new(|_| {}),
+    )
+    .unwrap();
     assert!(
         result.resolution.is_some(),
         "full workspace run must resolve edges"
@@ -429,7 +447,16 @@ fn guide12_workspace_coverage_and_trait_impls() {
             .as_nanos()
     ));
     let conn = db::open(&db_file).unwrap();
-    run_index(&workspace, conn, IndexMode::Full, 0, &[], Arc::new(|_| {})).unwrap();
+    run_index(
+        &workspace,
+        conn,
+        IndexMode::Full,
+        0,
+        &[],
+        None,
+        Arc::new(|_| {}),
+    )
+    .unwrap();
     let conn = db::open(&db_file).unwrap();
 
     let (union, total): (i64, i64) = conn
