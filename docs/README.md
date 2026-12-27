@@ -10,6 +10,9 @@ Research notes: an efficiency-first coding agent.
 - `architecture/solution-layers.md` — all 15 solution layers mapped to B01–B75
 - `architecture/breakdown/` — start at `breakdown/README.md`: one file per layer, one per phase, four flow diagrams
 - `architecture/rust-coding-agent-architecture.svg` / `.png` — full single-page diagram
+- `spec/README.md` — pre-implementation spec: prompts, tools, data shapes, config, build order, tests
+- `technologies/rust-ollama-stack.md` — resolved Rust + Ollama stack
+- `technologies/ollama-model-tiers.md` — hardware-aware model table
 
 ## Folders
 
@@ -22,9 +25,10 @@ Research notes: an efficiency-first coding agent.
 | `research/` | Source records: efficiency synthesis, first map, references |
 | `analysis/` | AI vs user needs, vision-to-bottleneck map |
 | `investigations/` | JCode questions, OpenCode notes |
-| `technologies/` | Candidate technologies |
+| `technologies/` | Candidate technologies, resolved Rust + Ollama stack, model tiers |
+| `spec/` | Pre-implementation spec: prompts, tools, TDG, PEVG, gists, completion evidence, integration, config, build order, tests, release checks |
 | `workstreams/` | Research workstreams R1–R6 |
-| `decisions/` | Decision register D01–D11 |
+| `decisions/` | Decision register D01–D11 (D03–D11 closed in response 21) |
 | `principles/` | Research rules |
 | `templates/` | Record format for findings |
 | `notes/` | Raw ideas and user vision |

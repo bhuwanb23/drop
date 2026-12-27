@@ -58,7 +58,8 @@ docs/
 ├── architecture/               attack plans, layered design
 ├── analysis/                   AI vs user needs, vision maps
 ├── investigations/             JCode, OpenCode
-├── technologies/
+├── spec/                       pre-implementation spec (prompts, tools, TDG, PEVG, gists, config, build order, tests, release checks)
+├── technologies/              candidate tech, resolved Rust + Ollama stack, model tiers
 ├── workstreams/
 ├── decisions/
 ├── templates/
