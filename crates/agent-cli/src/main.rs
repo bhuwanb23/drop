@@ -7,6 +7,7 @@ mod cli;
 mod commands;
 mod output;
 mod signals;
+mod tui;
 
 use cli::{Cli, Command};
 use output::Output;

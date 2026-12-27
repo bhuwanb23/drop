@@ -27,6 +27,8 @@ clap_complete = { workspace = true }
 ctrlc = { workspace = true }
 owo-colors = { workspace = true }
 reqwest = { workspace = true }
+ratatui = { workspace = true }
+crossterm = { workspace = true }
 rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

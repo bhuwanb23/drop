@@ -155,10 +155,16 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         output.line(&format!(
             "Session would start for task: '{task}'. Dry run would stop after PLAN. Implementation pending Phase 3."
         ));
-    } else {
+        return Ok(());
+    }
+
+    // CI mode has no TUI. In an interactive terminal, start the skeleton.
+    if global.ci {
         output.line(&format!(
             "Session would start for task: '{task}'. Implementation pending Phase 3."
         ));
+        return Ok(());
     }
-    Ok(())
+
+    crate::tui::run(&task)
 }
