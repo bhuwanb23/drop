@@ -107,6 +107,10 @@ fn rebuild_index(
         "Indexed {} entities from {} files in {} ms",
         stats.entities_indexed, stats.files_indexed, stats.duration_ms
     ));
+    match stats.bm25_documents {
+        Some(n) => output.line(&format!("BM25 index: {n} documents")),
+        None => output.line("BM25 index: unavailable (see logs)"),
+    }
     Ok(())
 }
 
@@ -255,9 +259,60 @@ fn index_status(root: &std::path::Path, output: &Output) -> Result<(), AgentErro
     }
     let changed = count_changed_files(root, &conn)?;
     output.line(&format!("Files changed since last index: {changed}"));
-    output.line("BM25 index: not built (Phase 1.4)");
+    // BM25 search index state (sub-phase 1.4).
+    let bm25_dir = root.join(knowledge::SEARCH_INDEX_REL_PATH);
+    let snap = knowledge::search::status_snapshot(&bm25_dir, &conn);
+    output.line("BM25 Search Index (Tantivy):");
+    if !snap.present {
+        output.line("  Status:          ✗ not built — run 'agent index rebuild'");
+    } else {
+        let hash_matches =
+            snap.schema_hash_stored.as_deref() == Some(snap.schema_hash_current.as_str());
+        let stale = !hash_matches || snap.documents as i64 != snap.entity_count;
+        if stale {
+            output.line("  Status:          ⚠ stale (run 'agent index rebuild' to sync)");
+        } else {
+            output.line("  Status:          ✓ current");
+        }
+        output.line(&format!(
+            "  Documents:       {} indexed ({} entities)",
+            snap.documents, snap.entity_count
+        ));
+        if snap.segments == 1 {
+            output.line("  Segments:        1 (merged)");
+        } else {
+            output.line(&format!("  Segments:        {}", snap.segments));
+        }
+        output.line(&format!(
+            "  Index size:      {:.1} MB",
+            snap.size_bytes as f64 / 1_000_000.0
+        ));
+        output.line(&format!(
+            "  Schema version:  {} ({})",
+            snap.schema_hash_current,
+            if hash_matches {
+                "matches"
+            } else {
+                "mismatch — rebuild required"
+            }
+        ));
+        match snap.last_updated {
+            Some(t) => output.line(&format!("  Last updated:    {}", ago(t))),
+            None => output.line("  Last updated:    unknown"),
+        }
+    }
     output.line("Semantic index: not built (Phase 1.5)");
     Ok(())
+}
+
+fn ago(t: std::time::SystemTime) -> String {
+    let secs = t.elapsed().map_or(0, |d| d.as_secs());
+    match secs {
+        0..60 => "just now".to_string(),
+        60..3600 => format!("{} minutes ago", secs / 60),
+        3600..86400 => format!("{} hours ago", secs / 3600),
+        _ => format!("{} days ago", secs / 86400),
+    }
 }
 
 fn db_err(e: rusqlite::Error, query: Option<&str>) -> AgentError {

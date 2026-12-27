@@ -14,21 +14,29 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v2_to_v3(conn)?;
         migrate_v3_to_v4(conn)?;
         migrate_v4_to_v5(conn)?;
+        migrate_v5_to_v6(conn)?;
         return Ok(());
     }
     if from == 2 {
         migrate_v2_to_v3(conn)?;
         migrate_v3_to_v4(conn)?;
         migrate_v4_to_v5(conn)?;
+        migrate_v5_to_v6(conn)?;
         return Ok(());
     }
     if from == 3 {
         migrate_v3_to_v4(conn)?;
         migrate_v4_to_v5(conn)?;
+        migrate_v5_to_v6(conn)?;
         return Ok(());
     }
     if from == 4 {
         migrate_v4_to_v5(conn)?;
+        migrate_v5_to_v6(conn)?;
+        return Ok(());
+    }
+    if from == 5 {
+        migrate_v5_to_v6(conn)?;
         return Ok(());
     }
     Err(DbError::OlderSchema {
@@ -278,6 +286,19 @@ fn migrate_v4_to_v5(conn: &Connection) -> Result<(), DbError> {
     })();
     let _ = conn.execute_batch("PRAGMA legacy_alter_table = OFF; PRAGMA foreign_keys = ON;");
     result
+}
+
+/// Version 6 adds `_schema_meta.tantivy_schema_hash` (sub-phase 1.4):
+/// the BM25/Tantivy schema fingerprint used by the search-index open
+/// lifecycle (NULL until an index is first built).
+fn migrate_v5_to_v6(conn: &Connection) -> Result<(), DbError> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(
+        "ALTER TABLE _schema_meta ADD COLUMN tantivy_schema_hash TEXT;
+         UPDATE _schema_meta SET schema_version = 6 WHERE id = 1;",
+    )?;
+    tx.commit()?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -533,6 +554,47 @@ mod tests {
             dup.is_err(),
             "UNIQUE(from,to_qname,type) must reject duplicates"
         );
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A v5-shaped DB migrates to v6: meta gains the NULL tantivy hash
+    /// column, version bumped, existing rows untouched.
+    #[test]
+    fn v5_database_migrates_to_v6_adding_tantivy_hash_column() {
+        let path =
+            std::env::temp_dir().join(format!("agent-schema-v6-test-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE _schema_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    schema_version INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    agent_version TEXT NOT NULL
+                 );
+                 INSERT INTO _schema_meta VALUES (1, 5, 0, '0.1.0');",
+            )
+            .unwrap();
+        }
+        let conn = open(&path).unwrap();
+        let version: i64 = conn
+            .query_row(
+                "SELECT schema_version FROM _schema_meta WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let hash: Option<String> = conn
+            .query_row(
+                "SELECT tantivy_schema_hash FROM _schema_meta WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(hash, None);
         drop(conn);
         let _ = std::fs::remove_file(&path);
     }

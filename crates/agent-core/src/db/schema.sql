@@ -1,6 +1,7 @@
--- Agent database schema, version 5 (v5: entity_edges gains nullable to_entity_id +
--- qualified-name columns + confidence for sub-phase 1.3 resolution;
--- v4: file_index_cache + unresolved_edges; v3 widened entity_type CHECK).
+-- Agent database schema, version 6 (v6: _schema_meta.tantivy_schema_hash for
+-- sub-phase 1.4 BM25 index lifecycle; v5: entity_edges gains nullable
+-- to_entity_id + qualified-name columns + confidence for sub-phase 1.3
+-- resolution; v4: file_index_cache + unresolved_edges; v3 widened entity_type CHECK).
 -- Table order follows foreign-key dependency layers.
 -- Every statement is idempotent (IF NOT EXISTS) so first-run init can be retried.
 -- Write baseline (Phase 0 validation, 2026-12-27): 1,000 action_trace rows in
@@ -10,10 +11,11 @@
 -- ─── LAYER 1: no foreign keys ────────────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS _schema_meta (
-    id             INTEGER PRIMARY KEY CHECK (id = 1),
-    schema_version INTEGER NOT NULL,
-    created_at     INTEGER NOT NULL,
-    agent_version  TEXT    NOT NULL
+    id                  INTEGER PRIMARY KEY CHECK (id = 1),
+    schema_version      INTEGER NOT NULL,
+    created_at          INTEGER NOT NULL,
+    agent_version       TEXT    NOT NULL,
+    tantivy_schema_hash TEXT
 );
 
 CREATE TABLE IF NOT EXISTS sessions (

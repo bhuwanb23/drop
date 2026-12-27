@@ -16,6 +16,8 @@ pub mod extract;
 pub mod parser;
 pub mod queries;
 pub mod resolve;
+pub mod search;
+pub mod tokenizer;
 pub mod walker;
 pub mod writer;
 
@@ -39,6 +41,9 @@ pub struct IndexStats {
     pub files_indexed: u32,
     /// Wall-clock duration of the run.
     pub duration_ms: u64,
+    /// Documents in the BM25 search index after the run (sub-phase 1.4);
+    /// `None` when BM25 maintenance failed (rebuild still succeeded).
+    pub bm25_documents: Option<u64>,
 }
 
 /// Entry point for `agent index rebuild`: full reindex via the coordinator
@@ -76,6 +81,7 @@ pub fn rebuild_index(root: &Path, options: &RebuildOptions) -> Result<IndexStats
         entities_indexed: result.entities_extracted as usize,
         files_indexed: result.files_indexed,
         duration_ms: result.duration_ms,
+        bm25_documents: result.bm25.map(|b| b.documents),
     })
 }
 

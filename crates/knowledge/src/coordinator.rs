@@ -49,6 +49,10 @@ pub struct IndexResult {
     /// Stub-resolution outcome for this run (sub-phase 1.3). Incremental
     /// no-ops (nothing queued) report zeroed stats.
     pub resolution: Option<crate::resolve::ResolutionStats>,
+    /// BM25/Tantivy index outcome for this run (sub-phase 1.4); `None`
+    /// when the search index could not be maintained (logged, never
+    /// fatal — SQLite remains the source of truth).
+    pub bm25: Option<crate::search::Bm25Stats>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -327,6 +331,9 @@ pub fn run_index(
         }
     };
 
+    // Sub-phase 1.4: maintain the BM25 search index for this run.
+    let bm25 = bm25_step(root, writer.connection_mut(), mode, &report.queued_files);
+
     Ok(IndexResult {
         files_scanned: report.items_len
             + report.walk_stats.skipped_unsupported
@@ -345,7 +352,43 @@ pub fn run_index(
         git_commit,
         entities_per_language: per_language,
         resolution,
+        bm25,
     })
+}
+
+/// Maintain the Tantivy BM25 index after a run (sub-phase 1.4):
+/// Full/rebuilt → repopulate from `code_entities`; Incremental →
+/// refresh only queued files. Failures are logged and reported as
+/// `None` — the SQLite index is complete without BM25, and the next
+/// rebuild self-heals via the schema-hash/open lifecycle.
+fn bm25_step(
+    root: &Path,
+    conn: &rusqlite::Connection,
+    mode: IndexMode,
+    queued_files: &[String],
+) -> Option<crate::search::Bm25Stats> {
+    let dir = root.join(crate::SEARCH_INDEX_REL_PATH);
+    let (svc, rebuilt) = match crate::search::SearchService::open_or_create(&dir, conn) {
+        Ok(pair) => pair,
+        Err(e) => {
+            log::warn!("BM25 index open failed: {e}");
+            return None;
+        }
+    };
+    let result = if rebuilt || mode == IndexMode::Full {
+        svc.populate_full(conn)
+    } else if queued_files.is_empty() {
+        Ok(svc.num_docs())
+    } else {
+        svc.update_files(conn, queued_files).map(|_| svc.num_docs())
+    };
+    match result {
+        Ok(documents) => Some(crate::search::Bm25Stats { documents, rebuilt }),
+        Err(e) => {
+            log::warn!("BM25 index update failed: {e}");
+            None
+        }
+    }
 }
 
 /// Session-start decision: empty cache → Full; HEAD moved → Incremental;
