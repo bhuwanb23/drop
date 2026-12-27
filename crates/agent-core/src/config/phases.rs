@@ -1,0 +1,31 @@
+use serde::Deserialize;
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct PhasesConfig {
+    pub orient_max_turns: u8,
+    pub plan_max_turns: u8,
+    pub execute_max_turns: u8,
+    pub verify_max_turns: u8,
+    pub orient_context_tokens: u32,
+    pub plan_context_tokens: u32,
+    pub execute_context_tokens: u32,
+    pub verify_context_tokens: u32,
+    pub checkpoint_interval_turns: u8,
+}
+
+impl Default for PhasesConfig {
+    fn default() -> Self {
+        Self {
+            orient_max_turns: 5,
+            plan_max_turns: 3,
+            execute_max_turns: 15,
+            verify_max_turns: 2,
+            orient_context_tokens: 8000,
+            plan_context_tokens: 12000,
+            execute_context_tokens: 16000,
+            verify_context_tokens: 4000,
+            checkpoint_interval_turns: 3,
+        }
+    }
+}

@@ -1,0 +1,44 @@
+use serde::Deserialize;
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct KnowledgeConfig {
+    pub embedding_dimensions: u32,
+    pub bm25_weight: f32,
+    pub search_result_limit: u32,
+    pub gcd_signature_max_tokens: u32,
+    pub gcd_body_max_tokens: u32,
+    pub gcd_file_max_tokens: u32,
+    pub reindex_on_change: bool,
+    pub community_detection_min_size: u32,
+    pub index_languages: Vec<String>,
+}
+
+impl Default for KnowledgeConfig {
+    fn default() -> Self {
+        Self {
+            embedding_dimensions: 768,
+            bm25_weight: 0.6,
+            search_result_limit: 10,
+            gcd_signature_max_tokens: 50,
+            gcd_body_max_tokens: 500,
+            gcd_file_max_tokens: 5000,
+            reindex_on_change: true,
+            community_detection_min_size: 3,
+            index_languages: [
+                "rust",
+                "python",
+                "typescript",
+                "javascript",
+                "go",
+                "java",
+                "c",
+                "cpp",
+                "ruby",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+        }
+    }
+}

@@ -28,3 +28,4 @@ Where each pasted response was stored. Split by category per `PROCESS.md`.
 | 22 | Implementation plan overview: 17 phases, sub-phases, gates, summary table, milestones | `plan/README.md`, `plan/phases/00-workspace-foundation.md` to `17-hardening.md` |
 | 23 | Sub-phase 0.1 guide: Cargo workspace scaffold, 9 crate boundaries, dependency choices, pinning, profiles, checks | `plan/subphases/00-workspace-foundation/0.1-cargo-workspace-scaffold.md`; code: `Cargo.toml`, `crates/*` |
 | 24 | Sub-phase 0.2 guide: SQLite schema, PRAGMAs, 25 base tables + 2 FTS5, indices, triggers, init and versioning | `plan/subphases/00-workspace-foundation/0.2-sqlite-schema.md`; code: `crates/agent-core/src/db/` |
+| 25 | Sub-phase 0.3 guide: config system, 9 sections, 66 fields, layered resolution, validation, `agent config init` | `plan/subphases/00-workspace-foundation/0.3-config-system.md`; code: `crates/agent-core/src/config/` |

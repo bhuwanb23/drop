@@ -9,6 +9,9 @@ authors.workspace = true
 name = "agent"
 path = "src/main.rs"
 
+[features]
+browser = ["domain/browser"]
+
 [dependencies]
 agent-core = { path = "../agent-core" }
 knowledge = { path = "../knowledge" }
