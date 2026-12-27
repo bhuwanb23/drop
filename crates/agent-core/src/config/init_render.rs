@@ -190,6 +190,11 @@ fn render_knowledge(s: &mut String, config: &Config) {
         "gcd_file_max_tokens = {}\n",
         k.gcd_file_max_tokens
     ));
+    s.push_str("# Aggregate token budget for one tool result set (GCD slot).\n");
+    s.push_str(&format!(
+        "tool_results_slot_tokens = {}\n",
+        k.tool_results_slot_tokens
+    ));
     s.push_str("# Re-index files automatically when they change on disk.\n");
     s.push_str(&format!("reindex_on_change = {}\n", k.reindex_on_change));
     s.push_str("# Minimum community size for Louvain community detection.\n");

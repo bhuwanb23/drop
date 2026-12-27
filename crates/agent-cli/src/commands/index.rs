@@ -436,6 +436,37 @@ fn index_status(root: &std::path::Path, output: &Output) -> Result<(), AgentErro
         Ok(_) => output.line("  Status:          ✗ not detected — run 'agent index rebuild'"),
         Err(e) => output.line(&format!("  Status:          unavailable ({e})")),
     }
+    // Graduated Context Delivery budgets (sub-phase 1.8).
+    let k = &loaded.config.knowledge;
+    output.line("Graduated Context Delivery (GCD):");
+    output.line("  Tier 1 (signatures):");
+    output.line(&format!(
+        "    Token budget:  {} tokens/entity",
+        k.gcd_signature_max_tokens
+    ));
+    output.line("    Default for:   search_code, get_callers, get_dependencies");
+    output.line("    Token savings: 400× vs full file delivery");
+    output.line("  Tier 2 (entity bodies):");
+    output.line(&format!(
+        "    Token budget:  {} tokens/entity",
+        k.gcd_body_max_tokens
+    ));
+    output.line("    Default for:   get_entity (with include_body=true)");
+    output.line("    Truncation:    at token budget, with line-range note");
+    output.line("  Tier 3 (full files):");
+    output.line(&format!(
+        "    Token budget:  {} tokens/file",
+        k.gcd_file_max_tokens
+    ));
+    output.line("    Default for:   get_file");
+    output.line("    Over-budget:   structured summary (first 50 lines + all signatures)");
+    output.line("EntityCache:");
+    output.line(&format!(
+        "  Slot budget:   {} tokens",
+        k.tool_results_slot_tokens
+    ));
+    output.line("  Entities held: 0 (session not started)");
+    output.line("  Eviction:      LRU by access time");
     Ok(())
 }
 

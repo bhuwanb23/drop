@@ -223,6 +223,10 @@ fn check_knowledge_and_git(config: &Config, r: &mut ValidationReport) {
         r.errors
             .push("[knowledge.gcd_file_max_tokens] must be between 1000 and 20000".into());
     }
+    if !(200..=20000).contains(&k.tool_results_slot_tokens) {
+        r.errors
+            .push("[knowledge.tool_results_slot_tokens] must be between 200 and 20000".into());
+    }
     if !(2..=20).contains(&k.community_detection_min_size) {
         r.errors
             .push("[knowledge.community_detection_min_size] must be between 2 and 20".into());

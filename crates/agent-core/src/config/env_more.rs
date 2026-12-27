@@ -57,6 +57,12 @@ pub(super) fn apply_knowledge(
     set_env!(
         lookup,
         "KNOWLEDGE",
+        "TOOL_RESULTS_SLOT_TOKENS",
+        cfg.knowledge.tool_results_slot_tokens
+    );
+    set_env!(
+        lookup,
+        "KNOWLEDGE",
         "REINDEX_ON_CHANGE",
         cfg.knowledge.reindex_on_change
     );

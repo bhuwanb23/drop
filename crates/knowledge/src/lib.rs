@@ -14,6 +14,8 @@ pub mod coordinator;
 pub mod detector;
 pub mod embed;
 pub mod extract;
+pub mod gcd;
+pub mod gcd_truncate;
 pub mod hybrid;
 pub mod louvain;
 pub mod parser;

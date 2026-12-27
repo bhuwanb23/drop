@@ -89,6 +89,10 @@ pub fn extract_lines(lines: &[String], line_start: i64, line_end: i64) -> String
 
 /// Full entity detail (GCD Level 1 fields + community/indexed_at, plus
 /// optional Level 2 body) — the `get_entity` result shape.
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct EntityDetail {
     pub entity_id: String,
@@ -107,6 +111,17 @@ pub struct EntityDetail {
     pub indexed_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
+    /// Documentation comment (sub-phase 1.8 Tier-2 field).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doc_comment: Option<String>,
+    /// Stored body hash (internal; used for GCD freshness checks).
+    #[serde(skip)]
+    pub body_hash: Option<String>,
+    /// True when the delivered body no longer matches `body_hash`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub body_stale: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub body_hash_mismatch: bool,
 }
 
 impl From<EntityRow> for EntityDetail {
@@ -126,6 +141,10 @@ impl From<EntityRow> for EntityDetail {
             community_id: row.community_id,
             indexed_at: 0,
             body: None,
+            doc_comment: None,
+            body_hash: None,
+            body_stale: false,
+            body_hash_mismatch: false,
         }
     }
 }
@@ -150,7 +169,7 @@ pub fn find_entities(
     file_path: Option<&str>,
 ) -> Result<Vec<EntityDetail>, rusqlite::Error> {
     let sql = format!(
-        "SELECT {ROW_COLS}, indexed_at FROM code_entities
+        "SELECT {ROW_COLS}, indexed_at, doc_comment, body_hash FROM code_entities
          WHERE (name = ?1 OR qualified_name = ?1) {file_filter}
          ORDER BY file_path, line_start",
         file_filter = if file_path.is_some() {
@@ -164,6 +183,8 @@ pub fn find_entities(
         let row = row_from_sql(r)?;
         Ok(EntityDetail {
             indexed_at: r.get(12)?,
+            doc_comment: r.get(13)?,
+            body_hash: r.get(14)?,
             ..EntityDetail::from(row)
         })
     };
@@ -207,15 +228,42 @@ pub fn get_entity(
         1 => {
             let mut detail = found.remove(0);
             if include_body {
-                detail.body = match cache {
-                    Some(c) => c
-                        .lines(conn, &detail.file_path)
-                        .ok()
-                        .map(|l| extract_lines(&l, detail.line_start, detail.line_end)),
-                    None => {
-                        entity_body(root, &detail.file_path, detail.line_start, detail.line_end)
-                    }
+                // Sub-phase 1.8 GCD Tier-2 fill: context-line scan,
+                // body-hash validation, budget truncation (default
+                // body budget — configured budgets apply via GcdLayer).
+                let lines_opt = match cache {
+                    Some(c) => c.lines(conn, &detail.file_path).ok(),
+                    None => read_source_lines(root, &detail.file_path).ok(),
                 };
+                if let Some(lines) = lines_opt {
+                    if !lines.is_empty() {
+                        let start = crate::gcd_truncate::context_start(
+                            &lines,
+                            detail.line_start,
+                            &detail.language,
+                        );
+                        let clamp =
+                            |line: i64| -> usize { line.clamp(1, lines.len() as i64) as usize };
+                        let own: Vec<String> =
+                            lines[(clamp(detail.line_start) - 1)..clamp(detail.line_end)].to_vec();
+                        let mismatch = detail.body_hash.as_deref().is_some_and(|stored| {
+                            stored != crate::extract::body_hash(&own.join("\n"))
+                        });
+                        detail.body_stale = mismatch;
+                        detail.body_hash_mismatch = mismatch;
+                        let slice: Vec<String> =
+                            lines[(clamp(start) - 1)..clamp(detail.line_end)].to_vec();
+                        detail.body = Some(crate::gcd_truncate::truncate_body(
+                            &slice,
+                            start,
+                            500,
+                            &detail.language,
+                        ));
+                    }
+                } else {
+                    detail.body =
+                        entity_body(root, &detail.file_path, detail.line_start, detail.line_end);
+                }
             }
             Ok(GetEntityOutcome::One(Box::new(detail)))
         }
@@ -394,7 +442,12 @@ pub fn get_callers_tool(
         1 => {
             let target = &found[0];
             let clamped = depth.clamp(1, 3);
-            let callers = crate::queries::get_callers_depth(conn, &target.entity_id, clamped)?;
+            let mut callers = crate::queries::get_callers_depth(conn, &target.entity_id, clamped)?;
+            // Sub-phase 1.8: callers are Tier-1 (default signature
+            // budget; configured budgets apply via GcdLayer paths).
+            for caller in &mut callers {
+                caller.signature = crate::gcd_truncate::truncate_signature(&caller.signature, 50);
+            }
             Ok(GetCallersOutcome::Found(GetCallersResponse {
                 target: target.qualified_name.clone(),
                 depth: clamped,

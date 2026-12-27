@@ -13,6 +13,7 @@ pub struct KnowledgeConfig {
     pub gcd_signature_max_tokens: u32,
     pub gcd_body_max_tokens: u32,
     pub gcd_file_max_tokens: u32,
+    pub tool_results_slot_tokens: u32,
     pub reindex_on_change: bool,
     pub community_detection_min_size: u32,
     pub index_languages: Vec<String>,
@@ -31,6 +32,7 @@ impl Default for KnowledgeConfig {
             gcd_signature_max_tokens: 50,
             gcd_body_max_tokens: 500,
             gcd_file_max_tokens: 5000,
+            tool_results_slot_tokens: 2000,
             reindex_on_change: true,
             community_detection_min_size: 3,
             index_languages: [

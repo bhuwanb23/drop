@@ -93,6 +93,10 @@ pub struct HybridResponse {
     pub semantic_available: bool,
     pub cache_hit: bool,
     pub results: Vec<HybridResult>,
+    /// Aggregate slot-budget outcome when a GCD layer is attached
+    /// (sub-phase 1.8); `None` otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slot_note: Option<crate::gcd::SlotNote>,
 }
 
 /// Search parameters (guide: limit/scope + practical filters).
@@ -305,6 +309,9 @@ pub struct HybridSearcher {
     root: Option<PathBuf>,
     /// Optional ReadCache for body/file reads (direct fs when absent).
     read_cache: Option<Arc<ReadCache>>,
+    /// Optional GCD layer (sub-phase 1.8): budget enforcement,
+    /// access-log suppression/differential, aggregate slot fit.
+    gcd: Option<Arc<crate::gcd::GcdLayer>>,
 }
 
 impl HybridSearcher {
@@ -322,6 +329,7 @@ impl HybridSearcher {
             query_cache: Mutex::new(HashMap::new()),
             root: None,
             read_cache: None,
+            gcd: None,
         }
     }
 
@@ -337,6 +345,14 @@ impl HybridSearcher {
         self
     }
 
+    /// Attach the GCD layer (sub-phase 1.8): scope fills delegate to
+    /// it (truncated signatures, Tier-2 bodies, Tier-3 contents) and
+    /// final results pass the aggregate slot budget.
+    pub fn with_gcd(mut self, gcd: Arc<crate::gcd::GcdLayer>) -> Self {
+        self.gcd = Some(gcd);
+        self
+    }
+
     /// Fill `body` (L2) or `file_content` (L3) per the requested scope,
     /// through the ReadCache when configured.
     fn apply_scope(
@@ -345,6 +361,63 @@ impl HybridSearcher {
         scope: GcdScope,
         results: &mut [HybridResult],
     ) {
+        // Sub-phase 1.8: GCD-attached fills delegate to the layer
+        // (budget enforcement + access-log semantics).
+        match scope {
+            GcdScope::Signatures => {
+                if let Some(gcd) = &self.gcd {
+                    for r in results.iter_mut() {
+                        let fallback = crate::gcd_truncate::truncate_signature(
+                            &r.signature,
+                            gcd.budgets().signature,
+                        );
+                        r.signature = match gcd.tier1(conn, &r.entity_id) {
+                            Ok(d) => match &d.payload {
+                                crate::gcd::GcdResult::Signature(s) => s.fields.signature.clone(),
+                                _ => fallback,
+                            },
+                            Err(_) => fallback,
+                        };
+                    }
+                }
+                return;
+            }
+            GcdScope::Bodies => {
+                if let Some(gcd) = &self.gcd {
+                    for r in results.iter_mut() {
+                        if let Ok(d) = gcd.tier2(conn, &r.entity_id) {
+                            if let crate::gcd::GcdResult::Body(b) = &d.payload {
+                                r.body = b.body.clone();
+                                if let Some(f) = &b.fields {
+                                    r.signature = f.signature.clone();
+                                }
+                            }
+                        }
+                    }
+                    return;
+                }
+            }
+            GcdScope::Files => {
+                if let Some(gcd) = &self.gcd {
+                    let mut files: HashMap<String, Option<String>> = HashMap::new();
+                    for r in results.iter_mut() {
+                        let content = files
+                            .entry(r.file_path.clone())
+                            .or_insert_with(|| {
+                                gcd.tier3(conn, &r.file_path, false, None).ok().and_then(
+                                    |d| match d.payload {
+                                        crate::gcd::GcdResult::File(f) => Some(f.content),
+                                        _ => None,
+                                    },
+                                )
+                            })
+                            .clone();
+                        r.file_content = content;
+                    }
+                    return;
+                }
+            }
+        }
         let Some(root) = &self.root else {
             return;
         };
@@ -507,6 +580,7 @@ impl HybridSearcher {
                         semantic_available: self.semantic.is_some(),
                         cache_hit: false,
                         results: shortcut_results,
+                        slot_note: None,
                     };
                     self.cache_put(key, &response);
                     return Ok(response);
@@ -662,6 +736,24 @@ impl HybridSearcher {
 
         self.apply_scope(conn, opts.scope, &mut results);
 
+        // Sub-phase 1.8: aggregate slot budget over the ranked prefix.
+        let slot_note = match &self.gcd {
+            Some(gcd) => {
+                let (kept, note) = crate::gcd::fit_slot(
+                    results,
+                    |r| {
+                        crate::gcd_truncate::approx_tokens(
+                            &serde_json::to_string(r).unwrap_or_default(),
+                        )
+                    },
+                    gcd.budgets().slot,
+                );
+                results = kept;
+                Some(note)
+            }
+            None => None,
+        };
+
         let response = HybridResponse {
             query: query.to_string(),
             total_pool_size: pool_size,
@@ -671,6 +763,7 @@ impl HybridSearcher {
             semantic_available,
             cache_hit: false,
             results,
+            slot_note,
         };
         self.cache_put(key, &response);
         Ok(response)

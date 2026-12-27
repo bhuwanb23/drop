@@ -11,6 +11,7 @@ Goal: the agent can understand a codebase. Entity extraction, search, and graph 
 | 1.5 | Semantic embedding index: `nomic-embed-text` via Ollama (fallback `fastembed`), stored in `entity_embeddings` — **Done** ([record](../subphases/01-knowledge-layer/1.5-semantic-embeddings.md)) |
 | 1.6 | RRF hybrid search: `search_code` fusion of BM25 + semantic, GCD read tools (`get_entity`/`get_file`/`get_callers`), ReadCache — **Done** ([record](../subphases/01-knowledge-layer/1.6-rrf-hybrid-search.md)) |
 | 1.7 | Louvain community detection over the edge graph: `community_id` assignment (0 = isolated), hub-based naming, per-community stats, CLI status block — **Done** ([record](../subphases/01-knowledge-layer/1.7-louvain-communities.md)) |
+| 1.8 | Graduated Context Delivery: central `GcdLayer` with Tier 1/2/3 payloads, token budgets + truncation, language-aware extraction, freshness metadata, differential upgrades + same-tier suppression, aggregate slot budget — **Done** ([record](../subphases/01-knowledge-layer/1.8-graduated-context-delivery.md)) |
 | 1.6 | RRF hybrid search: Reciprocal Rank Fusion of BM25 and semantic scores. `search_code` returns ranked results. |
 | 1.7 | Louvain community detection: code graph split into functional communities. `community_id` set on all entities. |
 | 1.8 | GCD (graduated context delivery): signature-only, body, or full-file tiers, enforced on all entity reads |
