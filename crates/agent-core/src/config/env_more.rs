@@ -17,6 +17,13 @@ pub(super) fn apply_knowledge(
         "BM25_WEIGHT",
         cfg.knowledge.bm25_weight
     );
+    set_env!(lookup, "KNOWLEDGE", "RRF_K", cfg.knowledge.rrf_k);
+    set_env!(
+        lookup,
+        "KNOWLEDGE",
+        "COMMUNITY_COHERENCE_BONUS",
+        cfg.knowledge.community_coherence_bonus
+    );
     set_env!(
         lookup,
         "KNOWLEDGE",

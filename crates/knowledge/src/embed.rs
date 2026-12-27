@@ -1045,6 +1045,12 @@ impl SemanticSearcher {
         results.truncate(limit);
         Ok(results)
     }
+
+    /// Number of entities currently in the vector cache (0 = semantic
+    /// search unavailable; hybrid search degrades to BM25-only).
+    pub fn valid_count(&self) -> usize {
+        self.cache.read().map_or(0, |cache| cache.valid_count())
+    }
 }
 
 /// Outcome of one coordinator embedding step (sub-phase 1.5).

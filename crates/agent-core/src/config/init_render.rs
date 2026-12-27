@@ -158,6 +158,13 @@ fn render_knowledge(s: &mut String, config: &Config) {
     ));
     s.push_str("# Weight of BM25 scores relative to semantic scores in hybrid search.\n");
     s.push_str(&format!("bm25_weight = {}\n", k.bm25_weight));
+    s.push_str("# RRF smoothing constant for hybrid BM25+semantic fusion.\n");
+    s.push_str(&format!("rrf_k = {}\n", k.rrf_k));
+    s.push_str("# Community coherence bonus for in-context communities (EXECUTE phase).\n");
+    s.push_str(&format!(
+        "community_coherence_bonus = {}\n",
+        k.community_coherence_bonus
+    ));
     s.push_str("# Maximum number of results returned by code search.\n");
     s.push_str(&format!(
         "search_result_limit = {}\n",

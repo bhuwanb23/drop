@@ -199,6 +199,10 @@ fn check_knowledge_and_git(config: &Config, r: &mut ValidationReport) {
         r.errors
             .push("[knowledge.bm25_weight] must be between 0.0 and 1.0 (exclusive)".into());
     }
+    if !(1..=1000).contains(&k.rrf_k) {
+        r.errors
+            .push("[knowledge.rrf_k] must be between 1 and 1000".into());
+    }
     if !(3..=50).contains(&k.search_result_limit) {
         r.errors
             .push("[knowledge.search_result_limit] must be between 3 and 50".into());
