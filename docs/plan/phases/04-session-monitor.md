@@ -1,0 +1,29 @@
+# Phase 4 — Session Intelligence Monitor (SIM)
+
+Goal: the agent has per-turn intelligence. All 7 SIM checks run every turn. The agent stops looping, stays on plan, and ends at the right time.
+
+| Sub-phase | What gets built |
+| --- | --- |
+| 4.1 | SIM runner: runs all 7 checks in order in under 100 ms before the model gets the next turn (source estimate) |
+| 4.2 | PEVG calculation: progress score from the action trace, state detection by threshold |
+| 4.3 | SIM Layer 1, checkpoint check (TECCS): detect a frozen solution, save edit-commit checkpoints |
+| 4.4 | SIM Layer 2, attribution check (FLAE): L1/L2/L3/L4 failure class, model retry rule |
+| 4.5 | SIM Layer 3, plan anchor check: detect plan drift, put the ValidatedEditPlan back in context |
+| 4.6 | SIM Layer 4, loop check (MLLD): exact repeat, semantic similarity, oscillation. Edit-Test cycles are allowed. |
+| 4.7 | SIM Layer 5, pre-flight check: syntax, lint, and type gate before any edit is applied. Blocks broken writes. |
+| 4.8 | SIM Layer 6, completion check (GVP): graded verification, confidence-based stop, stop lag prevention |
+| 4.9 | SIM Layer 7, coverage and location check (PEIM + MSRP): open MUST EDIT items block completion. Detect navigation traps. |
+
+## Phase 4 gate
+
+- The agent does not loop on the same action.
+- The agent re-reads the plan after drift.
+- The agent stops at the right completion point.
+- Pre-flight blocks broken edits before they reach disk.
+- The loop detector lets an Edit to Test to Edit cycle run.
+
+## Related files
+
+- `../README.md` — plan overview.
+- `../../spec/pevg.md` — progress score.
+- `../../architecture/breakdown/layers/02-session-monitor.md` — SIM design.

@@ -11,6 +11,7 @@ Research notes: an efficiency-first coding agent.
 - `architecture/breakdown/` — start at `breakdown/README.md`: one file per layer, one per phase, four flow diagrams
 - `architecture/rust-coding-agent-architecture.svg` / `.png` — full single-page diagram
 - `spec/README.md` — pre-implementation spec: prompts, tools, data shapes, config, build order, tests
+- `plan/README.md` — implementation plan: 17 phases with sub-phases, gates, and milestones
 - `technologies/rust-ollama-stack.md` — resolved Rust + Ollama stack
 - `technologies/ollama-model-tiers.md` — hardware-aware model table
 
@@ -27,6 +28,7 @@ Research notes: an efficiency-first coding agent.
 | `investigations/` | JCode questions, OpenCode notes |
 | `technologies/` | Candidate technologies, resolved Rust + Ollama stack, model tiers |
 | `spec/` | Pre-implementation spec: prompts, tools, TDG, PEVG, gists, completion evidence, integration, config, build order, tests, release checks |
+| `plan/` | Implementation plan overview and one file per phase (0–17) with sub-phases and gates |
 | `workstreams/` | Research workstreams R1–R6 |
 | `decisions/` | Decision register D01–D11 (D03–D11 closed in response 21) |
 | `principles/` | Research rules |

@@ -1,0 +1,31 @@
+# Phase 1 — Knowledge Layer
+
+Goal: the agent can understand a codebase. Entity extraction, search, and graph analysis work. No model calls yet. This is pure static analysis.
+
+| Sub-phase | What gets built |
+| --- | --- |
+| 1.1 | Tree-sitter multi-language parser: AST extraction for Rust, Python, TypeScript, JavaScript, Go, Java, C/C++, Ruby (8 languages) |
+| 1.2 | Entity extractor: functions, structs, classes, modules, impls into `code_entities` with signatures, line ranges, body hashes |
+| 1.3 | Import and call graph: `entity_edges` table filled with `Calls`, `Imports`, `Implements` edges from AST analysis |
+| 1.4 | BM25 full-text index: Tantivy index over entity names and signatures, updated as files change |
+| 1.5 | Semantic embedding index: `nomic-embed-text` via Ollama (fallback `fastembed`), stored in `entity_embeddings` |
+| 1.6 | RRF hybrid search: Reciprocal Rank Fusion of BM25 and semantic scores. `search_code` returns ranked results. |
+| 1.7 | Louvain community detection: code graph split into functional communities. `community_id` set on all entities. |
+| 1.8 | GCD (graduated context delivery): signature-only, body, or full-file tiers, enforced on all entity reads |
+| 1.9 | ReadCache: file hash tracking, stale detection, cache clear on `notify` file-watch events |
+| 1.10 | Schema graph (SAMI base): parse SQL migration files with `sqlparser`, fill `schema_tables`, `schema_columns`, `schema_constraints` |
+| 1.11 | DFPEP graph walk: given an entity, return the ordered list of entities that must also change |
+| 1.12 | `agent index rebuild`: walk the project, re-index all entities, rebuild the community graph |
+
+## Phase 1 gate
+
+- `agent index rebuild` finishes on a 1,000-file Rust repo in under 30s (source estimate).
+- `search_code` returns ranked results.
+- Louvain communities are filled and can be queried.
+- Schema tables are filled from SQL migration files.
+
+## Related files
+
+- `../README.md` — plan overview.
+- `../../architecture/breakdown/layers/01-knowledge.md` — layer design.
+- `../../solutions/01-token-and-cost/` — B01–B03.

@@ -1,0 +1,25 @@
+# Phase 0 — Workspace Foundation
+
+Goal: a compiling Rust workspace with the database, config, and CLI skeleton. Nothing runs yet, but everything has a home.
+
+| Sub-phase | What gets built |
+| --- | --- |
+| 0.1 | Cargo workspace scaffold: all 9 crates created, `Cargo.toml` with all dependencies pinned |
+| 0.2 | SQLite schema: full `agent.db` schema applied on first run (all 20+ tables from the spec) |
+| 0.3 | Config system: `.agent/config.toml` parser, all fields with defaults, checks on load |
+| 0.4 | Shared types: `TaskPlan`, `TDGNode`, `CompletionEvidence`, `BudgetState`, `Phase`, and others in `agent-core/src/types.rs` |
+| 0.5 | CLI skeleton: `clap` commands `agent run`, `agent session list`, `agent config init`, `agent index rebuild` wired as stubs |
+| 0.6 | TUI skeleton: `ratatui` layout with phase bar, turn counter, budget bar, log panel. Shows static placeholder data. |
+| 0.7 | Logging and action trace: structured log to the `action_trace` table on every important event |
+
+## Phase 0 gate
+
+- `cargo build --workspace` succeeds.
+- `agent config init` creates `.agent/config.toml`.
+- `agent session list` queries the DB and returns an empty list.
+
+## Related files
+
+- `../README.md` — plan overview.
+- `../../spec/config.md` — config file schema.
+- `../../technologies/rust-ollama-stack.md` — workspace members and dependencies.

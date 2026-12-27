@@ -2,6 +2,8 @@
 
 Source: response 21, Part 6, P1. Each phase needs the earlier phase to compile.
 
+This 9-step order is expanded into 17 phases in `../plan/README.md` (response 22). Use the plan for build sequencing.
+
 ## Phase 0 — Workspace skeleton
 
 - `cargo workspace init`.

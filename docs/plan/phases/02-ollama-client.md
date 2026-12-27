@@ -1,0 +1,25 @@
+# Phase 2 — Ollama Client and Model Management
+
+Goal: the agent can talk to Ollama. Model auto-detection, tier choice, streaming, and tool calling all work.
+
+| Sub-phase | What gets built |
+| --- | --- |
+| 2.1 | Ollama health check: `GET /api/tags` at startup, list pulled models, fail fast with a clear message if Ollama is down |
+| 2.2 | Model tier auto-detection: probe VRAM (`nvidia-smi` or Apple Silicon check), pick a tier from the tier table |
+| 2.3 | `LLMClient` wrapper around `ollama-rs` (source also names `genai`): streaming replies, retry with growing delay |
+| 2.4 | Tool calling: JSON tool call format, parse tool calls from the stream, inject results back |
+| 2.5 | Structured output: JSON schema check for PLAN output (`ValidatedEditPlan` as typed JSON) |
+| 2.6 | Embedding client: `nomic-embed-text` via Ollama, batch requests, cache in `entity_embeddings` |
+| 2.7 | Pull on start: if set in config and the model is missing, call `POST /api/pull` and show progress in the TUI |
+
+## Phase 2 gate
+
+- `agent run "hello"` reaches Ollama, gets a streamed reply, and shows it in the TUI.
+- Tool calls go out and come back with correct results.
+- The model tier is detected and logged in the session record.
+
+## Related files
+
+- `../README.md` — plan overview.
+- `../../technologies/ollama-model-tiers.md` — tier table and startup probe.
+- `../../spec/config.md` — Ollama config fields.
