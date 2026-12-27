@@ -138,3 +138,32 @@ pub fn dispatch(cli: Cli) -> Result<(), AgentError> {
         Command::Completions(args) => completions::execute(args),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::{Cli, Command};
+
+    #[test]
+    fn commands_and_global_flags_parse() {
+        let cli = Cli::try_parse_from(["agent", "--ci", "--verbose", "run", "test task"]).unwrap();
+        assert!(cli.global.ci && cli.global.verbose);
+        assert!(
+            matches!(cli.command, Command::Run(ref args) if args.task.as_deref() == Some("test task"))
+        );
+
+        assert!(Cli::try_parse_from(["agent", "session", "list"]).is_ok());
+        assert!(Cli::try_parse_from(["agent", "config", "init"]).is_ok());
+        assert!(Cli::try_parse_from(["agent", "config", "validate"]).is_ok());
+        assert!(Cli::try_parse_from(["agent", "index", "status"]).is_ok());
+        assert!(Cli::try_parse_from(["agent", "index", "rebuild", "--workers", "2"]).is_ok());
+    }
+
+    #[test]
+    fn conflicting_run_arguments_are_rejected() {
+        assert!(Cli::try_parse_from(["agent", "run", "task", "--resume", "abc"]).is_err());
+        assert!(Cli::try_parse_from(["agent", "run", "task", "--task-file", "x"]).is_err());
+        assert!(Cli::try_parse_from(["agent", "foo"]).is_err());
+    }
+}

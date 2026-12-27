@@ -1,2 +1,9 @@
 /target/
-/.agent/
+/.agent/agent.db
+/.agent/agent.db-wal
+/.agent/agent.db-shm
+/.agent/scratchpad/
+/.agent/models/
+/.agent/checkpoints/
+/.agent/search_index/
+/.agent/config.toml.backup

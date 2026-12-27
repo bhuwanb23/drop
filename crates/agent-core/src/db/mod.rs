@@ -41,7 +41,7 @@ impl std::fmt::Display for DbError {
                 "database schema version {found} is newer than this agent supports ({supported}); upgrade the agent"
             ),
             DbError::OlderSchema { found, expected } => {
-                write!(f, "database schema version {found} needs migration to {expected}; migrations are not implemented yet")
+                write!(f, "database schema version {found} cannot be migrated to {expected}; use a newer agent")
             }
         }
     }

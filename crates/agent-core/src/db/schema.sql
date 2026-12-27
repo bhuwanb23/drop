@@ -111,7 +111,8 @@ CREATE TABLE IF NOT EXISTS code_entities (
     git_commit     TEXT    NOT NULL,
     UNIQUE (qualified_name, git_commit)
 );
-CREATE INDEX IF NOT EXISTS idx_code_entities_file_path ON code_entities(file_path);
+CREATE INDEX IF NOT EXISTS idx_code_entities_file ON code_entities(file_path);
+CREATE INDEX IF NOT EXISTS idx_code_entities_name ON code_entities(name);
 CREATE INDEX IF NOT EXISTS idx_code_entities_type ON code_entities(entity_type);
 CREATE INDEX IF NOT EXISTS idx_code_entities_community ON code_entities(community_id);
 CREATE INDEX IF NOT EXISTS idx_code_entities_test_lang ON code_entities(is_test, language);

@@ -1,5 +1,5 @@
 use super::{apply_env, parse_str, render_default_config, validate, validate_with_env};
-use super::{Config, ConfigError, McpTransport};
+use super::{ensure_gitignore, Config, ConfigError, McpTransport, GITIGNORE_ENTRIES};
 
 #[test]
 fn defaults_are_valid() {
@@ -132,4 +132,32 @@ fn stdio_with_http_port_adds_info() {
         .infos
         .iter()
         .any(|i| i.contains("unused while transport")));
+}
+
+#[test]
+fn gitignore_entries_are_added_once_and_keep_config() {
+    let dir = std::env::temp_dir().join(format!(
+        "agent-gitignore-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(".gitignore"), "/target/\n.agent/agent.db\n").unwrap();
+
+    ensure_gitignore(&dir).unwrap();
+    let first = std::fs::read_to_string(dir.join(".gitignore")).unwrap();
+    for entry in GITIGNORE_ENTRIES {
+        let count = first.lines().filter(|line| line == entry).count();
+        assert!(count >= 1, "missing {entry}");
+    }
+    assert_eq!(first.lines().filter(|l| *l == ".agent/agent.db").count(), 1);
+    assert!(!first.lines().any(|l| l == ".agent/config.toml"));
+
+    ensure_gitignore(&dir).unwrap();
+    let second = std::fs::read_to_string(dir.join(".gitignore")).unwrap();
+    assert_eq!(first, second);
+    std::fs::remove_dir_all(dir).ok();
 }

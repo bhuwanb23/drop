@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use url::Url;
 
+use super::gitignore::ensure_gitignore;
 use super::init_render::render_default_config;
 use super::{ensure_agent_dirs, parse_str, validate, Config, ConfigError, DEFAULT_CONFIG_REL_PATH};
 
@@ -91,6 +92,7 @@ pub fn init_config_file(
     if !report.errors.is_empty() {
         return Err(ConfigError::Invalid(report.errors));
     }
+    ensure_gitignore(root)?;
 
     Ok((path, detected_models, ecosystems))
 }

@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
+[lints]
+workspace = true
+
 [dependencies]
 agent-core = { path = "../agent-core" }
 knowledge = { path = "../knowledge" }

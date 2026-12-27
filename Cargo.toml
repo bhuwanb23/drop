@@ -18,6 +18,15 @@ version   = "0.1.0"
 license   = "MIT"
 authors   = ["Agent"]
 
+[workspace.lints.rust]
+warnings = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+
 [workspace.dependencies]
 
 # ─── ASYNC RUNTIME ───────────────────────────────────────────────────────────

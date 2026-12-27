@@ -93,7 +93,11 @@ impl Tracer {
     }
 
     pub fn with_connection<R>(&self, f: impl FnOnce(&Connection) -> R) -> R {
-        let conn = self.inner.conn.lock().expect("tracer connection poisoned");
+        let conn = self
+            .inner
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         f(&conn)
     }
 

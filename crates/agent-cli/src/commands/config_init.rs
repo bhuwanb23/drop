@@ -118,6 +118,10 @@ fn init_minimal(
             findings: report.errors,
         });
     }
+    config::ensure_gitignore(root).map_err(|e| AgentError::Config {
+        message: e.to_string(),
+        field: Some(".gitignore".into()),
+    })?;
     output.line(&format!("agent: wrote minimal {}", path.display()));
     let models = config::probe_ollama_models(&parsed.ollama.host).unwrap_or_default();
     if models.is_empty() {

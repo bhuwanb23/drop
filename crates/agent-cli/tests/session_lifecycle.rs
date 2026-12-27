@@ -1,5 +1,6 @@
 //! Guide integration tests 8 and 9: full CLI session lifecycle and
 //! newest-first session listing against a real SQLite file.
+#![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use std::fs;
 use std::path::{Path, PathBuf};

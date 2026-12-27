@@ -9,6 +9,9 @@ authors.workspace = true
 name = "agent"
 path = "src/main.rs"
 
+[lints]
+workspace = true
+
 [features]
 browser = ["domain/browser"]
 

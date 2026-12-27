@@ -14,6 +14,7 @@ mod env_macros;
 mod env_more;
 mod error;
 mod git;
+mod gitignore;
 mod init;
 mod init_render;
 mod knowledge;
@@ -31,6 +32,7 @@ pub use budget::BudgetConfig;
 pub use env::apply_env;
 pub use error::{ConfigError, LoadedConfig, ValidationReport};
 pub use git::GitConfig;
+pub use gitignore::{ensure_gitignore, GITIGNORE_ENTRIES};
 pub use init::{detect_ecosystems, init_config_file, probe_ollama_models};
 pub use init_render::render_default_config;
 pub use knowledge::KnowledgeConfig;
@@ -43,6 +45,10 @@ pub use validate::{axe_in_path, validate, validate_with_env};
 pub use verification::VerificationConfig;
 
 pub const DEFAULT_CONFIG_REL_PATH: &str = ".agent/config.toml";
+/// Relative path of the fastembed/ONNX model cache.
+pub const MODELS_REL_PATH: &str = ".agent/models";
+/// Relative path of the tantivy BM25 search index.
+pub const SEARCH_INDEX_REL_PATH: &str = ".agent/search_index";
 
 /// Root config: one field per TOML section.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -73,7 +79,7 @@ pub fn find_project_root(start: &Path) -> Option<PathBuf> {
 /// Create the `.agent/` folders used across phases.
 pub fn ensure_agent_dirs(root: &Path) -> Result<PathBuf, ConfigError> {
     let agent_dir = root.join(".agent");
-    for sub in ["", "scratchpad", "models", "checkpoints"] {
+    for sub in ["", "scratchpad", "models", "checkpoints", "search_index"] {
         let dir = if sub.is_empty() {
             agent_dir.clone()
         } else {

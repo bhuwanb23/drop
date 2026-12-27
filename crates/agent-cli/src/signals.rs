@@ -25,6 +25,7 @@ pub fn install() {
             } else {
                 eprintln!("\nagent: interrupted by user.");
             }
+            crate::tui::restore_terminal_for_signal();
             std::process::exit(4);
         }
 
@@ -32,6 +33,7 @@ pub fn install() {
             *guard = Some(Instant::now());
         }
         eprintln!("\nagent: interrupted by user; exiting with code 4.");
+        crate::tui::restore_terminal_for_signal();
         std::process::exit(4);
     });
 

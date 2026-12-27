@@ -5,7 +5,7 @@ mod events;
 mod layout;
 mod render;
 mod state;
-mod terminal;
+pub(crate) mod terminal;
 mod theme;
 
 #[cfg(test)]
@@ -22,6 +22,8 @@ use ratatui::Terminal;
 use crate::tui::channels::{drain_channels, TuiChannels};
 use crate::tui::state::AppState;
 use crate::tui::terminal::TerminalGuard;
+
+pub(crate) use crate::tui::terminal::emergency_restore as restore_terminal_for_signal;
 
 /// Start the TUI, run the event loop, record the session end, and restore the
 /// terminal on exit.
