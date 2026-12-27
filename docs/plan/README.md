@@ -42,6 +42,7 @@ Detailed guides and status for each sub-phase live under `subphases/<phase-folde
 | Sub-phase | Doc | Status |
 | --- | --- | --- |
 | 0.1 | `subphases/00-workspace-foundation/0.1-cargo-workspace-scaffold.md` | Done |
+| 0.2 | `subphases/00-workspace-foundation/0.2-sqlite-schema.md` | Done |
 
 ## Milestones
 
