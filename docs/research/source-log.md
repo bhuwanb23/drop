@@ -30,3 +30,4 @@ Where each pasted response was stored. Split by category per `PROCESS.md`.
 | 24 | Sub-phase 0.2 guide: SQLite schema, PRAGMAs, 25 base tables + 2 FTS5, indices, triggers, init and versioning | `plan/subphases/00-workspace-foundation/0.2-sqlite-schema.md`; code: `crates/agent-core/src/db/` |
 | 25 | Sub-phase 0.3 guide: config system, 9 sections, 66 fields, layered resolution, validation, `agent config init` | `plan/subphases/00-workspace-foundation/0.3-config-system.md`; code: `crates/agent-core/src/config/` |
 | 26 | Sub-phase 0.4 guide: shared types, 11 groups, identifiers, string forms, unified `AgentError`, serialization | `plan/subphases/00-workspace-foundation/0.4-shared-types.md`; code: `crates/agent-core/src/types/` |
+| 27 | Sub-phase 0.5 guide: CLI skeleton, clap 4 commands, global flags, exit codes 0-5, signals, stubs, real config/session/index checks | `plan/subphases/00-workspace-foundation/0.5-cli-skeleton.md`; code: `crates/agent-cli/` |

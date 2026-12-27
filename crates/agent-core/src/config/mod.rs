@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 mod budget;
 mod env;
@@ -45,7 +45,7 @@ pub use verification::VerificationConfig;
 pub const DEFAULT_CONFIG_REL_PATH: &str = ".agent/config.toml";
 
 /// Root config: one field per TOML section.
-#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub ollama: OllamaConfig,

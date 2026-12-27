@@ -70,10 +70,12 @@ git2         = { version = "0.18", features = ["vendored-openssl"] }
 chromiumoxide = "0.7"
 
 # ─── HTTP / NETWORK ──────────────────────────────────────────────────────────
-reqwest      = { version = "0.12", features = ["json", "stream"] }
+reqwest      = { version = "0.12", features = ["json", "stream", "blocking"] }
 
 # ─── CLI / TUI ───────────────────────────────────────────────────────────────
 clap         = { version = "4",    features = ["derive", "env"] }
+clap_complete = "4"
+ctrlc        = { version = "3",    features = ["termination"] }
 ratatui      = "0.26"
 crossterm    = "0.27"
 owo-colors   = "4"

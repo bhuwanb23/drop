@@ -1,78 +1,141 @@
-use std::io::{self, Write};
-use std::path::Path;
 use std::process::ExitCode;
 
-use agent_core::config;
+use agent_core::types::AgentError;
+use clap::Parser;
+
+mod cli;
+mod commands;
+mod output;
+mod signals;
+
+use cli::{Cli, Command};
+use output::Output;
 
 fn main() -> ExitCode {
-    match run() {
+    let raw_args: Vec<String> = std::env::args().skip(1).collect();
+    if wants_verbose_version(&raw_args) {
+        println!(
+            "agent {} (commit {}, built {})",
+            env!("CARGO_PKG_VERSION"),
+            env!("AGENT_GIT_COMMIT"),
+            env!("AGENT_BUILD_DATE")
+        );
+        return ExitCode::SUCCESS;
+    }
+
+    let mut parsed = Cli::parse();
+    signals::install();
+    parsed.global.apply_env();
+
+    let needs_root = !matches!(parsed.command, Command::Completions(_));
+    if needs_root {
+        if let Err(err) = parsed.global.resolve_root() {
+            let output = Output::from_global(&parsed.global);
+            report_error(&err, &output);
+            return exit_code(&err);
+        }
+    }
+
+    let output = Output::from_global(&parsed.global);
+    match cli::dispatch(parsed) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("agent: {e}");
-            ExitCode::FAILURE
+        Err(err) => {
+            report_error(&err, &output);
+            exit_code(&err)
         }
     }
 }
 
-fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let cwd = std::env::current_dir()?;
-    let args: Vec<String> = std::env::args().skip(1).collect();
-
-    if args.first().map(String::as_str) == Some("config")
-        && args.get(1).map(String::as_str) == Some("init")
-    {
-        return run_config_init(&cwd);
+fn wants_verbose_version(args: &[String]) -> bool {
+    let has_version = args.iter().any(|a| a == "--version" || a == "-V");
+    if !has_version {
+        return false;
     }
-
-    let root = config::find_project_root(&cwd).ok_or(
-        "No git repository found. Run `git init` to initialize one, or navigate to an existing repository.",
-    )?;
-
-    let loaded = config::load_project(&root, cfg!(feature = "browser"), config::axe_in_path())?;
-    for w in &loaded.warnings {
-        eprintln!("warning: {w}");
-    }
-    println!(
-        "agent: config loaded (source: {})",
-        loaded
-            .config_path
-            .as_ref()
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "defaults".into())
-    );
-
-    let (_conn, path) = agent_core::db::open_project(&root)?;
-    println!("agent: database ready at {}", path.display());
-    Ok(())
+    let verbose_flag = args.iter().any(|a| a == "--verbose" || a == "-v");
+    let env_verbose = std::env::var("AGENT_VERBOSE")
+        .map(|v| !v.is_empty())
+        .unwrap_or(false);
+    verbose_flag || env_verbose
 }
 
-fn run_config_init(cwd: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    let root = config::find_project_root(cwd).ok_or(
-        "No git repository found. Run `git init` to initialize one, or navigate to an existing repository.",
-    )?;
-    let path = root.join(config::DEFAULT_CONFIG_REL_PATH);
-    let mut overwrite = false;
-    if path.exists() {
-        print!("Config file already exists. Overwrite? (y/N) ");
-        io::stdout().flush()?;
-        let mut answer = String::new();
-        io::stdin().read_line(&mut answer)?;
-        overwrite = matches!(answer.trim().to_lowercase().as_str(), "y" | "yes");
-        if !overwrite {
-            println!("agent: cancelled; existing config kept");
-            return Ok(());
-        }
+fn exit_code(err: &AgentError) -> ExitCode {
+    match err {
+        AgentError::Budget { .. } | AgentError::Infeasible { .. } => ExitCode::from(3),
+        AgentError::Interrupted { .. } => ExitCode::from(4),
+        AgentError::Internal { .. } => ExitCode::from(5),
+        _ => ExitCode::from(1),
     }
+}
 
-    let (path, models, ecosystems) = config::init_config_file(&root, overwrite)?;
-    println!("agent: wrote {}", path.display());
-    if models.is_empty() {
-        println!("agent: Ollama not reachable; model tiers will auto-detect at startup");
-    } else {
-        println!("agent: detected Ollama models: {}", models.join(", "));
+fn report_error(err: &AgentError, _output: &Output) {
+    match err {
+        AgentError::Config { message, field } => match field {
+            Some(field) => eprintln!("Configuration error in [{field}]: {message}"),
+            None => eprintln!("Configuration error: {message}"),
+        },
+        AgentError::Database { message, query } => {
+            eprintln!("Database error: {message}");
+            if _output.verbose {
+                if let Some(q) = query {
+                    eprintln!("  query: {q}");
+                }
+            }
+        }
+        AgentError::Ollama {
+            message,
+            model,
+            status_code,
+        } => {
+            eprintln!("Ollama error: {message}");
+            if *status_code == Some(404) {
+                if let Some(model) = model {
+                    eprintln!(
+                        "Model '{model}' not found. Run 'agent config check-ollama' to see available models."
+                    );
+                }
+            } else if message.to_lowercase().contains("connection refused")
+                && !message.to_lowercase().contains("ollama serve")
+            {
+                eprintln!("Cannot reach Ollama. Is Ollama running? Start it with: ollama serve");
+            }
+        }
+        AgentError::Budget {
+            state,
+            tokens_used,
+            budget,
+        } => {
+            eprintln!("Task halted: budget {state} ({tokens_used}/{budget} tokens).");
+            eprintln!("A checkpoint was saved. Resume with: agent session resume <session-id>");
+        }
+        AgentError::Infeasible { declaration } => {
+            eprintln!("┌──────────────────────────────────────────────────────────┐");
+            eprintln!("│ Task declared infeasible                                 │");
+            eprintln!("└──────────────────────────────────────────────────────────┘");
+            eprintln!("Category: {}", declaration.category);
+            eprintln!("Confidence: {:?}", declaration.confidence);
+            eprintln!("Constraint: {}", declaration.specific_constraint);
+            eprintln!(
+                "What would make it feasible: {}",
+                declaration.what_would_make_feasible
+            );
+            eprintln!("Declared at turn: {}", declaration.declared_at_turn);
+        }
+        AgentError::Interrupted { checkpoint_exists } => {
+            eprintln!("Session interrupted by user.");
+            if *checkpoint_exists {
+                eprintln!("Resume with: agent session resume <session-id>");
+            }
+        }
+        AgentError::Internal { message, context } => {
+            eprintln!("Internal error: {message}");
+            if let Some(ctx) = context {
+                eprintln!("Context: {ctx}");
+            }
+            eprintln!("This is a bug. Please report it at: https://github.com/agent/issues");
+            if _output.verbose {
+                eprintln!("{err:?}");
+            }
+        }
+        other => eprintln!("{other}"),
     }
-    if !ecosystems.is_empty() {
-        println!("agent: detected ecosystems: {}", ecosystems.join(", "));
-    }
-    Ok(())
 }

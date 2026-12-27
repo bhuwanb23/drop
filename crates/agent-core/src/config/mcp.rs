@@ -35,7 +35,7 @@ impl<'de> Deserialize<'de> for McpTransport {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct McpConfig {
     pub enabled: bool,
