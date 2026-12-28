@@ -65,6 +65,12 @@ pub trait EmbeddingProvider: Send + Sync {
     /// Embed a batch of texts. Callers chunk to their batch size; the
     /// returned vectors are unnormalized (normalization happens at write).
     fn embed_batch(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError>;
+    /// Prompt tokens reported by the most recent `embed_batch` call
+    /// (Ollama path); 0 when the backend doesn't report them (2.6
+    /// overhead accounting reads this after each batch).
+    fn last_prompt_tokens(&self) -> u32 {
+        0
+    }
 }
 
 /// Stored model identity for the Ollama provider (prefix usage included).
@@ -115,10 +121,17 @@ pub struct OllamaProvider {
     api_model: String,
     max_retries: u32,
     retry_base_delay_ms: u64,
+    last_prompt_tokens: std::sync::Mutex<u64>,
 }
 
 impl OllamaProvider {
     pub fn from_config(cfg: &OllamaConfig) -> Self {
+        Self::with_model(cfg, cfg.embedding_model.clone())
+    }
+
+    /// Provider for an explicit model name (tier-assignment override,
+    /// sub-phase 2.6); host/retry settings still come from config.
+    pub fn with_model(cfg: &OllamaConfig, model: impl Into<String>) -> Self {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(cfg.timeout_seconds.max(1))))
             .build()
@@ -126,9 +139,10 @@ impl OllamaProvider {
         Self {
             agent,
             host: cfg.host.trim_end_matches('/').to_string(),
-            api_model: cfg.embedding_model.clone(),
+            api_model: model.into(),
             max_retries: cfg.max_retries,
             retry_base_delay_ms: cfg.retry_base_delay_ms,
+            last_prompt_tokens: std::sync::Mutex::new(0),
         }
     }
 
@@ -191,6 +205,12 @@ impl EmbeddingProvider for OllamaProvider {
         true
     }
 
+    fn last_prompt_tokens(&self) -> u32 {
+        self.last_prompt_tokens
+            .lock()
+            .map_or(0, |slot| u32::try_from(*slot).unwrap_or(u32::MAX))
+    }
+
     fn embed_batch(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError> {
         if texts.is_empty() {
             return Ok(Vec::new());
@@ -200,6 +220,14 @@ impl EmbeddingProvider for OllamaProvider {
             "input": texts,
         });
         let value = self.post_json("/api/embed", &body)?;
+        if let Some(tokens) = value
+            .get("prompt_eval_count")
+            .and_then(serde_json::Value::as_u64)
+        {
+            if let Ok(mut slot) = self.last_prompt_tokens.lock() {
+                *slot = tokens;
+            }
+        }
         let arrays = value
             .get("embeddings")
             .and_then(serde_json::Value::as_array)
@@ -1050,6 +1078,33 @@ impl SemanticSearcher {
     /// search unavailable; hybrid search degrades to BM25-only).
     pub fn valid_count(&self) -> usize {
         self.cache.read().map_or(0, |cache| cache.valid_count())
+    }
+
+    /// Reload the cache from the database for this provider's model
+    /// (sub-phase 2.6: after a population pass writes new rows).
+    pub fn refresh(&self, conn: &rusqlite::Connection) -> Result<(), EmbedError> {
+        let cache = EmbeddingCache::load(conn, self.provider.model_name())?;
+        let mut slot = self
+            .cache
+            .write()
+            .map_err(|_| EmbedError::Provider("semantic cache lock poisoned".to_string()))?;
+        *slot = cache;
+        Ok(())
+    }
+
+    /// Apply incremental upserts/deletes to the in-memory cache
+    /// (sub-phase 2.6 updater); DB persistence is the caller's job.
+    pub fn apply_updates(
+        &self,
+        upserts: &[(String, Vec<f32>)],
+        deleted: &[String],
+    ) -> Result<(), EmbedError> {
+        let mut slot = self
+            .cache
+            .write()
+            .map_err(|_| EmbedError::Provider("semantic cache lock poisoned".to_string()))?;
+        slot.apply_updates(upserts, deleted);
+        Ok(())
     }
 }
 

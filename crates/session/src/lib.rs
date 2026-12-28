@@ -4,6 +4,7 @@
 //! probes `/api/version` + `/api/tags` and produces an immutable
 //! [`OllamaState`] held for the session (consumed by model selection in 2.2).
 
+pub mod embedding;
 pub mod ollama;
 pub mod structured_output;
 pub mod toolcall;

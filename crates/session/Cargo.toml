@@ -13,6 +13,7 @@ agent-core = { path = "../agent-core" }
 knowledge = { path = "../knowledge" }
 log.workspace = true
 reqwest.workspace = true
+rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 jsonschema.workspace = true

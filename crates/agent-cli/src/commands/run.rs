@@ -443,6 +443,46 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         loaded.config.phases.plan_max_correction_attempts,
     );
 
+    // Sub-phase 2.6: session embedding client over the knowledge-crate
+    // providers. Construction/population failures degrade to
+    // no-semantic-search, never abort the session. The Phase 3 harness
+    // consumes the client (hybrid search + incremental updates).
+    let embedding_client = match db::open(&_path) {
+        Ok(snapshot_conn) => {
+            match session::embedding::EmbeddingClient::new(
+                &tier_assignment,
+                &loaded.config.ollama,
+                &root.join(".agent/models"),
+                &snapshot_conn,
+                Arc::clone(&tracer),
+                loaded.config.knowledge.embedding_batch_size,
+            ) {
+                Ok(client) => {
+                    let client = Arc::new(client);
+                    client.spawn_population(_path.clone());
+                    log::debug!(
+                        "EmbeddingClient ready: model={} dims={} cache_rebuild={} coverage={:.0}% ({} embedded)",
+                        client.model_name(),
+                        client.dimensions(),
+                        client.cache_needs_rebuild(),
+                        client.coverage() * 100.0,
+                        client.valid_count(),
+                    );
+                    Some(client)
+                }
+                Err(err) => {
+                    log::warn!("embedding client unavailable ({err}); semantic search disabled");
+                    None
+                }
+            }
+        }
+        Err(err) => {
+            log::warn!("embedding client unavailable ({err}); semantic search disabled");
+            None
+        }
+    };
+    let _embedding_client = embedding_client;
+
     // CI mode has no TUI. In an interactive terminal, start the TUI.
     if let Some(channels) = channels {
         crate::tui::run(&task, &session, channels, tracer)

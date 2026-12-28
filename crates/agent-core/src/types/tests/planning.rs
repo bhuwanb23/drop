@@ -23,6 +23,7 @@ fn session_planning_tool_and_code_types_serialize() {
         complexity: Some(TaskComplexity::Simple),
         token_budget: 15_000,
         tokens_used: 0,
+        overhead_tokens: 0,
         total_turns: 0,
         phase_turns: 0,
         tier1_model: "qwen".into(),

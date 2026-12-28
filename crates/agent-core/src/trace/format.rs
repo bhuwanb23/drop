@@ -348,6 +348,21 @@ pub fn format_log(event: &TraceEvent) -> FormattedLog {
             },
             verbose_only: false,
         },
+        TraceEvent::EmbeddingBatchCompleted {
+            batch_size,
+            model_name,
+            prompt_tokens,
+            duration_ms,
+            entities_per_second,
+        } => FormattedLog {
+            tag: LogTag::Info,
+            message: format!(
+                "Embeddings: {batch_size} entities via {model_name} ({prompt_tokens} tokens, {entities_per_second:.0}/s, {duration_ms}ms)"
+            ),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: true,
+        },
     }
 }
 

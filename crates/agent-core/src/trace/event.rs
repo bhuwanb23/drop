@@ -328,6 +328,15 @@ pub enum TraceEvent {
         complexity: Option<TaskComplexity>,
         report_summary: String,
     },
+    /// One embedding batch finished (sub-phase 2.6). Prompt tokens are
+    /// session overhead, not per-task budget.
+    EmbeddingBatchCompleted {
+        batch_size: u32,
+        model_name: String,
+        prompt_tokens: u32,
+        duration_ms: u64,
+        entities_per_second: f32,
+    },
 }
 
 impl TraceEvent {
@@ -360,6 +369,7 @@ impl TraceEvent {
             TraceEvent::TierAssignment { .. } => "TierAssignment",
             TraceEvent::PlanCorrectionAttempt { .. } => "PlanCorrectionAttempt",
             TraceEvent::PlanPhaseCompleted { .. } => "PlanPhaseCompleted",
+            TraceEvent::EmbeddingBatchCompleted { .. } => "EmbeddingBatchCompleted",
         }
     }
 }

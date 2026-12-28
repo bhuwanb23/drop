@@ -429,6 +429,12 @@ fn index_status(root: &std::path::Path, output: &Output) -> Result<(), AgentErro
                     "  Model:           {model_label} ({}-dim{mode_note})",
                     status.dimensions
                 ));
+                let backend = match status.model_name.as_deref() {
+                    Some(knowledge::embed::OLLAMA_STORED_MODEL) => "Ollama",
+                    Some(knowledge::embed::FASTEMBED_STORED_MODEL) => "fastembed (local ONNX)",
+                    _ => "mixed/unknown",
+                };
+                output.line(&format!("  Backend:         {backend}"));
                 output.line(&format!(
                     "  Entities:        {}/{} embedded ({pct:.0}%)",
                     status.embedded, status.total

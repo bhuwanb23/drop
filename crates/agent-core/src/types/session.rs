@@ -17,6 +17,10 @@ pub struct Session {
     pub complexity: Option<TaskComplexity>,
     pub token_budget: u32,
     pub tokens_used: u32,
+    /// Embedding/session-overhead tokens, kept out of the per-task
+    /// budget (sub-phase 2.6); persisted via `flush_overhead`.
+    #[serde(default)]
+    pub overhead_tokens: u32,
     pub total_turns: u32,
     pub phase_turns: u32,
     pub tier1_model: String,

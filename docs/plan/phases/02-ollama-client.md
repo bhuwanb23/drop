@@ -9,10 +9,12 @@ Goal: the agent can talk to Ollama. Model auto-detection, tier choice, streaming
 | 2.3 | `LLMClient` async (tokio) wrapper: phase-routed streaming `/api/chat` with NDJSON assembly, tool-call reassembly, pre-first-token retries with truncated exponential backoff+jitter, ContextOverflow pre-check, token accounting (BudgetTracker + metrics), `MODEL_CALL_STARTED/COMPLETED` traces (schema v16), version-routed `call_embedding` — **Done** ([record](../subphases/02-ollama-client/2.3-llmclient-wrapper.md)) |
 | 2.4 | Tool calling: `Tool` trait + 16 stub tools, session dispatcher (phase scope, arg validation, trace, cache/gate/policy seams), result injector, multi-tool round manager — **Done** ([record](../subphases/02-ollama-client/2.4-tool-calling.md)) |
 | 2.5 | Structured output: schemars-derived `ValidatedEditPlan` schema + Ollama `format` enforcement, 5-check post-hoc validation with auto-corrections, correction protocol (regression + partial recovery), extraction fallback, schema-version tracking (DB v17) — **Done** ([record](../subphases/02-ollama-client/2.5-structured-output.md)) |
-| 2.6 | Embedding client: `nomic-embed-text` via Ollama, batch requests, cache in `entity_embeddings` |
+| 2.6 | Embedding client: session client over the knowledge providers (tier-selected Ollama/fastembed), background population at session start, incremental debounce updater, per-batch trace + session-overhead token accounting (DB v18) — **Done** ([record](../subphases/02-ollama-client/2.6-embedding-client.md)) |
 | 2.7 | Pull on start: if set in config and the model is missing, call `POST /api/pull` and show progress in the TUI |
 
 ## Phase 2 gate
+
+Sub-phases 2.1–2.6 are **Done** (2026-12-28; see records above — 2.7 pull-on-start tracked separately). The bullets below are exercised end-to-end when the Phase 3 harness drives real turns through the completed client stack.
 
 - `agent run "hello"` reaches Ollama, gets a streamed reply, and shows it in the TUI.
 - Tool calls go out and come back with correct results.

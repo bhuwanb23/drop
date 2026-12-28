@@ -151,6 +151,7 @@ pub fn action_type_for(event: &TraceEvent) -> ActionType {
         TraceEvent::TierAssignment { .. } => ActionType::TierAssignment,
         TraceEvent::PlanCorrectionAttempt { .. } => ActionType::PlanCorrectionAttempt,
         TraceEvent::PlanPhaseCompleted { .. } => ActionType::PlanPhaseCompleted,
+        TraceEvent::EmbeddingBatchCompleted { .. } => ActionType::EmbeddingBatchCompleted,
         TraceEvent::SessionStarted { .. } => ActionType::SessionStart,
         TraceEvent::SessionEnded { .. } => ActionType::SessionEnd,
         TraceEvent::UserOverrideRecorded { .. } => ActionType::UserOverride,
