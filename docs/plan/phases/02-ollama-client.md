@@ -14,7 +14,7 @@ Goal: the agent can talk to Ollama. Model auto-detection, tier choice, streaming
 
 ## Phase 2 gate
 
-Sub-phases 2.1–2.7 are **Done** (2026-12-28; see records above) — **Phase 2 is complete**. The bullets below are exercised end-to-end when the Phase 3 harness drives real turns through the completed client stack.
+Sub-phases 2.1–2.7 are **Done** (2026-12-28; see records above) — **Phase 2 is complete**. Checklist verification (2026-12-28): [02-checklist-verification.md](02-checklist-verification.md) — 104 Pass / 18 Fail / 56 Deferred-to-Phase-3 / 7 Gap of 185 applicable boxes; one hard defect (session tier columns unset) recommended for fix before Phase 3. The bullets below are exercised end-to-end when the Phase 3 harness drives real turns through the completed client stack.
 
 - `agent run "hello"` reaches Ollama, gets a streamed reply, and shows it in the TUI.
 - Tool calls go out and come back with correct results.
