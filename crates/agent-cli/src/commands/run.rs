@@ -6,8 +6,11 @@ use std::sync::Arc;
 use agent_core::config;
 use agent_core::db;
 use agent_core::trace::{create_session, TraceEvent, Tracer};
-use agent_core::types::{AgentError, CompletionVerdict, Phase, SessionStatus};
+use agent_core::types::{
+    AgentError, BudgetState, BudgetTracker, CompletionVerdict, Phase, SessionStatus,
+};
 use clap::{Args, ValueEnum};
+use session::ollama::llm::{LLMClient, TokenSinks};
 
 use crate::cli::GlobalArgs;
 use crate::output::Output;
@@ -378,6 +381,33 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         }
     }
 
+    // Sub-phase 2.3: build the session LLMClient (synchronous construction;
+    // the Phase 3 harness will drive calls through it). Token/log sinks
+    // stay detached until TUI wiring lands in Phase 3, and the budget is a
+    // fresh tracker with an effectively-unlimited placeholder budget
+    // (task-budget configuration arrives with LBEA in Phase 8).
+    let budget = Arc::new(std::sync::Mutex::new(BudgetTracker {
+        task_budget: u32::MAX,
+        tokens_used: 0,
+        current_state: BudgetState::Nominal,
+        state_history: Vec::new(),
+        circuit_breaker: Default::default(),
+    }));
+    let llm_client = Arc::new(LLMClient::new(
+        &ollama_state,
+        &tier_assignment,
+        &loaded.config,
+        budget,
+        Arc::clone(&tracer),
+        TokenSinks::default(),
+    ));
+    log::debug!(
+        "LLMClient ready: orient={} plan={} execute={}",
+        llm_client.model_for(Phase::Orient, false),
+        llm_client.model_for(Phase::Plan, false),
+        llm_client.model_for(Phase::Execute, false)
+    );
+
     // CI mode has no TUI. In an interactive terminal, start the TUI.
     if let Some(channels) = channels {
         crate::tui::run(&task, &session, channels, tracer)
@@ -397,6 +427,12 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         if let Err(err) = tracer.record(end_event) {
             output.warn(&format!("unable to write action trace: {err}"));
         }
+        let llm_metrics = llm_client.metrics();
+        log::debug!(
+            "LLMClient metrics at session end: {} calls, {} retries",
+            llm_metrics.total_calls,
+            llm_metrics.total_retries
+        );
         if let Err(err) = tracer.flush() {
             output.warn(&format!("unable to flush action trace: {err}"));
         }

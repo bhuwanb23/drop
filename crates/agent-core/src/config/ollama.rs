@@ -13,6 +13,12 @@ pub struct OllamaConfig {
     pub pull_on_start: bool,
     pub max_retries: u32,
     pub retry_base_delay_ms: u64,
+    /// Sampling temperature for ORIENT/VERIFY calls (0.0-2.0).
+    pub temperature_orient: f32,
+    /// Sampling temperature for PLAN calls (0.0-2.0).
+    pub temperature_plan: f32,
+    /// Sampling temperature for EXECUTE calls (0.0-2.0).
+    pub temperature_execute: f32,
 }
 
 impl Default for OllamaConfig {
@@ -28,6 +34,9 @@ impl Default for OllamaConfig {
             pull_on_start: false,
             max_retries: 3,
             retry_base_delay_ms: 1000,
+            temperature_orient: 0.7,
+            temperature_plan: 0.5,
+            temperature_execute: 0.3,
         }
     }
 }

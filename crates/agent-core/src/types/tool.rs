@@ -49,6 +49,8 @@ pub enum ActionType {
     SessionEnd,
     OllamaHealthCheck,
     TierAssignment,
+    ModelCallStarted,
+    ModelCallCompleted,
 }
 
 str_enum!(ActionType {
@@ -68,6 +70,8 @@ str_enum!(ActionType {
     SessionEnd => "SESSION_END",
     OllamaHealthCheck => "OLLAMA_HEALTH_CHECK",
     TierAssignment => "TIER_ASSIGNMENT",
+    ModelCallStarted => "MODEL_CALL_STARTED",
+    ModelCallCompleted => "MODEL_CALL_COMPLETED",
 });
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

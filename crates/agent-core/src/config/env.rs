@@ -52,6 +52,24 @@ fn apply_ollama(
         "RETRY_BASE_DELAY_MS",
         cfg.ollama.retry_base_delay_ms
     );
+    set_env!(
+        lookup,
+        "OLLAMA",
+        "TEMPERATURE_ORIENT",
+        cfg.ollama.temperature_orient
+    );
+    set_env!(
+        lookup,
+        "OLLAMA",
+        "TEMPERATURE_PLAN",
+        cfg.ollama.temperature_plan
+    );
+    set_env!(
+        lookup,
+        "OLLAMA",
+        "TEMPERATURE_EXECUTE",
+        cfg.ollama.temperature_execute
+    );
     Ok(())
 }
 

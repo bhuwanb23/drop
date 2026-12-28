@@ -52,8 +52,15 @@ fn render_ollama(s: &mut String, config: &Config, detected_models: &[String]) {
     s.push_str(&format!("max_retries = {}\n", o.max_retries));
     s.push_str("# Base delay in ms for exponential backoff (100-30000).\n");
     s.push_str(&format!(
-        "retry_base_delay_ms = {}\n\n",
+        "retry_base_delay_ms = {}\n",
         o.retry_base_delay_ms
+    ));
+    s.push_str("# Sampling temperatures per phase (0.0-2.0; lower = more deterministic).\n");
+    s.push_str(&format!("temperature_orient = {}\n", o.temperature_orient));
+    s.push_str(&format!("temperature_plan = {}\n", o.temperature_plan));
+    s.push_str(&format!(
+        "temperature_execute = {}\n\n",
+        o.temperature_execute
     ));
 }
 

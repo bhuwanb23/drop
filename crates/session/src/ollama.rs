@@ -9,6 +9,7 @@
 
 pub mod check;
 pub mod hardware;
+pub mod llm;
 pub mod messages;
 pub mod tiers;
 

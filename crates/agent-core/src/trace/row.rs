@@ -92,6 +92,14 @@ pub fn build_row(event: &TraceEvent, _current_phase: Phase, _current_turn: u32) 
             row.tokens_this_turn = Some(*tokens_total);
             row.duration_ms = Some(*duration_ms);
         }
+        TraceEvent::ModelCallCompleted {
+            total_tokens,
+            stream_duration_ms,
+            ..
+        } => {
+            row.tokens_this_turn = Some(*total_tokens);
+            row.duration_ms = Some(*stream_duration_ms);
+        }
         TraceEvent::SimCheckRan {
             check_name,
             verdict,
@@ -122,6 +130,8 @@ pub fn action_type_for(event: &TraceEvent) -> ActionType {
         TraceEvent::ToolCalled { .. } => ActionType::ToolCall,
         TraceEvent::ToolResultReceived { .. } => ActionType::ToolResult,
         TraceEvent::ModelResponseReceived { .. } => ActionType::ModelResponse,
+        TraceEvent::ModelCallStarted { .. } => ActionType::ModelCallStarted,
+        TraceEvent::ModelCallCompleted { .. } => ActionType::ModelCallCompleted,
         TraceEvent::SimCheckRan { .. } => ActionType::SimCheck,
         TraceEvent::EilFinding { .. } => ActionType::EilFinding,
         TraceEvent::BardClassification { .. }

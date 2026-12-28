@@ -62,6 +62,7 @@ Detailed guides and status for each sub-phase live under `subphases/<phase-folde
 | 1.12 | `subphases/01-knowledge-layer/1.12-index-rebuild.md` | Done |
 | 2.1 | `subphases/02-ollama-client/2.1-ollama-health-check.md` | Done |
 | 2.2 | `subphases/02-ollama-client/2.2-model-tier-detection.md` | Done |
+| 2.3 | `subphases/02-ollama-client/2.3-llmclient-wrapper.md` | Done |
 
 ## Milestones
 

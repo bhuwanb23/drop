@@ -113,6 +113,57 @@ pub fn format_log(event: &TraceEvent) -> FormattedLog {
                 }
             }
         }
+        TraceEvent::ModelCallStarted {
+            model_name,
+            phase,
+            tool_count,
+            message_count,
+            temperature,
+            max_tokens,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Info,
+            message: format!("model call → {model_name} ({phase:?}, {tool_count} tools)"),
+            full_content: Some(format!(
+                "{message_count} messages, temperature={temperature}, max_tokens={max_tokens:?}"
+            )),
+            severity: Severity::Info,
+            verbose_only: true,
+        },
+        TraceEvent::ModelCallCompleted {
+            done_reason,
+            total_tokens,
+            stream_duration_ms,
+            retry_count,
+            tool_calls_requested,
+            ..
+        } => {
+            let degraded = done_reason == "error" || *retry_count > 0;
+            let mut message = format!(
+                "model call completed: {total_tokens} tokens in {stream_duration_ms}ms ({done_reason})"
+            );
+            if *retry_count > 0 {
+                message.push_str(&format!(" after {retry_count} retries"));
+            }
+            if *tool_calls_requested > 0 {
+                message.push_str(&format!(" — {tool_calls_requested} tool calls"));
+            }
+            FormattedLog {
+                tag: if degraded {
+                    LogTag::Warn
+                } else {
+                    LogTag::Info
+                },
+                message,
+                full_content: None,
+                severity: if degraded {
+                    Severity::Warning
+                } else {
+                    Severity::Info
+                },
+                verbose_only: !degraded,
+            }
+        }
         TraceEvent::SimCheckRan {
             sim_layer,
             check_name,

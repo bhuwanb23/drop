@@ -70,6 +70,17 @@ fn check_ollama(config: &Config, r: &mut ValidationReport) {
         ));
     }
     for (name, val) in [
+        ("temperature_orient", o.temperature_orient),
+        ("temperature_plan", o.temperature_plan),
+        ("temperature_execute", o.temperature_execute),
+    ] {
+        if !(0.0..=2.0).contains(&val) {
+            r.errors.push(format!(
+                "[ollama.{name}] must be between 0.0 and 2.0 (got {val})"
+            ));
+        }
+    }
+    for (name, val) in [
         ("tier1_model", &o.tier1_model),
         ("tier2_model", &o.tier2_model),
         ("tier3_model", &o.tier3_model),
