@@ -79,6 +79,13 @@ fn session_planning_tool_and_code_types_serialize() {
         is_derived_entity: false,
         must_edit: true,
         done: false,
+        qualified_name: "crate::foo".into(),
+        line_start: None,
+        line_end: None,
+        language: None,
+        body_hash: None,
+        is_public: false,
+        knowledge_graph_missing: false,
     };
     let task_plan = TaskPlan {
         plan_id: Uuid::new_v4(),
@@ -115,6 +122,13 @@ fn session_planning_tool_and_code_types_serialize() {
         multi_agent_viable: false,
         complexity: TaskComplexity::Simple,
         token_budget: 15_000,
+        cyclic_groups: vec![],
+        community_span: 1,
+        knowledge_graph_missing_nodes: vec![],
+        constraint_document: None,
+        validation_result: None,
+        plan_quality_score: 0.0,
+        estimated_turns: 3,
     };
     let plan_json = serde_json::to_string(&task_plan_full).unwrap();
     let plan_back: TaskPlanFull = serde_json::from_str(&plan_json).unwrap();

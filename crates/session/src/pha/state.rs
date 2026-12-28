@@ -9,7 +9,10 @@ use std::sync::Arc;
 
 use agent_core::config::PhasesConfig;
 use agent_core::trace::Tracer;
-use agent_core::types::{Phase, SessionId, TaskPlan, ValidatedEditPlan};
+use agent_core::types::{
+    ConstraintDocument, Phase, SessionId, TaskPlan, TaskPlanFull, ValidatedEditPlan,
+    ValidationResult,
+};
 use chrono::{DateTime, Utc};
 
 use crate::ollama::tiers::TierAssignment;
@@ -162,6 +165,19 @@ pub struct OrientPhaseState {
     pub violation_count: u32,
 }
 
+/// PLAN-A/B/C step machine position (sub-phase 3.5). Simple tasks
+/// run `Combined` (A+B+C in one call); Moderate runs A+B in the
+/// first PLAN turn then C; Complex runs A, B, C on separate turns.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PlanStep {
+    #[default]
+    Combined,
+    A,
+    B,
+    C,
+    Done,
+}
+
 /// PLAN-phase state: the validated plan being built.
 #[derive(Debug, Clone, Default)]
 pub struct PlanPhaseState {
@@ -171,6 +187,22 @@ pub struct PlanPhaseState {
     pub structured_attempts: u32,
     /// Correction attempts consumed by the last structured call.
     pub correction_attempts: u32,
+    /// TDG-builder output (sub-phase 3.5); EXECUTE reads this.
+    pub task_plan_full: Option<TaskPlanFull>,
+    /// PLAN-A constraint document (persisted + EXECUTE-injected).
+    pub constraint_document: Option<ConstraintDocument>,
+    /// PLAN-B verdict (advisory).
+    pub validation_result: Option<ValidationResult>,
+    /// Current A/B/C step (initialized from TaskPlan complexity).
+    pub plan_step: PlanStep,
+    /// True once the protocol step was initialized this session.
+    pub protocol_started: bool,
+    /// DFPEP entity list (PLAN-B input / approved-list fallback).
+    pub dfpep_entity_list: Vec<String>,
+    /// Approved entity list merged from PLAN-B into PLAN-C input.
+    pub approved_entity_list: Vec<String>,
+    /// Sum of PLAN model-call tokens (trace accounting).
+    pub plan_tokens_total: u32,
 }
 
 /// EXECUTE-phase state: TDG progression bookkeeping.

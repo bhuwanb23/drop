@@ -15,11 +15,12 @@ use tools::ToolContext;
 use crate::ollama::llm::{ChatMessage, LLMClient};
 use crate::toolcall::{run_turn, Dispatcher};
 
-use super::context::{assemble, build_plan_request, BudgetPin};
+use super::context::{assemble, BudgetPin};
 use super::extract::{fallback_task_plan, quality_score};
 use super::orient;
-use super::plan_store::{compute_dfpep, maybe_checkpoint, store_plan};
-use super::runners::{run_plan_turn, scan_new_messages};
+use super::plan_store::{compute_dfpep, maybe_checkpoint};
+use super::plan_turn;
+use super::runners::scan_new_messages;
 use super::state::{PhaseStateMachine, TransitionReason};
 use super::transitions::{
     budget_pct, execute_transition, finalize_current_phase, persist_turn_counters,
@@ -163,36 +164,17 @@ pub async fn run_session(
         // Steps 5-7: execute the turn and check transitions.
         let turn_failed = match phase {
             Phase::Plan => {
-                let request = build_plan_request(state, assembled);
-                state.plan_state.structured_attempts += 1;
-                match run_plan_turn(client, request, params.plan_max_corrections).await {
-                    Ok(outcome) => {
-                        state.record_tokens(phase, outcome.tokens);
-                        state.plan_state.correction_attempts = outcome.corrections;
-                        match outcome.plan {
-                            Some(plan) => {
-                                state.plan_state.validated_edit_plan = Some(plan);
-                                let store_failed =
-                                    state.plan_state.validated_edit_plan.as_ref().is_none_or(
-                                        |stored| store_plan(conn, state, stored).is_err(),
-                                    );
-                                if store_failed {
-                                    true
-                                } else {
-                                    execute_transition(
-                                        state,
-                                        Phase::Execute,
-                                        TransitionReason::NaturalCompletion,
-                                        conn,
-                                    )
-                                    .is_err()
-                                }
-                            }
-                            None => false, // retry next PLAN turn / limit handling
-                        }
-                    }
-                    Err(_error) => true,
-                }
+                plan_turn::run_plan_turn(
+                    state,
+                    conn,
+                    client,
+                    &assembled,
+                    plan_dfpep.as_deref(),
+                    budget,
+                    turn_number,
+                    params,
+                )
+                .await
             }
             Phase::Orient => {
                 orient::run_orient_turn(

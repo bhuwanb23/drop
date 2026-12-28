@@ -14,8 +14,8 @@ use uuid::Uuid;
 use crate::types::{
     BudgetState, CircuitTripState, CompletionVerdict, EosbRerunResult, EosbTriggerType,
     EsceConfidence, EsceLayer, ExtractionStrategy, FailureClass, GdesFinding,
-    ImpossibilityDeclaration, Phase, SessionStatus, Severity, TaskComplexity, TaskPlan, TestStatus,
-    TigFinding, TigOverallVerdict,
+    ImpossibilityDeclaration, Phase, SessionStatus, Severity, TaskComplexity, TaskPlan,
+    TaskPlanFull, TestStatus, TigFinding, TigOverallVerdict,
 };
 
 macro_rules! simple_enum {
@@ -232,6 +232,45 @@ pub enum TraceEvent {
         total_tool_calls: u32,
         forced_completion: bool,
     },
+    /// A PLAN-A/B/C step began (sub-phase 3.5); step 1/2/3 = A/B/C.
+    PlanStepStarted {
+        step: u8,
+        turn_number: u8,
+        tokens_so_far: u32,
+    },
+    /// PLAN-A finished extracting constraints (3.5).
+    PlanAConstraintsExtracted {
+        constraint_count: u32,
+        constraint_types: Vec<String>,
+        tokens_used: u32,
+    },
+    /// PLAN-B validation verdict (3.5; advisory, never blocks).
+    PlanBValidationResult {
+        passed: bool,
+        violation_count: u32,
+        approved_entity_count: u32,
+        tokens_used: u32,
+    },
+    /// PLAN-C structured call outcome (3.5).
+    PlanCStructuredOutputResult {
+        success: bool,
+        correction_attempts: u32,
+        extraction_used: bool,
+        node_count: u32,
+        edge_count: u32,
+        tokens_used: u32,
+    },
+    /// PLAN phase completed with its TaskPlanFull artifact (3.5).
+    PlanComplete {
+        task_plan_full: Box<TaskPlanFull>,
+        complexity: TaskComplexity,
+        node_count: u32,
+        parallel_group_count: u32,
+        multi_agent_viable: bool,
+        total_turns: u8,
+        total_tokens: u32,
+        plan_quality_score: f32,
+    },
     CompactionRan {
         trigger_reason: CompactionTrigger,
         tokens_before: u32,
@@ -392,6 +431,11 @@ impl TraceEvent {
             TraceEvent::OrientTurnStarted { .. } => "OrientTurnStarted",
             TraceEvent::OrientExtractionAttempted { .. } => "OrientExtractionAttempted",
             TraceEvent::OrientComplete { .. } => "OrientComplete",
+            TraceEvent::PlanStepStarted { .. } => "PlanStepStarted",
+            TraceEvent::PlanAConstraintsExtracted { .. } => "PlanAConstraintsExtracted",
+            TraceEvent::PlanBValidationResult { .. } => "PlanBValidationResult",
+            TraceEvent::PlanCStructuredOutputResult { .. } => "PlanCStructuredOutputResult",
+            TraceEvent::PlanComplete { .. } => "PlanComplete",
             TraceEvent::CompactionRan { .. } => "CompactionRan",
             TraceEvent::CheckpointSaved { .. } => "CheckpointSaved",
             TraceEvent::ImpossibilityDeclared { .. } => "ImpossibilityDeclared",

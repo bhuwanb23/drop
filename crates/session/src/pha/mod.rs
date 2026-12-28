@@ -24,9 +24,13 @@ pub mod extract;
 pub mod heuristic;
 pub mod r#loop;
 pub mod orient;
+pub mod plan;
 pub mod plan_store;
+pub mod plan_turn;
 pub mod runners;
 pub mod state;
+pub mod tdg;
+pub mod tdg_topo;
 pub mod transitions;
 
 pub use state::{PhaseRecord, PhaseStateMachine, TransitionReason};

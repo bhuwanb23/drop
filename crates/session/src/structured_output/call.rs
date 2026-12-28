@@ -23,7 +23,9 @@ use super::correct::{build_correction_prompt, error_strings, is_regression};
 use super::extract::extract_plan;
 use super::prompt::{plan_system_prompt, FewShotPolicy};
 use super::schema::{compressed_schema, schema_mode_supported};
-use super::validate::{partial_recovery, validate_plan, QualifiedNameChecker, ValidationReport};
+use super::validate::{
+    partial_recovery, validate_plan, PartialPlan, QualifiedNameChecker, ValidationReport,
+};
 
 /// Default PLAN context window when the request carries none (mirrors
 /// `config.phases.plan_context_tokens`; the client stores only the
@@ -89,8 +91,7 @@ fn synthetic_parse_report() -> ValidationReport {
 }
 
 /// Ensure the structured-output instructions ride on a system message.
-fn inject_system_prompt(messages: &mut Vec<ChatMessage>, include_example: bool) {
-    let instructions = plan_system_prompt(include_example);
+fn inject_system_prompt(messages: &mut Vec<ChatMessage>, instructions: &str) {
     if let Some(system) = messages.iter_mut().find(|m| m.role == Role::System) {
         system.content = format!("{}\n\n{instructions}", system.content);
     } else {
@@ -186,19 +187,33 @@ async fn post_once(
     }
 }
 
-/// Run a structured PLAN call: initial constrained generation, then up
-/// to `opts.max_corrections` targeted corrections (stopping early on
-/// error-count regression), then the extraction fallback.
-pub async fn call_complete_structured(
+/// Generic structured call (sub-phase 3.5): initial constrained
+/// generation under `schema`, then up to `opts.max_corrections`
+/// targeted corrections (stopping early on error-count
+/// regression), then the `extract` fallback. `validate` maps a
+/// parsed JSON value to (report, corrected value); `partial`
+/// recovers a partial view for correction prompts. The PLAN-C
+/// entry point below is a thin wrapper preserving the pre-3.5
+/// signature and trace behavior.
+#[allow(clippy::too_many_arguments)]
+pub async fn call_complete_structured_generic<T>(
     client: &Arc<LLMClient>,
     request: ModelRequest,
     opts: &StructuredCallOptions<'_>,
-) -> Result<StructuredResponse<ValidatedEditPlan>, LLMError> {
+    schema: Value,
+    instructions: String,
+    validate: &(dyn Fn(&Value) -> (ValidationReport, Option<Value>) + Send + Sync),
+    extract: &(dyn Fn(&str) -> Option<T> + Send + Sync),
+    partial: &(dyn Fn(&Value) -> Option<PartialPlan> + Send + Sync),
+) -> Result<StructuredResponse<T>, LLMError>
+where
+    T: serde::de::DeserializeOwned,
+{
     let model = client.model_for(request.phase, request.prefer_reasoning);
     let temperature = request.temperature.unwrap_or(0.1);
     let timeout_secs = client.ollama_config().timeout_seconds.max(60);
     let format = if schema_mode_supported(client.version_tuple()) {
-        compressed_schema().clone()
+        schema
     } else {
         json!("json")
     };
@@ -207,7 +222,7 @@ pub async fn call_complete_structured(
         .unwrap_or(DEFAULT_PLAN_CONTEXT_TOKENS);
 
     let mut messages = request.messages.clone();
-    inject_system_prompt(&mut messages, opts.few_shot.include_example());
+    inject_system_prompt(&mut messages, &instructions);
 
     let tracer = client.tracer();
     let mut total_prompt_tokens: u32 = 0;
@@ -297,10 +312,7 @@ pub async fn call_complete_structured(
         let candidate = strip_think(&outcome.raw);
         let (report, corrected): (ValidationReport, Option<Value>) =
             match serde_json::from_str::<Value>(candidate) {
-                Ok(value) => {
-                    let (report, corrected) = validate_plan(&value, opts.name_checker);
-                    (report, Some(corrected))
-                }
+                Ok(value) => validate(&value),
                 Err(_) => (synthetic_parse_report(), None),
             };
         let current_errors = report.blocking_error_count();
@@ -317,34 +329,23 @@ pub async fn call_complete_structured(
         }
 
         if report.passed {
-            let plan: ValidatedEditPlan = match corrected {
-                Some(value) => serde_json::from_value(value).map_err(|err| LLMError::Internal {
-                    message: format!("validated plan failed to deserialize: {err}"),
-                })?,
-                None => {
-                    return Err(LLMError::Internal {
-                        message: "validation passed without a value".to_string(),
-                    });
-                }
-            };
-            let _ = tracer.record(TraceEvent::PlanPhaseCompleted {
-                passed: true,
-                correction_attempts: corrections,
-                extraction_used: false,
-                node_count: u32::try_from(plan.nodes.len()).unwrap_or(u32::MAX),
-                complexity: Some(plan.complexity),
-                report_summary: report.summary(),
-            });
-            return Ok(StructuredResponse {
-                value: Some(plan),
-                raw_json: outcome.raw,
-                validation_report: report,
-                correction_attempts: corrections,
-                extraction_used: false,
-                model_name: model,
-                prompt_tokens: total_prompt_tokens,
-                completion_tokens: total_completion_tokens,
-            });
+            let parsed: Option<T> = corrected
+                .as_ref()
+                .and_then(|value| serde_json::from_value(value.clone()).ok());
+            if let Some(plan) = parsed {
+                return Ok(StructuredResponse {
+                    value: Some(plan),
+                    raw_json: outcome.raw,
+                    validation_report: report,
+                    correction_attempts: corrections,
+                    extraction_used: false,
+                    model_name: model,
+                    prompt_tokens: total_prompt_tokens,
+                    completion_tokens: total_completion_tokens,
+                });
+            }
+            // Passed validation but not deserializable into T: fall
+            // through to the correction loop below.
         }
 
         let regressed =
@@ -355,33 +356,20 @@ pub async fn call_complete_structured(
             break 'outer;
         }
 
-        let partial = corrected.as_ref().map(partial_recovery);
-        let prompt = build_correction_prompt(&report, partial.as_ref());
+        let partial_plan = corrected.as_ref().and_then(partial);
+        let prompt = build_correction_prompt(&report, partial_plan.as_ref());
         messages.push(ChatMessage::assistant(outcome.raw.clone()));
         messages.push(ChatMessage::user(prompt));
         corrections += 1;
     }
 
     // Escalation: extraction fallback on the last raw output.
-    let (value, extraction_used) = match extract_plan(&last_raw) {
+    let (value, extraction_used) = match extract(&last_raw) {
         Some(plan) => (Some(plan), true),
         None => (None, false),
     };
-    let _ = tracer.record(TraceEvent::PlanPhaseCompleted {
-        passed: false,
-        correction_attempts: corrections,
-        extraction_used,
-        node_count: value.as_ref().map_or(0, |plan| {
-            u32::try_from(plan.nodes.len()).unwrap_or(u32::MAX)
-        }),
-        complexity: value.as_ref().map(|plan| plan.complexity),
-        report_summary: last_report.summary(),
-    });
     if extraction_used {
-        log::warn!(
-            "structured output recovered via extraction fallback ({} nodes)",
-            value.as_ref().map_or(0, |plan| plan.nodes.len())
-        );
+        log::warn!("structured output recovered via extraction fallback");
     }
     Ok(StructuredResponse {
         value,
@@ -393,4 +381,41 @@ pub async fn call_complete_structured(
         prompt_tokens: total_prompt_tokens,
         completion_tokens: total_completion_tokens,
     })
+}
+
+/// PLAN-C entry point (pre-3.5 signature preserved): runs the
+/// generic core with the ValidatedEditPlan schema, validating via
+/// the 2.5 post-hoc checker, and emits the legacy
+/// `PlanPhaseCompleted` trace for both outcomes.
+pub async fn call_complete_structured(
+    client: &Arc<LLMClient>,
+    request: ModelRequest,
+    opts: &StructuredCallOptions<'_>,
+) -> Result<StructuredResponse<ValidatedEditPlan>, LLMError> {
+    let tracer = client.tracer();
+    let response = call_complete_structured_generic(
+        client,
+        request,
+        opts,
+        compressed_schema().clone(),
+        plan_system_prompt(opts.few_shot.include_example()),
+        &|value| {
+            let (report, corrected) = validate_plan(value, opts.name_checker);
+            (report, Some(corrected))
+        },
+        &extract_plan,
+        &|value| Some(partial_recovery(value)),
+    )
+    .await?;
+    let _ = tracer.record(TraceEvent::PlanPhaseCompleted {
+        passed: response.value.is_some() && !response.extraction_used,
+        correction_attempts: response.correction_attempts,
+        extraction_used: response.extraction_used,
+        node_count: response.value.as_ref().map_or(0, |plan| {
+            u32::try_from(plan.nodes.len()).unwrap_or(u32::MAX)
+        }),
+        complexity: response.value.as_ref().map(|plan| plan.complexity),
+        report_summary: response.validation_report.summary(),
+    });
+    Ok(response)
 }

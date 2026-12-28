@@ -43,3 +43,42 @@ Dependency analysis (DFPEP result):
 {DFPEP_RESULT_JSON}
 
 Produce the ValidatedEditPlan. Output only the JSON object.";
+
+/// PLAN-A step instructions (sub-phase 3.5), appended to the system
+/// prompt for the constraints-extraction structured call.
+pub const PLAN_A_STEP: &str = "PLAN STEP A — Extract constraints.\n\n\
+Before designing the edit plan, identify all constraints that must hold after the change.\n\
+For each constraint note: its type (scope, type_contract, business_rule, \
+style_convention, process_rule, or security_rule), the specific invariant, \
+and where you found evidence of it (code comment, test assertion, function signature).\n\
+Output a constraints list as JSON: \
+{\"constraints\": [{\"constraint_type\": \"type_contract\", \"description\": \"...\", \"evidence\": \"...\"}]}.\n\
+After the constraints list, stop. Do not propose the edit plan yet. Output only the JSON object.";
+
+/// PLAN-B step instructions (3.5); `{DFPEP_ENTITY_LIST}` is filled
+/// by the step runner before the call.
+pub const PLAN_B_STEP: &str = "PLAN STEP B — Validate the approach.\n\n\
+The proposed approach is: edit these entities in this order:\n{DFPEP_ENTITY_LIST}\n\n\
+For each constraint from Step A (given in the preceding user message): does editing \
+these entities in this order preserve the constraint? If not, what must be added \
+to or changed in the approach?\n\
+Output validation results as JSON: {\"validation_passed\": bool, \"violations\": \
+[{\"constraint_type\": \"...\", \"constraint_description\": \"...\", \"violation\": \"...\", \
+\"required_correction\": \"...\"}], \"approved_approach\": {\"entity_list\": [...], \"notes\": [...]}}.\n\
+After the validation output, stop. Output only the JSON object.";
+
+/// PLAN-C instruction (3.5), sent as a user message before the
+/// structured call; markers filled by the step runner.
+pub const PLAN_C_STEP: &str = "PLAN STEP C — Produce the ValidatedEditPlan.\n\n\
+Approved entity list: {APPROVED_ENTITY_LIST}\n\
+Constraints to satisfy:\n{CONSTRAINT_SUMMARY}\n\n\
+For each entity, create one TDG node. Add DependsOn edges where one entity must \
+be edited before another. Place independent entities in the same parallel_group.\n\
+Output only the ValidatedEditPlan JSON object. No text before or after.";
+
+/// Simple-task combined step (3.5): A+B+C in one interaction.
+pub const PLAN_COMBINED_STEP: &str = "Produce the ValidatedEditPlan directly \
+(constraints and approach validation are implicit in this single step): first \
+silently check the change against obvious constraints — type signatures callers \
+depend on, business rules in comments/tests, security invariants — then output \
+the ValidatedEditPlan JSON object. No text before or after.";

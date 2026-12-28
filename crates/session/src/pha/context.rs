@@ -128,11 +128,16 @@ fn transition_header(state: &PhaseStateMachine) -> String {
         .task_plan
         .as_ref()
         .map_or(0, |plan| plan.target_entities.len());
-    let nodes = state
-        .plan_state
-        .validated_edit_plan
-        .as_ref()
-        .map_or(0, |plan| plan.nodes.len());
+    let nodes = state.plan_state.task_plan_full.as_ref().map_or_else(
+        || {
+            state
+                .plan_state
+                .validated_edit_plan
+                .as_ref()
+                .map_or(0, |plan| plan.nodes.len())
+        },
+        |full| full.nodes.len(),
+    );
     format!(
         "ORIENT complete ({} turns): identified {entities} entities.\n\
          PLAN complete ({} turns): ValidatedEditPlan ready, {nodes} nodes.\n\n",
@@ -142,57 +147,117 @@ fn transition_header(state: &PhaseStateMachine) -> String {
 }
 
 fn execute_task_context(state: &PhaseStateMachine) -> String {
-    let (summary, order_list, current_desc, current_file, current_change, current_tests) =
-        match &state.plan_state.validated_edit_plan {
-            Some(plan) => {
-                let mut summary = String::new();
-                for node_id in &plan.topological_order {
-                    if let Some(node) = plan.nodes.iter().find(|n| n.node_id == *node_id) {
-                        summary.push_str(&format!(
-                            "- {} — {}\n",
-                            node.qualified_name, node.change_description
-                        ));
-                    }
+    let (summary, order_list, current_desc, current_file, current_change, current_tests) = match (
+        &state.plan_state.task_plan_full,
+        &state.plan_state.validated_edit_plan,
+    ) {
+        (Some(full), _) => {
+            let mut summary = String::new();
+            for node_id in &full.topological_order {
+                if let Some(node) = full.nodes.iter().find(|n| n.node_id == *node_id) {
+                    summary.push_str(&format!(
+                        "{}: {} ({:?}) — {}\n",
+                        node.node_id.0,
+                        node.qualified_name,
+                        node.change_type,
+                        node.change_description
+                    ));
                 }
-                let order_list = plan
-                    .topological_order
-                    .iter()
-                    .map(u32::to_string)
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let current = plan
-                    .topological_order
-                    .get(state.execute_state.current_node_index)
-                    .and_then(|id| plan.nodes.iter().find(|n| n.node_id == *id));
-                let (desc, file, change, tests) = match current {
-                    Some(node) => (
-                        node.qualified_name.clone(),
-                        node.file_path.clone(),
-                        node.change_description.clone(),
-                        if node.covering_tests.is_empty() {
-                            "(none listed)".to_string()
-                        } else {
-                            node.covering_tests.join(", ")
-                        },
-                    ),
-                    None => (
-                        "(none)".to_string(),
-                        "-".to_string(),
-                        "-".to_string(),
-                        "(none listed)".to_string(),
-                    ),
-                };
-                (summary, order_list, desc, file, change, tests)
             }
-            None => (
-                "(no ValidatedEditPlan stored)".to_string(),
-                "(empty)".to_string(),
-                "(none)".to_string(),
-                "-".to_string(),
-                "-".to_string(),
-                "(none listed)".to_string(),
-            ),
-        };
+            let order_list = full
+                .parallel_groups
+                .iter()
+                .map(|group| {
+                    if group.len() == 1 {
+                        group
+                            .first()
+                            .map_or_else(String::new, |id| id.0.to_string())
+                    } else {
+                        format!(
+                            "[{}]",
+                            group
+                                .iter()
+                                .map(|id| id.0.to_string())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        )
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(" → ");
+            let current = full
+                .topological_order
+                .get(state.execute_state.current_node_index)
+                .and_then(|id| full.nodes.iter().find(|n| n.node_id == *id));
+            let (desc, file, change, tests) = match current {
+                Some(node) => (
+                    node.qualified_name.clone(),
+                    node.file_path.display().to_string(),
+                    node.change_description.clone(),
+                    if node.covering_tests.is_empty() {
+                        "(none listed)".to_string()
+                    } else {
+                        node.covering_tests.join(", ")
+                    },
+                ),
+                None => (
+                    "(none)".to_string(),
+                    "-".to_string(),
+                    "-".to_string(),
+                    "(none listed)".to_string(),
+                ),
+            };
+            (summary, order_list, desc, file, change, tests)
+        }
+        (None, Some(plan)) => {
+            let mut summary = String::new();
+            for node_id in &plan.topological_order {
+                if let Some(node) = plan.nodes.iter().find(|n| n.node_id == *node_id) {
+                    summary.push_str(&format!(
+                        "- {} — {}\n",
+                        node.qualified_name, node.change_description
+                    ));
+                }
+            }
+            let order_list = plan
+                .topological_order
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", ");
+            let current = plan
+                .topological_order
+                .get(state.execute_state.current_node_index)
+                .and_then(|id| plan.nodes.iter().find(|n| n.node_id == *id));
+            let (desc, file, change, tests) = match current {
+                Some(node) => (
+                    node.qualified_name.clone(),
+                    node.file_path.clone(),
+                    node.change_description.clone(),
+                    if node.covering_tests.is_empty() {
+                        "(none listed)".to_string()
+                    } else {
+                        node.covering_tests.join(", ")
+                    },
+                ),
+                None => (
+                    "(none)".to_string(),
+                    "-".to_string(),
+                    "-".to_string(),
+                    "(none listed)".to_string(),
+                ),
+            };
+            (summary, order_list, desc, file, change, tests)
+        }
+        (None, None) => (
+            "(no ValidatedEditPlan stored)".to_string(),
+            "(empty)".to_string(),
+            "(none)".to_string(),
+            "-".to_string(),
+            "-".to_string(),
+            "(none listed)".to_string(),
+        ),
+    };
     let body = EXECUTE_TASK_CONTEXT_TEMPLATE
         .replace("{VALIDATED_EDIT_PLAN_SUMMARY}", &summary)
         .replace("{NODE_ORDER_LIST}", &order_list)
@@ -202,11 +267,23 @@ fn execute_task_context(state: &PhaseStateMachine) -> String {
         .replace("{CURRENT_NODE_TESTS}", &current_tests);
     // The loop increments turn counters before assembling, so the
     // first EXECUTE turn reads as turn 1.
-    if state.turn_counters.turns_for(Phase::Execute) <= 1 {
+    let mut out = if state.turn_counters.turns_for(Phase::Execute) <= 1 {
         format!("{}{body}", transition_header(state))
     } else {
         body
+    };
+    // Sub-phase 3.5: PLAN-A constraints ride along as a pinned
+    // section (CSL CompactionInvariant registration lands Phase 7).
+    if let Some(document) = &state.plan_state.constraint_document {
+        if !document.constraints.is_empty() {
+            out.push_str(&format!(
+                "\nConstraints ({}):\n{}\n",
+                document.constraint_count,
+                super::plan::constraint_summary(document)
+            ));
+        }
     }
+    out
 }
 
 fn verify_task_context(state: &PhaseStateMachine) -> String {

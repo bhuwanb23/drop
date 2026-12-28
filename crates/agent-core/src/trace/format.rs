@@ -339,6 +339,86 @@ pub fn format_log(event: &TraceEvent) -> FormattedLog {
             severity: Severity::Info,
             verbose_only: false,
         },
+        TraceEvent::PlanStepStarted {
+            step,
+            turn_number,
+            tokens_so_far,
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!(
+                "PLAN step {step} started (turn {turn_number}, {tokens_so_far} tokens so far)"
+            ),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: false,
+        },
+        TraceEvent::PlanAConstraintsExtracted {
+            constraint_count,
+            constraint_types,
+            tokens_used,
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!(
+                "PLAN-A: {constraint_count} constraint(s) extracted [{}] ({tokens_used} tokens)",
+                constraint_types.join(", ")
+            ),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: false,
+        },
+        TraceEvent::PlanBValidationResult {
+            passed,
+            violation_count,
+            approved_entity_count,
+            tokens_used,
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!(
+                "PLAN-B: {} ({violation_count} violation(s), {approved_entity_count} approved entities, {tokens_used} tokens)",
+                if *passed { "approach valid" } else { "violations found" }
+            ),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: false,
+        },
+        TraceEvent::PlanCStructuredOutputResult {
+            success,
+            correction_attempts,
+            extraction_used,
+            node_count,
+            edge_count,
+            tokens_used,
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!(
+                "PLAN-C: {} ({node_count} nodes, {edge_count} edges, {correction_attempts} corrections, extraction={extraction_used}, {tokens_used} tokens)",
+                if *success {
+                    "ValidatedEditPlan accepted"
+                } else {
+                    "structured output failed"
+                }
+            ),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: false,
+        },
+        TraceEvent::PlanComplete {
+            complexity,
+            node_count,
+            parallel_group_count,
+            multi_agent_viable,
+            total_turns,
+            total_tokens,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!(
+                "PLAN complete — {node_count} nodes, {parallel_group_count} parallel group(s), {complexity:?}, viable={multi_agent_viable} ({total_turns} turns, {total_tokens} tokens)"
+            ),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: false,
+        },
         TraceEvent::CompactionRan { .. } => compaction_log(event),
         TraceEvent::CheckpointSaved { .. } => checkpoint_log(event),
         TraceEvent::ImpossibilityDeclared { .. } => impossibility_log(event),

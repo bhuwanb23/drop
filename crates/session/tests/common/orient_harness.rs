@@ -80,7 +80,16 @@ pub struct Harness {
 }
 
 pub async fn setup(tag: &str, task: &str, orient_max: Option<u8>) -> Harness {
-    let fx = fixture(tag, true, &INDEXED_FILES);
+    setup_files(tag, task, orient_max, &INDEXED_FILES).await
+}
+
+pub async fn setup_files(
+    tag: &str,
+    task: &str,
+    orient_max: Option<u8>,
+    files: &[(&str, &str)],
+) -> Harness {
+    let fx = fixture(tag, true, files);
     let conn = db::open(&fx.db_path).unwrap();
     let mut config = test_config();
     if let Some(max) = orient_max {
@@ -191,4 +200,124 @@ impl Harness {
     pub fn cleanup(&self) {
         self.fx.cleanup();
     }
+}
+
+/// One non-streaming structured response (chat envelope body).
+pub fn structured_action(content: &str) -> MockAction {
+    let body = serde_json::json!({
+        "model": MODEL,
+        "message": {"role": "assistant", "content": content},
+        "done": true,
+        "prompt_eval_count": 100,
+        "eval_count": 40
+    })
+    .to_string();
+    MockAction::Ndjson {
+        lines: vec![body],
+        chunk_delay_ms: 0,
+    }
+}
+
+pub fn a_output(constraints: &[(&str, &str, &str)]) -> String {
+    let items: Vec<Value> = constraints
+        .iter()
+        .map(|(t, d, e)| {
+            serde_json::json!({
+                "constraint_type": t,
+                "description": d,
+                "evidence": e
+            })
+        })
+        .collect();
+    serde_json::json!({ "constraints": items }).to_string()
+}
+
+pub fn b_output(passed: bool, violations: Vec<Value>, approved: &[String]) -> String {
+    serde_json::json!({
+        "validation_passed": passed,
+        "violations": violations,
+        "approved_approach": {
+            "entity_list": approved,
+            "notes": ["approved for implementation"]
+        }
+    })
+    .to_string()
+}
+
+pub fn node_json(
+    id: u32,
+    name: &str,
+    qualified: &str,
+    file: &str,
+    desc: &str,
+    covering: Vec<String>,
+) -> Value {
+    serde_json::json!({
+        "node_id": id,
+        "entity_name": name,
+        "qualified_name": qualified,
+        "file_path": file,
+        "change_type": "Fix",
+        "change_description": desc,
+        "covering_tests": covering,
+        "estimated_complexity_score": 2,
+        "community_id": 0,
+        "is_database_entity": false,
+        "is_test_entity": false,
+        "must_edit": true
+    })
+}
+
+pub fn valid_plan_json(alpha: &str, beta: &str, greet: &str, alpha_test: &str) -> String {
+    fn simple(q: &str) -> &str {
+        q.rsplit("::").next().unwrap_or(q)
+    }
+    let mut greet_node = node_json(
+        2,
+        simple(greet),
+        greet,
+        "src/lib.rs",
+        "Update the greet call site to match the new alpha behavior carefully.",
+        vec![],
+    );
+    greet_node["community_id"] = serde_json::json!(1);
+    serde_json::json!({
+        "complexity": "Simple",
+        "token_budget": 15000,
+        "nodes": [
+            node_json(
+                0,
+                simple(alpha),
+                alpha,
+                "src/lib.rs",
+                "Tune alpha behavior for the requested change carefully now.",
+                vec![alpha_test.to_string()],
+            ),
+            node_json(
+                1,
+                simple(beta),
+                beta,
+                "src/lib.rs",
+                "Update the beta call site to match the new alpha behavior carefully.",
+                vec![],
+            ),
+            greet_node,
+        ],
+        "edges": [
+            {"from_node": 1, "to_node": 0, "edge_type": "DependsOn", "reason": "beta calls alpha, so alpha must be edited first"},
+            {"from_node": 2, "to_node": 0, "edge_type": "DependsOn", "reason": "greet calls alpha, so alpha must be edited first"},
+        ],
+        "parallel_groups": [[0], [1, 2]],
+        "topological_order": [0, 1, 2],
+        "multi_agent_viable": true,
+        "estimated_turns": 2
+    })
+    .to_string()
+}
+
+pub fn orient_text(targets: &[&str], tests: &[&str], complexity: &str) -> String {
+    format!(
+        "Analysis complete.\n\n{}",
+        super::tool_fixture::fenced_plan(targets, tests, complexity)
+    )
 }

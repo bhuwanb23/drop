@@ -38,12 +38,14 @@ pub use git::{
 };
 pub use ids::{ConstraintId, EntityId, NodeId, SessionId, TraceId};
 pub use plan_output::{
-    check_plan_compatibility, validated_plan_schema, PlanCompat, PlanEdgeType, ValidatedEditPlan,
+    check_plan_compatibility, derived_schema, validated_plan_schema, ApprovedApproach,
+    PlanAConstraint, PlanAOutput, PlanBOutput, PlanCompat, PlanEdgeType, ValidatedEditPlan,
     ValidatedTDGEdge, ValidatedTDGNode, CURRENT_PLAN_SCHEMA_VERSION,
 };
 pub use planning::{
-    Constraint, ConstraintCategory, ConstraintRef, ExtractionStrategy, RiskFlag, RiskFlagType,
-    TDGEdge, TDGNode, TaskPlan, TaskPlanFull,
+    Constraint, ConstraintCategory, ConstraintDocument, ConstraintRef, ConstraintViolation,
+    ExtractionStrategy, RiskFlag, RiskFlagType, TDGEdge, TDGNode, TaskPlan, TaskPlanFull,
+    ValidationResult,
 };
 pub use primitives::{
     BudgetState, ChangeType, EdgeType, EntityType, EsceLayer, FailureClass, Language, Phase,

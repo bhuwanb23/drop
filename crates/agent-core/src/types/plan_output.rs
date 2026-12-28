@@ -194,6 +194,7 @@ impl ValidatedEditPlan {
                 .map(|node| TDGNode {
                     node_id: NodeId(node.node_id),
                     entity_name: node.entity_name.clone(),
+                    qualified_name: node.qualified_name.clone(),
                     file_path: PathBuf::from(&node.file_path),
                     change_type: node.change_type,
                     change_description: node.change_description.clone(),
@@ -206,6 +207,12 @@ impl ValidatedEditPlan {
                     is_derived_entity: false,
                     must_edit: node.must_edit,
                     done: false,
+                    line_start: None,
+                    line_end: None,
+                    language: None,
+                    body_hash: None,
+                    is_public: false,
+                    knowledge_graph_missing: false,
                 })
                 .collect(),
             edges: self
@@ -233,6 +240,13 @@ impl ValidatedEditPlan {
             complexity: self.complexity,
             token_budget: self.token_budget,
             task_plan,
+            cyclic_groups: Vec::new(),
+            community_span: 0,
+            knowledge_graph_missing_nodes: Vec::new(),
+            constraint_document: None,
+            validation_result: None,
+            plan_quality_score: 0.0,
+            estimated_turns: self.estimated_turns,
         }
     }
 }
@@ -245,5 +259,49 @@ pub fn validated_plan_schema() -> Value {
     SchemaSettings::draft07()
         .into_generator()
         .into_root_schema_for::<ValidatedEditPlan>()
+        .to_value()
+}
+
+/// One constraint as reported by PLAN-A (guide wire shape).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PlanAConstraint {
+    /// scope | type_contract | business_rule | style_convention |
+    /// process_rule | security_rule.
+    pub constraint_type: String,
+    pub description: String,
+    /// Where the evidence was found (code comment, test, signature).
+    pub evidence: String,
+}
+
+/// PLAN-A structured output (sub-phase 3.5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PlanAOutput {
+    pub constraints: Vec<PlanAConstraint>,
+}
+
+/// PLAN-B structured output (sub-phase 3.5): `approved_approach`
+/// carries the entity list merged into PLAN-C input.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PlanBOutput {
+    pub validation_passed: bool,
+    pub violations: Vec<super::planning::ConstraintViolation>,
+    pub approved_approach: ApprovedApproach,
+}
+
+/// The PLAN-B approved entity list + notes.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ApprovedApproach {
+    #[serde(default)]
+    pub entity_list: Vec<String>,
+    #[serde(default)]
+    pub notes: Vec<String>,
+}
+
+/// Draft-07 JSON Schema for any PLAN structured-output type
+/// (sub-phase 3.5 generic structured call).
+pub fn derived_schema<T: JsonSchema>() -> Value {
+    SchemaSettings::draft07()
+        .into_generator()
+        .into_root_schema_for::<T>()
         .to_value()
 }

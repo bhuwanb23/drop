@@ -58,6 +58,11 @@ pub enum ActionType {
     OrientTurnStarted,
     OrientExtractionAttempted,
     OrientComplete,
+    PlanStepStarted,
+    PlanAConstraintsExtracted,
+    PlanBValidationResult,
+    PlanCStructuredOutputResult,
+    PlanComplete,
 }
 
 str_enum!(ActionType {
@@ -86,6 +91,11 @@ str_enum!(ActionType {
     OrientTurnStarted => "ORIENT_TURN_STARTED",
     OrientExtractionAttempted => "ORIENT_EXTRACTION_ATTEMPTED",
     OrientComplete => "ORIENT_COMPLETE",
+    PlanStepStarted => "PLAN_STEP_STARTED",
+    PlanAConstraintsExtracted => "PLAN_A_CONSTRAINTS_EXTRACTED",
+    PlanBValidationResult => "PLAN_B_VALIDATION_RESULT",
+    PlanCStructuredOutputResult => "PLAN_C_STRUCTURED_OUTPUT_RESULT",
+    PlanComplete => "PLAN_COMPLETE",
 });
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
