@@ -47,6 +47,7 @@ pub enum ActionType {
     UserOverride,
     SessionStart,
     SessionEnd,
+    OllamaHealthCheck,
 }
 
 str_enum!(ActionType {
@@ -64,6 +65,7 @@ str_enum!(ActionType {
     UserOverride => "USER_OVERRIDE",
     SessionStart => "SESSION_START",
     SessionEnd => "SESSION_END",
+    OllamaHealthCheck => "OLLAMA_HEALTH_CHECK",
 });
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

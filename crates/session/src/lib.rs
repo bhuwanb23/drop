@@ -1,3 +1,10 @@
-//! Session Layer: LLM client, model tiers, streaming, and session state.
+//! Session orchestration for the agent harness.
 //!
-//! Built in Phase 2 and Phase 3.
+//! Sub-phase 2.1 adds the Ollama health check: [`ollama::check::run_health_check`]
+//! probes `/api/version` + `/api/tags` and produces an immutable
+//! [`OllamaState`] held for the session (consumed by model selection in 2.2).
+
+pub mod ollama;
+
+pub use ollama::check::run_health_check;
+pub use ollama::{OllamaCapability, OllamaFailureReason, OllamaModel, OllamaState};

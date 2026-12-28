@@ -200,6 +200,40 @@ pub(super) fn esce_log(event: &TraceEvent) -> FormattedLog {
     }
 }
 
+pub(super) fn ollama_health_log(event: &TraceEvent) -> FormattedLog {
+    let TraceEvent::OllamaHealthCheck {
+        reachable,
+        model_count,
+        generative_model_count,
+        embedding_model_count,
+        capability,
+        failure_reason,
+        check_duration_ms,
+        ..
+    } = event
+    else {
+        unreachable!()
+    };
+    let degraded = !*reachable || failure_reason.is_some();
+    FormattedLog {
+        tag: if degraded {
+            LogTag::Warn
+        } else {
+            LogTag::Info
+        },
+        message: format!(
+            "ollama health check: {capability} — {model_count} models ({generative_model_count} generative, {embedding_model_count} embedding) in {check_duration_ms}ms"
+        ),
+        full_content: None,
+        severity: if degraded {
+            Severity::Warning
+        } else {
+            Severity::Info
+        },
+        verbose_only: false,
+    }
+}
+
 pub(super) fn git_log(event: &TraceEvent) -> FormattedLog {
     let TraceEvent::GitOperationPerformed {
         operation,

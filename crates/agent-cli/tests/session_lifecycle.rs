@@ -3,8 +3,11 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use std::fs;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::thread;
 
 fn temp_project(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("agent-it-{tag}-{}", std::process::id()));
@@ -13,9 +16,45 @@ fn temp_project(tag: &str) -> PathBuf {
     dir
 }
 
+/// Sub-phase 2.1: `agent run` fail-fast health-checks Ollama before creating
+/// the session, so lifecycle tests point `AGENT_OLLAMA_HOST` at a mock that
+/// reports one generative + one embedding model (FullCapability).
+fn mock_ollama_host() -> String {
+    fn respond(stream: &mut TcpStream, body: &str) {
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = stream.write_all(response.as_bytes());
+    }
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock ollama");
+    let addr = listener.local_addr().expect("mock ollama addr");
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = match stream {
+                Ok(s) => s,
+                Err(_) => continue,
+            };
+            let mut buffer = [0u8; 2048];
+            let count = stream.read(&mut buffer).unwrap_or(0);
+            let request = String::from_utf8_lossy(&buffer[..count]);
+            if request.contains("/api/tags") {
+                respond(
+                    &mut stream,
+                    "{\"models\":[{\"name\":\"qwen2.5-coder:14b\",\"size\":8986806656,\"details\":{\"family\":\"qwen2\",\"parameter_size\":\"14B\",\"quantization_level\":\"Q4_K_M\"}},{\"name\":\"nomic-embed-text:latest\",\"size\":274302450,\"details\":{\"family\":\"nomic\",\"parameter_size\":\"137M\",\"quantization_level\":\"F16\"}}]}",
+                );
+            } else {
+                respond(&mut stream, "{\"version\":\"0.17.3\"}");
+            }
+        }
+    });
+    format!("http://{addr}")
+}
+
 fn run_agent(root: &Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_agent"))
         .current_dir(root)
+        .env("AGENT_OLLAMA_HOST", mock_ollama_host())
         .args(["--ci", "--no-color"])
         .args(args)
         .output()

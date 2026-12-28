@@ -11,3 +11,9 @@ workspace = true
 [dependencies]
 agent-core = { path = "../agent-core" }
 knowledge = { path = "../knowledge" }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+rusqlite.workspace = true

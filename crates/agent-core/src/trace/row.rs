@@ -137,6 +137,7 @@ pub fn action_type_for(event: &TraceEvent) -> ActionType {
         TraceEvent::CompactionRan { .. } => ActionType::Compaction,
         TraceEvent::CheckpointSaved { .. } => ActionType::Checkpoint,
         TraceEvent::ImpossibilityDeclared { .. } => ActionType::ImpossibilityDeclaration,
+        TraceEvent::OllamaHealthCheck { .. } => ActionType::OllamaHealthCheck,
         TraceEvent::SessionStarted { .. } => ActionType::SessionStart,
         TraceEvent::SessionEnded { .. } => ActionType::SessionEnd,
         TraceEvent::UserOverrideRecorded { .. } => ActionType::UserOverride,

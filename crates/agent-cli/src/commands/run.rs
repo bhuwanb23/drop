@@ -168,6 +168,40 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         message: e.to_string(),
         query: None,
     })?;
+    // Sub-phase 2.1: Ollama health check, fail-fast BEFORE session
+    // creation — a fatal capability leaves no session or trace row behind
+    // (documented deviation; see the 2.1 sub-phase doc). The resulting
+    // state is kept for model selection in 2.2.
+    let ollama_state = session::run_health_check(
+        &loaded.config.ollama.host,
+        session::ollama::check::VERSION_TIMEOUT,
+        session::ollama::check::TAGS_TIMEOUT,
+        &loaded.config.ollama,
+    );
+    for warning in &ollama_state.warnings {
+        output.warn(warning);
+    }
+    if matches!(
+        ollama_state.capability,
+        session::ollama::OllamaCapability::Unavailable
+            | session::ollama::OllamaCapability::NoGenerative
+    ) {
+        output.line(&session::ollama::messages::fatal_message(&ollama_state));
+        return Err(AgentError::Ollama {
+            message: "Ollama is unavailable; see guidance above".to_string(),
+            model: None,
+            status_code: None,
+        });
+    }
+    if matches!(
+        ollama_state.capability,
+        session::ollama::OllamaCapability::NoEmbedding
+    ) {
+        output.warn(&session::ollama::messages::partial_capability(
+            &ollama_state,
+        ));
+    }
+
     let session = create_session(&conn, &task, root, &loaded.config)?;
     log::debug!("Created session {}", session.session_id);
 
@@ -240,6 +274,30 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         output.warn(&format!(
             "unable to write action trace — disk may be full. Session continues but trace may be incomplete. ({err})"
         ));
+    }
+
+    // Sub-phase 2.1: persist the health-check outcome (proceed paths only;
+    // fatal failures exited before the session existed).
+    let tier_picks = session::ollama::placeholder_tier_picks(&ollama_state, &loaded.config.ollama);
+    let health_event = TraceEvent::OllamaHealthCheck {
+        reachable: ollama_state.reachable,
+        version: ollama_state.version.clone(),
+        model_count: u32::try_from(ollama_state.models.len()).unwrap_or(u32::MAX),
+        generative_model_count: u32::try_from(ollama_state.generative_models.len())
+            .unwrap_or(u32::MAX),
+        embedding_model_count: u32::try_from(ollama_state.embedding_models.len())
+            .unwrap_or(u32::MAX),
+        capability: ollama_state.capability.name().to_string(),
+        failure_reason: ollama_state
+            .failure_reason
+            .as_ref()
+            .map(|reason| reason.name().to_string()),
+        check_duration_ms: ollama_state.check_duration_ms,
+        selected_tier1: tier_picks.tier1,
+        selected_tier3: tier_picks.tier3,
+    };
+    if let Err(err) = tracer.record(health_event) {
+        output.warn(&format!("unable to write Ollama health-check trace: {err}"));
     }
 
     // CI mode has no TUI. In an interactive terminal, start the TUI.

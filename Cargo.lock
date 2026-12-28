@@ -3724,6 +3724,10 @@ version = "0.1.0"
 dependencies = [
  "agent-core",
  "knowledge",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

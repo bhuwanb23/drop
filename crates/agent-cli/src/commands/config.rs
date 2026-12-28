@@ -30,7 +30,14 @@ pub enum ConfigCommand {
     /// Show the resolved config after defaults, file, and env.
     Show(config_show::ShowArgs),
     /// Probe Ollama and list available models.
-    CheckOllama,
+    CheckOllama(CheckOllamaArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct CheckOllamaArgs {
+    /// Output the health check as JSON (serialized OllamaState).
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -46,7 +53,7 @@ pub fn execute(args: ConfigArgs, global: GlobalArgs) -> Result<(), AgentError> {
         ConfigCommand::Init(init) => config_init::execute(init, &global, &output),
         ConfigCommand::Validate(validate_args) => validate(&global, &output, validate_args.json),
         ConfigCommand::Show(show) => config_show::execute(show, &global, &output),
-        ConfigCommand::CheckOllama => config_ollama::execute(&global, &output),
+        ConfigCommand::CheckOllama(check) => config_ollama::execute(&global, &output, check.json),
     }
 }
 

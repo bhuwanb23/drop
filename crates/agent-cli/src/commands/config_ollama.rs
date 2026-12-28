@@ -1,13 +1,21 @@
-use std::time::Duration;
+//! `agent config check-ollama` (sub-phase 2.1 rebuild): runs the session
+//! health check (`/api/version` + `/api/tags`) and prints a human report —
+//! Connection / Available Models / Tier Assignment (placeholder) / Hardware
+//! Assessment (pending 2.2) / Capability Assessment — or, with `--json`, the
+//! serialized `OllamaState` on stdout. Exit code 0 when Ollama is reachable,
+//! 1 otherwise.
 
-use agent_core::config;
+use agent_core::config::{self, OllamaConfig};
 use agent_core::types::AgentError;
-use serde_json::Value;
+use session::ollama::check::{TAGS_TIMEOUT, VERSION_TIMEOUT};
+use session::ollama::{
+    placeholder_tier_picks, OllamaCapability, OllamaModel, OllamaState, REQUIRED_VERSION,
+};
 
 use crate::cli::GlobalArgs;
-use crate::output::{Color, Output};
+use crate::output::Output;
 
-pub fn execute(global: &GlobalArgs, output: &Output) -> Result<(), AgentError> {
+pub fn execute(global: &GlobalArgs, output: &Output, json: bool) -> Result<(), AgentError> {
     let root = &global.resolved_project_root;
     let loaded = config::load_project(root, cfg!(feature = "browser"), config::axe_in_path())
         .map_err(|e| AgentError::Config {
@@ -18,186 +26,169 @@ pub fn execute(global: &GlobalArgs, output: &Output) -> Result<(), AgentError> {
         output.warn(warning);
     }
 
-    let ollama = &loaded.config.ollama;
-    let host = ollama.host.clone();
-    let url = format!("{host}/api/tags");
-    output.debug(&format!("GET {url}"));
+    let ollama_config = &loaded.config.ollama;
+    let state = session::run_health_check(
+        &ollama_config.host,
+        VERSION_TIMEOUT,
+        TAGS_TIMEOUT,
+        ollama_config,
+    );
 
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(ollama.timeout_seconds.max(1)))
-        .build()
-        .map_err(|e| AgentError::Ollama {
-            message: e.to_string(),
+    if json {
+        let text = serde_json::to_string_pretty(&state).map_err(|e| AgentError::Ollama {
+            message: format!("could not serialize health-check state: {e}"),
             model: None,
             status_code: None,
         })?;
+        println!("{text}");
+        return status_of(&state);
+    }
 
-    let response = client.get(&url).send().map_err(|e| {
-        let detail = if e.is_timeout() {
-            format!(
-                "timed out after {}s; check ollama.host ({host})",
-                ollama.timeout_seconds
-            )
-        } else if e.is_connect() {
-            format!("connection refused at {host}; is Ollama running? Start it with: ollama serve")
-        } else {
-            format!("{e}; check ollama.host ({host})")
-        };
-        AgentError::Ollama {
-            message: detail,
+    print_human(output, &state, ollama_config);
+    if !state.reachable {
+        output.line(&session::ollama::messages::fatal_message(&state));
+    }
+    status_of(&state)
+}
+
+fn status_of(state: &OllamaState) -> Result<(), AgentError> {
+    if state.reachable {
+        Ok(())
+    } else {
+        Err(AgentError::Ollama {
+            message: "Ollama is not reachable; see output above".to_string(),
             model: None,
             status_code: None,
-        }
-    })?;
-
-    let status = response.status();
-    if !status.is_success() {
-        return Err(AgentError::Ollama {
-            message: format!("GET {url} returned HTTP {status}"),
-            model: None,
-            status_code: Some(status.as_u16()),
-        });
-    }
-
-    let body: Value = response.json().map_err(|e| AgentError::Ollama {
-        message: format!("invalid JSON from {url}: {e}"),
-        model: None,
-        status_code: Some(status.as_u16()),
-    })?;
-
-    let models: Vec<(String, u64)> = body
-        .get("models")
-        .and_then(|m| m.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|m| {
-                    let name = m.get("name")?.as_str()?.to_string();
-                    let size = m.get("size").and_then(|s| s.as_u64()).unwrap_or(0);
-                    Some((name, size))
-                })
-                .collect()
         })
-        .unwrap_or_default();
-
-    output.line(&format!(
-        "Ollama server: {host} {} (responding)",
-        output.paint("✓", Color::Green)
-    ));
-    if models.is_empty() {
-        output.line("No models installed. Pull one with: ollama pull qwen2.5-coder:7b");
-        return Ok(());
     }
-
-    let recommended = recommend(&models, &ollama.embedding_model);
-    output.line("");
-    output.line("Available models:");
-    for (name, size) in &models {
-        let role = role_for(name, *size, &recommended);
-        output.line(&format!("  {name:<30} ({:>8}){}", format_size(*size), role));
-    }
-
-    output.line("");
-    output.line("Recommended configuration:");
-    output.line("  [ollama]");
-    if let Some((name, _)) = &recommended.tier1 {
-        output.line(&format!("  tier1_model = \"{name}\""));
-    }
-    if let Some((name, _)) = &recommended.tier2 {
-        output.line(&format!("  tier2_model = \"{name}\""));
-    }
-    if let Some((name, _)) = &recommended.tier3 {
-        output.line(&format!("  tier3_model = \"{name}\""));
-    }
-    if let Some(name) = &recommended.embedding {
-        output.line(&format!("  embedding_model = \"{name}\""));
-    }
-    output.line("");
-    output.line("Note: tier assignment is a size-based placeholder until Phase 2 model routing.");
-    Ok(())
-}
-
-struct Recommended {
-    tier1: Option<(String, u64)>,
-    tier2: Option<(String, u64)>,
-    tier3: Option<(String, u64)>,
-    embedding: Option<String>,
-}
-
-fn recommend(models: &[(String, u64)], configured_embedding: &str) -> Recommended {
-    let embedding = models
-        .iter()
-        .find(|(name, _)| name == configured_embedding || name.to_lowercase().contains("embed"))
-        .map(|(name, _)| name.clone());
-
-    let mut candidates: Vec<(String, u64)> = models
-        .iter()
-        .filter(|(name, _)| Some(name) != embedding.as_ref())
-        .filter(|(name, _)| {
-            let lower = name.to_lowercase();
-            lower.contains("coder")
-                || lower.contains("code")
-                || lower.contains("qwen")
-                || lower.contains("llama")
-                || lower.contains("deepseek")
-        })
-        .cloned()
-        .collect();
-    if candidates.is_empty() {
-        candidates = models
-            .iter()
-            .filter(|(name, _)| Some(name) != embedding.as_ref())
-            .cloned()
-            .collect();
-    }
-    candidates.sort_by_key(|(_, size)| *size);
-
-    let tier1 = candidates.first().cloned();
-    let tier3 = candidates.last().cloned();
-    let tier2 = if candidates.len() >= 3 {
-        Some(candidates[candidates.len() / 2].clone())
-    } else {
-        None
-    };
-    if candidates.len() == 1 {
-        return Recommended {
-            tier1: tier1.clone(),
-            tier2: None,
-            tier3: None,
-            embedding,
-        };
-    }
-    Recommended {
-        tier1,
-        tier2,
-        tier3,
-        embedding,
-    }
-}
-
-fn role_for(name: &str, _size: u64, rec: &Recommended) -> String {
-    if rec.embedding.as_deref() == Some(name) {
-        return "  → Embedding model".to_string();
-    }
-    if rec.tier1.as_ref().map(|(n, _)| n.as_str()) == Some(name) {
-        return "  → Tier-1 (fast)".to_string();
-    }
-    if rec.tier2.as_ref().map(|(n, _)| n.as_str()) == Some(name) {
-        return "  → Tier-2 (balanced)".to_string();
-    }
-    if rec.tier3.as_ref().map(|(n, _)| n.as_str()) == Some(name) {
-        return "  → Tier-3 (quality)".to_string();
-    }
-    String::new()
 }
 
 fn format_size(bytes: u64) -> String {
-    if bytes == 0 {
-        return "unknown".into();
-    }
-    let gb = bytes as f64 / 1_073_741_824.0;
-    if gb >= 1.0 {
-        format!("{gb:.1} GB")
+    const MIB: f64 = 1024.0 * 1024.0;
+    let value = bytes as f64;
+    if value >= MIB * 1024.0 {
+        format!("{:.1} GB", value / (MIB * 1024.0))
     } else {
-        format!("{:.0} MB", bytes as f64 / 1_048_576.0)
+        format!("{:.0} MB", value / MIB)
+    }
+}
+
+fn shown(value: &Option<String>) -> &str {
+    value.as_deref().unwrap_or("—")
+}
+
+fn model_line(model: &OllamaModel) -> String {
+    let mut line = format!(
+        "    {} — {:.1}B, {}, {}",
+        model.name,
+        model.parameter_count_billions,
+        format_size(model.size_bytes),
+        if model.quantization.is_empty() {
+            "unknown quantization"
+        } else {
+            &model.quantization
+        }
+    );
+    if model.is_reasoning_model {
+        line.push_str(" [reasoning]");
+    }
+    line
+}
+
+fn print_human(output: &Output, state: &OllamaState, config: &OllamaConfig) {
+    output.line("Ollama Health Check");
+    output.line("===================");
+    output.line("");
+    output.line("Connection");
+    output.line(&format!("  Host: {}", state.host));
+    if state.reachable {
+        output.line(&format!(
+            "  Status: ✓ reachable (checked in {} ms)",
+            state.check_duration_ms
+        ));
+    } else {
+        output.line("  Status: ✗ unreachable");
+    }
+    match &state.version {
+        Some(version) if state.version_adequate => {
+            output.line(&format!(
+                "  Version: {version} ✓ adequate (≥ {REQUIRED_VERSION})"
+            ));
+        }
+        Some(version) => {
+            output.line(&format!(
+                "  Version: {version} ⚠ too old (minimum {REQUIRED_VERSION})"
+            ));
+        }
+        None => output.line("  Version: unknown"),
+    }
+    if let Some(reason) = &state.failure_reason {
+        output.line(&format!("  Failure: {}", reason.name()));
+    }
+    output.line("");
+    output.line("Available Models");
+    let generative: Vec<&OllamaModel> = state
+        .models
+        .iter()
+        .filter(|m| !m.is_embedding_model)
+        .collect();
+    let embedding: Vec<&OllamaModel> = state
+        .models
+        .iter()
+        .filter(|m| m.is_embedding_model)
+        .collect();
+    output.line(&format!("  Generative ({}):", generative.len()));
+    for model in &generative {
+        output.line(&model_line(model));
+    }
+    output.line(&format!("  Embedding ({}):", embedding.len()));
+    for model in &embedding {
+        output.line(&model_line(model));
+    }
+    if state.models.is_empty() {
+        output.line("  (no models reported)");
+    }
+    output.line("");
+    output.line("Tier Assignment");
+    let picks = placeholder_tier_picks(state, config);
+    output.line(&format!("  Tier 1 (fastest): {}", shown(&picks.tier1)));
+    output.line(&format!("  Tier 2 (balanced): {}", shown(&picks.tier2)));
+    output.line(&format!("  Tier 3 (most capable): {}", shown(&picks.tier3)));
+    output.line(&format!("  Reasoning: {}", shown(&picks.reasoning)));
+    let embedding_pick = if state.embedding_models.contains(&config.embedding_model) {
+        config.embedding_model.clone()
+    } else {
+        state
+            .embedding_models
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "(fallback: fastembed all-MiniLM-L6-v2)".to_string())
+    };
+    output.line(&format!("  Embedding: {embedding_pick}"));
+    output.line("  (placeholder picks by parameter size — hardware-aware tiers land in 2.2)");
+    output.line("");
+    output.line("Hardware Assessment");
+    output.line("  VRAM probe pending Phase 2.2.");
+    output.line("");
+    output.line("Capability Assessment");
+    match &state.capability {
+        OllamaCapability::FullCapability => {
+            output.line("  ✓ FullCapability — generative and embedding models available");
+        }
+        OllamaCapability::NoEmbedding => {
+            output.line("  ⚠ NoEmbedding — semantic search falls back to built-in fastembed");
+        }
+        OllamaCapability::NoGenerative => {
+            output.line("  ✗ NoGenerative — no model can generate responses");
+        }
+        OllamaCapability::Unavailable => {
+            output.line("  ✗ Unavailable — Ollama unreachable or no models installed");
+        }
+        OllamaCapability::CapabilityDegraded { reason } => {
+            output.line(&format!("  ⚠ CapabilityDegraded — {reason}"));
+        }
+    }
+    for warning in &state.warnings {
+        output.line(&format!("  ⚠ {warning}"));
     }
 }

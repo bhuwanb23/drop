@@ -246,6 +246,24 @@ pub enum TraceEvent {
         installed_version: Option<String>,
         blocking_reason: Option<String>,
     },
+    /// Recorded once per session by the Ollama health check (sub-phase 2.1)
+    /// when the check completes without a fatal failure.
+    OllamaHealthCheck {
+        reachable: bool,
+        version: Option<String>,
+        model_count: u32,
+        generative_model_count: u32,
+        embedding_model_count: u32,
+        /// `OllamaCapability` variant name, e.g. "FullCapability".
+        capability: String,
+        /// `OllamaFailureReason` variant name when one applies (warning-class
+        /// `VersionTooOld` included); `None` on a clean check.
+        failure_reason: Option<String>,
+        check_duration_ms: u64,
+        /// Placeholder tier picks until hardware-aware selection lands (2.2).
+        selected_tier1: Option<String>,
+        selected_tier3: Option<String>,
+    },
 }
 
 impl TraceEvent {
@@ -272,6 +290,7 @@ impl TraceEvent {
             TraceEvent::EsceClassified { .. } => "EsceClassified",
             TraceEvent::GitOperationPerformed { .. } => "GitOperationPerformed",
             TraceEvent::ScsgAuditCompleted { .. } => "ScsgAuditCompleted",
+            TraceEvent::OllamaHealthCheck { .. } => "OllamaHealthCheck",
         }
     }
 }

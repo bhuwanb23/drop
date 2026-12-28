@@ -60,6 +60,7 @@ Detailed guides and status for each sub-phase live under `subphases/<phase-folde
 | 1.10 | `subphases/01-knowledge-layer/1.10-schema-graph.md` | Done |
 | 1.11 | `subphases/01-knowledge-layer/1.11-dfpep-graph-walk.md` | Done |
 | 1.12 | `subphases/01-knowledge-layer/1.12-index-rebuild.md` | Done |
+| 2.1 | `subphases/02-ollama-client/2.1-ollama-health-check.md` | Done |
 
 ## Milestones
 
