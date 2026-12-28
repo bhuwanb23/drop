@@ -55,6 +55,9 @@ pub enum ActionType {
     PlanPhaseCompleted,
     EmbeddingBatchCompleted,
     TurnStarted,
+    OrientTurnStarted,
+    OrientExtractionAttempted,
+    OrientComplete,
 }
 
 str_enum!(ActionType {
@@ -80,6 +83,9 @@ str_enum!(ActionType {
     PlanPhaseCompleted => "PLAN_PHASE_COMPLETED",
     EmbeddingBatchCompleted => "EMBEDDING_BATCH_COMPLETED",
     TurnStarted => "TURN_STARTED",
+    OrientTurnStarted => "ORIENT_TURN_STARTED",
+    OrientExtractionAttempted => "ORIENT_EXTRACTION_ATTEMPTED",
+    OrientComplete => "ORIENT_COMPLETE",
 });
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

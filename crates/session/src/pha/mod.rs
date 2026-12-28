@@ -18,9 +18,12 @@ use tools::ToolContext;
 use crate::ollama::llm::LLMClient;
 use crate::toolcall::Dispatcher;
 
+pub mod accumulate;
 pub mod context;
 pub mod extract;
+pub mod heuristic;
 pub mod r#loop;
+pub mod orient;
 pub mod plan_store;
 pub mod runners;
 pub mod state;

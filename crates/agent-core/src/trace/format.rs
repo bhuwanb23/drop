@@ -296,6 +296,49 @@ pub fn format_log(event: &TraceEvent) -> FormattedLog {
             severity: Severity::Info,
             verbose_only: false,
         },
+        TraceEvent::OrientTurnStarted {
+            turn_number,
+            is_final_turn,
+            accumulated_entity_count,
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!(
+                "ORIENT turn {turn_number} started ({accumulated_entity_count} entities accumulated){}",
+                if *is_final_turn { " — final turn" } else { "" }
+            ),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: false,
+        },
+        TraceEvent::OrientExtractionAttempted {
+            strategy,
+            succeeded,
+            quality_score,
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!(
+                "ORIENT extraction: strategy={strategy:?} succeeded={succeeded} quality={quality_score:?}"
+            ),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: false,
+        },
+        TraceEvent::OrientComplete {
+            task_plan,
+            forced_completion,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!(
+                "ORIENT complete — {} target(s), {:?} complexity{}",
+                task_plan.target_entities.len(),
+                task_plan.estimated_complexity,
+                if *forced_completion { " (forced)" } else { "" }
+            ),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: false,
+        },
         TraceEvent::CompactionRan { .. } => compaction_log(event),
         TraceEvent::CheckpointSaved { .. } => checkpoint_log(event),
         TraceEvent::ImpossibilityDeclared { .. } => impossibility_log(event),

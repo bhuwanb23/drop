@@ -42,8 +42,8 @@ pub use plan_output::{
     ValidatedTDGEdge, ValidatedTDGNode, CURRENT_PLAN_SCHEMA_VERSION,
 };
 pub use planning::{
-    Constraint, ConstraintCategory, ConstraintRef, RiskFlag, RiskFlagType, TDGEdge, TDGNode,
-    TaskPlan, TaskPlanFull,
+    Constraint, ConstraintCategory, ConstraintRef, ExtractionStrategy, RiskFlag, RiskFlagType,
+    TDGEdge, TDGNode, TaskPlan, TaskPlanFull,
 };
 pub use primitives::{
     BudgetState, ChangeType, EdgeType, EntityType, EsceLayer, FailureClass, Language, Phase,

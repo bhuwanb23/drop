@@ -19,6 +19,7 @@ use session::ollama::tiers::{
     EmbeddingModelSelection, TierAssignment, TierDetectionMethod, TierQuality,
 };
 use session::ollama::{OllamaCapability, OllamaModel, OllamaState};
+pub mod orient_harness;
 pub mod tool_fakes;
 pub mod tool_fixture;
 

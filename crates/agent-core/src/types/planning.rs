@@ -23,6 +23,10 @@ pub struct TaskPlan {
     pub has_concurrent_code: bool,
     pub has_ui_changes: bool,
     pub ambiguities: Vec<String>,
+    /// Which extraction strategy produced this plan (sub-phase 3.4).
+    /// Defaults to Heuristic for plans serialized before 3.4.
+    #[serde(default)]
+    pub extraction_strategy: ExtractionStrategy,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +45,7 @@ pub enum RiskFlagType {
     CrossCommunity,
     NoTestCoverage,
     DerivedFile,
+    EntityNotFound,
 }
 
 str_enum!(RiskFlagType {
@@ -50,7 +55,19 @@ str_enum!(RiskFlagType {
     CrossCommunity => "CROSS_COMMUNITY",
     NoTestCoverage => "NO_TEST_COVERAGE",
     DerivedFile => "DERIVED_FILE",
+    EntityNotFound => "ENTITY_NOT_FOUND",
 });
+
+/// Which extraction strategy produced a `TaskPlan` in ORIENT
+/// (sub-phase 3.4). PLAN uses this to calibrate trust in the plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ExtractionStrategy {
+    JsonBlock,
+    InlineJson,
+    #[default]
+    Heuristic,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TDGNode {

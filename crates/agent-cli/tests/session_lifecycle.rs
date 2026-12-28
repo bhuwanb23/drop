@@ -115,10 +115,14 @@ fn finish_line() -> String {
 
 /// Scripted /api/chat responses for one full PHA cycle (3.1).
 fn chat_response(index: usize) -> String {
+    // Sub-phase 3.4: the project is indexed before the loop, so
+    // the scripted TaskPlan must name real graph entities
+    // (fixture_value / tests::fixture_passes in src/lib.rs) or
+    // the ORIENT quality gate holds the transition.
     let taskplan = "Analysis complete.\n\n```json\n\
-        {\"target_entities\": [\"crate::module0::entity0\"], \
+        {\"target_entities\": [\"fixture_value\"], \
          \"dependency_entities\": [], \
-         \"test_entities\": [], \"risk_flags\": [], \
+         \"test_entities\": [\"tests::fixture_passes\"], \"risk_flags\": [], \
          \"estimated_complexity\": \"Simple\"}\n```";
     let plan = json!({
         "nodes": [{

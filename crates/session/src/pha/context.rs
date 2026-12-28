@@ -21,6 +21,7 @@ use agent_core::types::{BudgetState, Phase};
 
 use crate::ollama::llm::{ChatMessage, ModelRequest};
 
+use super::orient::{accumulated_section, compute_hints};
 use super::state::PhaseStateMachine;
 use super::transitions::phase_str;
 
@@ -78,7 +79,22 @@ pub fn build_task_context(
 ) -> String {
     match phase {
         Phase::Orient => {
-            ORIENT_TASK_CONTEXT_TEMPLATE.replace("{TASK_DESCRIPTION}", state.task_description())
+            let turn_number = state.turn_counters.turns_for(Phase::Orient);
+            let hints = compute_hints(
+                &state.orient_state,
+                turn_number,
+                state.phase_limits.orient_max,
+            );
+            ORIENT_TASK_CONTEXT_TEMPLATE
+                .replace("{TASK_DESCRIPTION}", state.task_description())
+                .replace(
+                    "{ACCUMULATED_ENTITIES_SECTION}",
+                    &accumulated_section(&state.orient_state),
+                )
+                .replace(
+                    "{TURN_GUIDANCE}",
+                    hints.search_guidance.as_deref().unwrap_or_default(),
+                )
         }
         Phase::Plan => {
             let task_plan_json = state

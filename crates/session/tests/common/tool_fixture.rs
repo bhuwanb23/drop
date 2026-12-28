@@ -172,6 +172,60 @@ pub fn content_json(output: &ToolOutput) -> Value {
     output.content.to_value()
 }
 
+/// (first non-test entity containing `needle`, first test entity
+/// containing it) discovered from the indexed fixture graph.
+pub fn entity_pair(conn: &rusqlite::Connection, needle: &str) -> (String, String) {
+    let mut stmt = conn
+        .prepare("SELECT qualified_name, is_test FROM code_entities")
+        .unwrap();
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? != 0))
+        })
+        .unwrap();
+    let all: Vec<(String, bool)> = rows.collect::<Result<_, _>>().unwrap();
+    let target = all
+        .iter()
+        .find(|(name, is_test)| !is_test && name.contains(needle))
+        .expect("fixture target entity")
+        .0
+        .clone();
+    let test = all
+        .iter()
+        .find(|(name, is_test)| *is_test && name.contains(needle))
+        .expect("fixture test entity")
+        .0
+        .clone();
+    (target, test)
+}
+
+/// First non-test entity whose qualified name contains `needle`.
+pub fn first_entity(conn: &rusqlite::Connection, needle: &str) -> String {
+    let mut stmt = conn
+        .prepare("SELECT qualified_name FROM code_entities WHERE is_test = 0")
+        .unwrap();
+    let rows = stmt.query_map([], |row| row.get::<_, String>(0)).unwrap();
+    rows.collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .into_iter()
+        .find(|name| name.contains(needle))
+        .expect("fixture entity")
+}
+
+/// Fenced TaskPlan JSON for scripted ORIENT turns (3.4 tests).
+pub fn fenced_plan(targets: &[&str], tests: &[&str], complexity: &str) -> String {
+    format!(
+        "```json\n{}\n```",
+        serde_json::json!({
+            "target_entities": targets,
+            "dependency_entities": [],
+            "test_coverage": tests,
+            "risk_flags": [],
+            "estimated_complexity": complexity,
+        })
+    )
+}
+
 /// Standard indexed fixture source set (mini cargo project whose
 /// single test passes).
 pub const INDEXED_FILES: [(&str, &str); 3] = [

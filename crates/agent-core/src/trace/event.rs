@@ -13,8 +13,9 @@ use uuid::Uuid;
 
 use crate::types::{
     BudgetState, CircuitTripState, CompletionVerdict, EosbRerunResult, EosbTriggerType,
-    EsceConfidence, EsceLayer, FailureClass, GdesFinding, ImpossibilityDeclaration, Phase,
-    SessionStatus, Severity, TaskComplexity, TestStatus, TigFinding, TigOverallVerdict,
+    EsceConfidence, EsceLayer, ExtractionStrategy, FailureClass, GdesFinding,
+    ImpossibilityDeclaration, Phase, SessionStatus, Severity, TaskComplexity, TaskPlan, TestStatus,
+    TigFinding, TigOverallVerdict,
 };
 
 macro_rules! simple_enum {
@@ -208,6 +209,29 @@ pub enum TraceEvent {
         turn_number: u32,
         phase_turn: u8,
     },
+    /// ORIENT turn began (sub-phase 3.4): hints computed for it.
+    OrientTurnStarted {
+        turn_number: u32,
+        is_final_turn: bool,
+        accumulated_entity_count: u32,
+    },
+    /// One TaskPlan extraction attempt finished (3.4). `succeeded`
+    /// is true only for structured (JSON block / inline) wins;
+    /// heuristic-only results record `succeeded: false`.
+    OrientExtractionAttempted {
+        strategy: Option<ExtractionStrategy>,
+        succeeded: bool,
+        quality_score: Option<f32>,
+    },
+    /// ORIENT produced its final TaskPlan (3.4).
+    OrientComplete {
+        task_plan: TaskPlan,
+        extraction_strategy: ExtractionStrategy,
+        quality_score: f32,
+        turns_used: u32,
+        total_tool_calls: u32,
+        forced_completion: bool,
+    },
     CompactionRan {
         trigger_reason: CompactionTrigger,
         tokens_before: u32,
@@ -365,6 +389,9 @@ impl TraceEvent {
             TraceEvent::CircuitBreakerFired { .. } => "CircuitBreakerFired",
             TraceEvent::PhaseTransition { .. } => "PhaseTransition",
             TraceEvent::TurnStarted { .. } => "TurnStarted",
+            TraceEvent::OrientTurnStarted { .. } => "OrientTurnStarted",
+            TraceEvent::OrientExtractionAttempted { .. } => "OrientExtractionAttempted",
+            TraceEvent::OrientComplete { .. } => "OrientComplete",
             TraceEvent::CompactionRan { .. } => "CompactionRan",
             TraceEvent::CheckpointSaved { .. } => "CheckpointSaved",
             TraceEvent::ImpossibilityDeclared { .. } => "ImpossibilityDeclared",

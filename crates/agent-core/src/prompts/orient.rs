@@ -34,4 +34,9 @@ Rules:
 /// Layer 5 for ORIENT. `{TASK_DESCRIPTION}` is filled by the assembler.
 pub const ORIENT_TASK_CONTEXT_TEMPLATE: &str = r"Task: {TASK_DESCRIPTION}
 
-Use the available tools to understand what needs to change. When you have identified the relevant entities, produce a TaskPlan.";
+{ACCUMULATED_ENTITIES_SECTION}
+
+Use the available tools to understand what needs to change.
+When you have identified the relevant entities, produce a TaskPlan.
+
+{TURN_GUIDANCE}";

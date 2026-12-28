@@ -4,6 +4,7 @@
 //! `context.rs`, execution in `runners.rs`/`loop.rs`.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use agent_core::config::PhasesConfig;
@@ -128,13 +129,37 @@ pub struct PhaseContextConfig {
     pub temperature: f32,
 }
 
-/// ORIENT-phase state: the extracted `TaskPlan` once produced.
+/// One entity ORIENT found via tools (sub-phase 3.4 accumulation).
+#[derive(Debug, Clone, Default)]
+pub struct EntitySummary {
+    pub qualified_name: String,
+    pub file_path: String,
+    pub entity_type: String,
+    pub signature: String,
+}
+
+/// ORIENT-phase state: the extracted `TaskPlan` once produced,
+/// plus everything accumulated from ORIENT tool calls (3.4).
 #[derive(Debug, Clone, Default)]
 pub struct OrientPhaseState {
     /// Extracted TaskPlan (None until ORIENT completes).
     pub task_plan: Option<TaskPlan>,
     /// True while ORIENT is the active phase.
     pub active: bool,
+    /// Entities found by search_code/get_entity so far.
+    pub found_entities: Vec<EntitySummary>,
+    /// (from, edge_type, to) relationships from callers/deps calls.
+    pub explored_edges: Vec<(String, String, String)>,
+    /// File path → content hash from get_file (EIL Stage 1 input).
+    pub file_signatures: HashMap<PathBuf, String>,
+    /// Schema table names seen via get_schema.
+    pub schema_tables_seen: Vec<String>,
+    /// search_code queries submitted during ORIENT.
+    pub search_queries_made: Vec<String>,
+    /// Tool calls made during ORIENT (anti-premature guard input).
+    pub total_tool_calls: u32,
+    /// Out-of-scope tool violations (edit_file/task_complete attempts).
+    pub violation_count: u32,
 }
 
 /// PLAN-phase state: the validated plan being built.
@@ -279,6 +304,7 @@ impl PhaseStateMachine {
             orient_state: OrientPhaseState {
                 task_plan: None,
                 active: true,
+                ..Default::default()
             },
             plan_state: PlanPhaseState::default(),
             execute_state: ExecutePhaseState::default(),

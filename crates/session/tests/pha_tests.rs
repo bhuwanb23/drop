@@ -12,7 +12,9 @@ use std::sync::Arc;
 
 use agent_core::config::PhasesConfig;
 use agent_core::db;
-use agent_core::types::{BudgetState, BudgetTracker, Phase, SessionId, TaskComplexity};
+use agent_core::types::{
+    BudgetState, BudgetTracker, ExtractionStrategy, Phase, SessionId, TaskComplexity,
+};
 use common::*;
 use serde_json::json;
 use session::ollama::llm::ParsedToolCall;
@@ -208,7 +210,10 @@ fn t6_taskplan_extraction_json_block() {
          \"risk_flags\": [\"database migration needed\"], \
          \"estimated_complexity\": \"Simple\", \
          \"ambiguities\": [\"token expiry unclear\"]}\n```\nDone.";
-    let plan = extract_task_plan(text, SessionId::new(), "fix validate").expect("extracted");
+    let conn = db::open_in_memory().unwrap();
+    let outcome = extract_task_plan(text, SessionId::new(), "fix validate", &conn);
+    assert_eq!(outcome.strategy, ExtractionStrategy::JsonBlock);
+    let plan = &outcome.plan;
     assert_eq!(
         plan.target_entities,
         vec!["auth::token::validate".to_string()]
@@ -226,7 +231,10 @@ fn t6_taskplan_extraction_json_block() {
 fn t7_taskplan_extraction_heuristic() {
     let text = "I examined crate::module::entity and src/auth.rs closely. \
                 auth::token::validate is central; auth::tests::token_tests cover it.";
-    let plan = extract_task_plan(text, SessionId::new(), "auth work").expect("heuristic plan");
+    let conn = db::open_in_memory().unwrap();
+    let outcome = extract_task_plan(text, SessionId::new(), "auth work", &conn);
+    assert_eq!(outcome.strategy, ExtractionStrategy::Heuristic);
+    let plan = &outcome.plan;
     assert!(
         plan.target_entities
             .iter()
@@ -293,8 +301,9 @@ fn t12_phase_history_complete() {
             "crate::module::entity is the target in src/lib.rs",
             state.session_id,
             "task",
+            &conn,
         )
-        .unwrap(),
+        .plan,
     );
     for _ in 0..2 {
         state.turn_counters.increment(Phase::Orient);

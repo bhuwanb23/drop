@@ -98,6 +98,7 @@ fn session_planning_tool_and_code_types_serialize() {
         has_concurrent_code: false,
         has_ui_changes: false,
         ambiguities: vec![],
+        extraction_strategy: ExtractionStrategy::Heuristic,
     };
     let task_plan_full = TaskPlanFull {
         task_plan,

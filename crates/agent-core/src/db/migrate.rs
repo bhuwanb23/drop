@@ -238,6 +238,10 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v19_to_v20(conn)?;
         return Ok(());
     }
+    if from == 20 {
+        migrate_v20_to_v21(conn)?;
+        return Ok(());
+    }
     Err(DbError::OlderSchema {
         found: from,
         expected: SCHEMA_VERSION,
@@ -1209,7 +1213,90 @@ fn migrate_v19_to_v20(conn: &Connection) -> Result<(), DbError> {
     }
     tx.execute_batch("UPDATE _schema_meta SET schema_version = 20 WHERE id = 1;")?;
     tx.commit()?;
-    Ok(())
+    migrate_v20_to_v21(conn)
+}
+
+/// Version 21 widens the `action_trace.action_type` CHECK with the
+/// three ORIENT events (sub-phase 3.4). Same rebuild recipe as v19,
+/// without the sessions alteration. Chained at the end of
+/// `migrate_v19_to_v20` and dispatched directly for `from == 20`.
+fn migrate_v20_to_v21(conn: &Connection) -> Result<(), DbError> {
+    // Guard: minimal/old databases may not have the table yet (open()
+    // creates missing tables from schema.sql right after migrating).
+    let trace_exists: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'action_trace')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !trace_exists {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch("UPDATE _schema_meta SET schema_version = 21 WHERE id = 1;")?;
+        tx.commit()?;
+        return Ok(());
+    }
+    conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;")?;
+    let result = (|| -> Result<(), DbError> {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "ALTER TABLE action_trace RENAME TO action_trace_v20;
+             CREATE TABLE action_trace (
+                trace_id          TEXT PRIMARY KEY,
+                session_id        TEXT    NOT NULL REFERENCES sessions(session_id),
+                turn_number       INTEGER NOT NULL,
+                sequence_number   INTEGER NOT NULL DEFAULT 0,
+                phase             TEXT    NOT NULL,
+                action_type       TEXT    NOT NULL CHECK (action_type IN (
+                                    'TOOL_CALL', 'TOOL_RESULT', 'MODEL_RESPONSE', 'SIM_CHECK',
+                                    'EIL_FINDING', 'VIS_FINDING', 'BUDGET_EVENT', 'PHASE_TRANSITION',
+                                    'COMPACTION', 'CHECKPOINT', 'IMPOSSIBILITY_DECLARATION',
+                                    'USER_OVERRIDE', 'SESSION_START', 'SESSION_END',
+                                    'OLLAMA_HEALTH_CHECK', 'TIER_ASSIGNMENT',
+                                    'MODEL_CALL_STARTED', 'MODEL_CALL_COMPLETED',
+                                    'PLAN_CORRECTION_ATTEMPT', 'PLAN_PHASE_COMPLETED',
+                                    'EMBEDDING_BATCH_COMPLETED', 'TURN_STARTED',
+                                    'ORIENT_TURN_STARTED', 'ORIENT_EXTRACTION_ATTEMPTED', 'ORIENT_COMPLETE')),
+                tool_name         TEXT,
+                tool_call_id      TEXT,
+                tool_input        TEXT,
+                tool_output       TEXT,
+                payload           TEXT,
+                evidence_hash     TEXT,
+                esce_layer        TEXT    CHECK (esce_layer IN ('C', 'D', 'E', 'N')),
+                sim_check         TEXT,
+                sim_verdict       TEXT    CHECK (sim_verdict IN ('PASS', 'WARN', 'BLOCK', 'CHECKPOINT')),
+                pevg_score        REAL,
+                forward_signals   INTEGER,
+                backward_signals  INTEGER,
+                tokens_this_turn  INTEGER,
+                duration_ms       INTEGER,
+                created_at        INTEGER NOT NULL,
+                notes             TEXT
+             );
+             INSERT INTO action_trace (
+                trace_id, session_id, turn_number, sequence_number, phase, action_type,
+                tool_name, tool_call_id, tool_input, tool_output, payload, evidence_hash,
+                esce_layer, sim_check, sim_verdict, pevg_score, forward_signals,
+                backward_signals, tokens_this_turn, duration_ms, created_at, notes
+             )
+             SELECT trace_id, session_id, turn_number, sequence_number, phase, action_type,
+                tool_name, tool_call_id, tool_input, tool_output, payload, evidence_hash,
+                esce_layer, sim_check, sim_verdict, pevg_score, forward_signals,
+                backward_signals, tokens_this_turn, duration_ms, created_at, notes
+             FROM action_trace_v20;
+             DROP TABLE action_trace_v20;
+             CREATE INDEX IF NOT EXISTS idx_action_trace_session_turn ON action_trace(session_id, turn_number);
+             CREATE INDEX IF NOT EXISTS idx_action_trace_session_type ON action_trace(session_id, action_type);
+             CREATE INDEX IF NOT EXISTS idx_action_trace_session_tool ON action_trace(session_id, tool_name);
+             CREATE INDEX IF NOT EXISTS idx_action_trace_session_pevg ON action_trace(session_id, turn_number, action_type, forward_signals, backward_signals);
+             CREATE INDEX IF NOT EXISTS idx_action_trace_tool_dedup ON action_trace(session_id, tool_name, evidence_hash);
+             CREATE INDEX IF NOT EXISTS idx_action_trace_sequence ON action_trace(session_id, turn_number, sequence_number);
+             UPDATE _schema_meta SET schema_version = 21 WHERE id = 1;",
+        )?;
+        tx.commit()?;
+        Ok(())
+    })();
+    let _ = conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF;");
+    result
 }
 
 /// Version 15 widens the `action_trace.action_type` CHECK with

@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
+use agent_core::trace::TraceEvent;
 use agent_core::types::{BudgetState, BudgetTracker, Phase};
 use rusqlite::Connection;
 use tools::ToolContext;
@@ -15,7 +16,8 @@ use crate::ollama::llm::{ChatMessage, LLMClient};
 use crate::toolcall::{run_turn, Dispatcher};
 
 use super::context::{assemble, build_plan_request, BudgetPin};
-use super::extract::{extract_task_plan, fallback_task_plan};
+use super::extract::{fallback_task_plan, quality_score};
+use super::orient;
 use super::plan_store::{compute_dfpep, maybe_checkpoint, store_plan};
 use super::runners::{run_plan_turn, scan_new_messages};
 use super::state::{PhaseStateMachine, TransitionReason};
@@ -66,6 +68,23 @@ pub async fn run_session(
                             state.session_id,
                             state.task_description(),
                         ));
+                    }
+                    if !state.orient_state.schema_tables_seen.is_empty() {
+                        if let Some(plan) = &mut state.orient_state.task_plan {
+                            plan.has_database_changes = true;
+                        }
+                    }
+                    if let Some(plan) = state.orient_state.task_plan.clone() {
+                        let quality = quality_score(conn, &plan, plan.extraction_strategy);
+                        let strategy = plan.extraction_strategy;
+                        let _ = state.tracer.record(TraceEvent::OrientComplete {
+                            task_plan: plan,
+                            extraction_strategy: strategy,
+                            quality_score: quality,
+                            turns_used: u32::from(state.turn_counters.turns_for(Phase::Orient)),
+                            total_tool_calls: state.orient_state.total_tool_calls,
+                            forced_completion: true,
+                        });
                     }
                     plan_dfpep = compute_dfpep(state, conn, params);
                     if execute_transition(
@@ -176,52 +195,21 @@ pub async fn run_session(
                 }
             }
             Phase::Orient => {
-                match run_turn(
+                orient::run_orient_turn(
+                    state,
+                    conn,
                     client,
                     dispatcher,
                     tool_ctx,
                     &mut assembled,
+                    scan_start,
+                    history,
                     phase,
                     turn_number,
-                    params.max_rounds,
-                    params.max_content_chars,
+                    params,
+                    &mut plan_dfpep,
                 )
                 .await
-                {
-                    Ok(outcome) => {
-                        *history = assembled[2..].to_vec();
-                        match extract_task_plan(
-                            &outcome.text,
-                            state.session_id,
-                            state.task_description(),
-                        ) {
-                            Some(plan) => {
-                                state.orient_state.task_plan = Some(plan);
-                                plan_dfpep = compute_dfpep(state, conn, params);
-                                execute_transition(
-                                    state,
-                                    Phase::Plan,
-                                    TransitionReason::NaturalCompletion,
-                                    conn,
-                                )
-                                .is_err()
-                            }
-                            None => {
-                                if !state.at_turn_limit() {
-                                    history.push(ChatMessage::user(
-                                        "No TaskPlan could be extracted from that response. \
-                                         Please output your TaskPlan as a JSON code block with \
-                                         target_entities, dependency_entities, test_coverage, \
-                                         risk_flags, and estimated_complexity."
-                                            .to_string(),
-                                    ));
-                                }
-                                false
-                            }
-                        }
-                    }
-                    Err(_error) => true,
-                }
             }
             Phase::Execute => {
                 match run_turn(
