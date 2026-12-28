@@ -17,6 +17,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v5_to_v6(conn)?;
         migrate_v6_to_v7(conn)?;
         migrate_v7_to_v8(conn)?;
+        migrate_v8_to_v9(conn)?;
         return Ok(());
     }
     if from == 2 {
@@ -26,6 +27,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v5_to_v6(conn)?;
         migrate_v6_to_v7(conn)?;
         migrate_v7_to_v8(conn)?;
+        migrate_v8_to_v9(conn)?;
         return Ok(());
     }
     if from == 3 {
@@ -34,6 +36,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v5_to_v6(conn)?;
         migrate_v6_to_v7(conn)?;
         migrate_v7_to_v8(conn)?;
+        migrate_v8_to_v9(conn)?;
         return Ok(());
     }
     if from == 4 {
@@ -41,21 +44,29 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v5_to_v6(conn)?;
         migrate_v6_to_v7(conn)?;
         migrate_v7_to_v8(conn)?;
+        migrate_v8_to_v9(conn)?;
         return Ok(());
     }
     if from == 5 {
         migrate_v5_to_v6(conn)?;
         migrate_v6_to_v7(conn)?;
         migrate_v7_to_v8(conn)?;
+        migrate_v8_to_v9(conn)?;
         return Ok(());
     }
     if from == 6 {
         migrate_v6_to_v7(conn)?;
         migrate_v7_to_v8(conn)?;
+        migrate_v8_to_v9(conn)?;
         return Ok(());
     }
     if from == 7 {
         migrate_v7_to_v8(conn)?;
+        migrate_v8_to_v9(conn)?;
+        return Ok(());
+    }
+    if from == 8 {
+        migrate_v8_to_v9(conn)?;
         return Ok(());
     }
     Err(DbError::OlderSchema {
@@ -368,6 +379,58 @@ fn migrate_v7_to_v8(conn: &Connection) -> Result<(), DbError> {
             detected_at             INTEGER NOT NULL
          );
          UPDATE _schema_meta SET schema_version = 8 WHERE id = 1;",
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Version 9 adds stat/stale columns to `read_cache` (sub-phase 1.9).
+/// `init_schema` may already have created them (fresh/minimal DBs);
+/// each ADD COLUMN is guarded by a PRAGMA table_info check.
+fn migrate_v8_to_v9(conn: &Connection) -> Result<(), DbError> {
+    let tx = conn.unchecked_transaction()?;
+    // Old DBs may not have read_cache at all (it arrived via init_schema);
+    // create the full v9 shape first, then PRAGMA-guard the ALTERs for
+    // DBs that carry the older shape.
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS read_cache (
+            file_path TEXT PRIMARY KEY,
+            content_hash TEXT NOT NULL,
+            last_read_at INTEGER NOT NULL,
+            session_id TEXT NOT NULL REFERENCES sessions(session_id),
+            line_count INTEGER NOT NULL,
+            stat_mtime_secs INTEGER,
+            stat_mtime_nanos INTEGER,
+            stat_size INTEGER,
+            is_stale INTEGER NOT NULL DEFAULT 0
+         );
+         CREATE INDEX IF NOT EXISTS idx_read_cache_session
+            ON read_cache(session_id, last_read_at);",
+    )?;
+    let mut cols: Vec<String> = Vec::new();
+    {
+        let mut stmt = tx.prepare("PRAGMA table_info(read_cache)")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+        for row in rows {
+            cols.push(row?);
+        }
+    }
+    for (name, ddl) in [
+        ("stat_mtime_secs", "INTEGER"),
+        ("stat_mtime_nanos", "INTEGER"),
+        ("stat_size", "INTEGER"),
+        ("is_stale", "INTEGER NOT NULL DEFAULT 0"),
+    ] {
+        if !cols.iter().any(|c| c == name) {
+            tx.execute(
+                &format!("ALTER TABLE read_cache ADD COLUMN {name} {ddl}"),
+                [],
+            )?;
+        }
+    }
+    tx.execute(
+        "UPDATE _schema_meta SET schema_version = 9 WHERE id = 1",
+        [],
     )?;
     tx.commit()?;
     Ok(())
@@ -763,6 +826,75 @@ mod tests {
         conn.execute(
             "INSERT INTO communities (community_id, name, entity_count, git_commit, detected_at)
              VALUES (0, 'isolated', 0, 'test', 0)",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A v8-shaped DB migrates to v9: read_cache gains stat/stale columns.
+    #[test]
+    fn v8_database_migrates_to_v9_adding_read_cache_columns() {
+        let path =
+            std::env::temp_dir().join(format!("agent-schema-v9-test-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE _schema_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    schema_version INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    agent_version TEXT NOT NULL,
+                    tantivy_schema_hash TEXT
+                 );
+                 INSERT INTO _schema_meta VALUES (1, 8, 0, '0.1.0', 'abc12345');
+                 CREATE TABLE read_cache (
+                    file_path TEXT PRIMARY KEY,
+                    content_hash TEXT NOT NULL,
+                    last_read_at INTEGER NOT NULL,
+                    session_id TEXT NOT NULL,
+                    line_count INTEGER NOT NULL
+                 );
+                 INSERT INTO read_cache VALUES ('src/lib.rs', 'hash1', 100, 'sess1', 42);",
+            )
+            .unwrap();
+        }
+        let conn = open(&path).unwrap();
+        let version: i64 = conn
+            .query_row(
+                "SELECT schema_version FROM _schema_meta WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let names: Vec<String> = {
+            let mut stmt = conn.prepare("PRAGMA table_info(read_cache)").unwrap();
+            stmt.query_map([], |r| r.get::<_, String>(1))
+                .unwrap()
+                .map(|r| r.unwrap())
+                .collect()
+        };
+        for col in [
+            "stat_mtime_secs",
+            "stat_mtime_nanos",
+            "stat_size",
+            "is_stale",
+        ] {
+            assert!(names.iter().any(|n| n == col), "missing column {col}");
+        }
+        let stale: i64 = conn
+            .query_row(
+                "SELECT is_stale FROM read_cache WHERE file_path = 'src/lib.rs'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(stale, 0, "pre-existing rows default to not-stale");
+        conn.execute(
+            "UPDATE read_cache SET stat_size = 123 WHERE file_path = 'src/lib.rs'",
             [],
         )
         .unwrap();

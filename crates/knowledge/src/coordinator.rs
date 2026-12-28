@@ -510,6 +510,40 @@ pub fn maybe_reindex(
     .map(Some)
 }
 
+/// Drain a watcher reindex queue (sub-phase 1.9): dedupe the queued
+/// paths; an empty queue is a no-op (`Ok(None)`); otherwise exactly
+/// one Incremental `run_index` re-walks the tree — the queue is a
+/// trigger signal, and per-file state in `file_index_cache` decides
+/// what actually re-parses. A burst (e.g. a git checkout touching
+/// many files) therefore costs one incremental pass, not one per
+/// debounced event. No async pipeline/cancellation in 1.9.
+pub fn drain_reindex_queue(
+    root: &Path,
+    conn: rusqlite::Connection,
+    paths: &[PathBuf],
+    workers: usize,
+    progress: Arc<dyn Fn(IndexProgress) + Send + Sync>,
+    embedding: Option<&crate::embed::EmbeddingService>,
+    louvain_resolution: Option<f32>,
+) -> Result<Option<IndexResult>, AgentError> {
+    let mut seen = std::collections::HashSet::new();
+    let deduped: Vec<&PathBuf> = paths.iter().filter(|p| seen.insert((*p).clone())).collect();
+    if deduped.is_empty() {
+        return Ok(None);
+    }
+    run_index(
+        root,
+        conn,
+        IndexMode::Incremental,
+        workers,
+        &[],
+        embedding,
+        louvain_resolution,
+        progress,
+    )
+    .map(Some)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

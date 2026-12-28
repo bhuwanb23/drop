@@ -467,6 +467,31 @@ fn index_status(root: &std::path::Path, output: &Output) -> Result<(), AgentErro
     ));
     output.line("  Entities held: 0 (session not started)");
     output.line("  Eviction:      LRU by access time");
+    // ReadCache + file watcher status (sub-phase 1.9).
+    output.line("ReadCache Status:");
+    match knowledge::readcache::status_snapshot(&conn, k.read_cache_max_memory_mb) {
+        Ok(status) => {
+            output.line(&format!(
+                "  Session:         {}",
+                status.session_id.as_deref().unwrap_or("(none)")
+            ));
+            output.line(&format!("  Files cached:    {}", status.files_cached));
+            output.line(&format!(
+                "  Memory usage:    {:.1} MB of {} MB budget",
+                status.memory_bytes as f64 / (1024.0 * 1024.0),
+                status.max_memory_mb
+            ));
+            output.line(&format!("  Stale entries:   {}", status.stale_entries));
+        }
+        Err(e) => output.line(&format!("  Status:          unavailable ({e})")),
+    }
+    output.line("File Watcher:");
+    output.line("  Status:          ○ not running in this command (starts with the agent session)");
+    output.line(&format!(
+        "  Debounce:        {}ms idle",
+        k.watch_debounce_ms
+    ));
+    output.line(&format!("  Watching root:   {}", root.display()));
     Ok(())
 }
 

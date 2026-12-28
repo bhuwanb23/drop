@@ -195,6 +195,13 @@ fn render_knowledge(s: &mut String, config: &Config) {
         "tool_results_slot_tokens = {}\n",
         k.tool_results_slot_tokens
     ));
+    s.push_str("# ReadCache in-memory content budget (LRU eviction beyond this).\n");
+    s.push_str(&format!(
+        "read_cache_max_memory_mb = {}\n",
+        k.read_cache_max_memory_mb
+    ));
+    s.push_str("# File-watcher debounce window in milliseconds.\n");
+    s.push_str(&format!("watch_debounce_ms = {}\n", k.watch_debounce_ms));
     s.push_str("# Re-index files automatically when they change on disk.\n");
     s.push_str(&format!("reindex_on_change = {}\n", k.reindex_on_change));
     s.push_str("# Minimum community size for Louvain community detection.\n");

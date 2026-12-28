@@ -1,4 +1,5 @@
--- Agent database schema, version 8 (v8: communities table for sub-phase 1.7
+-- Agent database schema, version 9 (v9: read_cache stat/stale columns for
+-- sub-phase 1.9; v8: communities table for sub-phase 1.7
 -- Louvain detection; v7: entity_embeddings gains source_hash +
 -- dimensions for sub-phase 1.5 semantic index; v6: _schema_meta.tantivy_schema_hash
 -- for sub-phase 1.4 BM25 index lifecycle; v5: entity_edges gains nullable
@@ -358,8 +359,12 @@ CREATE TABLE IF NOT EXISTS read_cache (
     file_path    TEXT PRIMARY KEY,
     content_hash TEXT    NOT NULL,
     last_read_at INTEGER NOT NULL,
-    session_id   TEXT    NOT NULL REFERENCES sessions(session_id),
-    line_count   INTEGER NOT NULL
+    session_id       TEXT    NOT NULL REFERENCES sessions(session_id),
+    line_count       INTEGER NOT NULL,
+    stat_mtime_secs  INTEGER,
+    stat_mtime_nanos INTEGER,
+    stat_size        INTEGER,
+    is_stale         INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_read_cache_session ON read_cache(session_id);
 

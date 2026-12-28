@@ -1,13 +1,32 @@
-//! Session-scoped file ReadCache (sub-phase 1.6): in-memory contents
-//! mirroring the `read_cache` SQLite table, with mtime+size fast
-//! staleness checks and SHA-256 verification on the slow path. The
-//! session id is caller-supplied (no session lifecycle until Phase 3).
+//! Session-scoped file ReadCache (sub-phases 1.6 + 1.9): in-memory
+//! contents mirroring the `read_cache` SQLite table (schema v9), with
+//! two-stage staleness — a stat fast path (mtime secs+nanos + size),
+//! then a raw-bytes SHA-256 verification — lazy batch flushing, LRU
+//! content eviction, session restore/cleanup, and (in child modules)
+//! the EIL Stage-1 check and the `notify`-based watcher.
+//!
+//! The session id is caller-supplied (no session lifecycle until
+//! Phase 3). Read/flush/restore/LRU live in `readcache/store.rs`
+//! (child module: private-field access, ≤400-line rule).
+
+mod eil;
+mod status;
+mod store;
+mod watch;
+
+pub use watch::{process_events, start_watcher, Debouncer, WatchEvent, WatchHandle};
+
+pub use eil::EditVerdict;
+pub use status::{status_snapshot, ReadCacheStatus};
 
 use std::collections::HashMap;
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+const DEFAULT_MAX_MEMORY_BYTES: u64 = 50 * 1024 * 1024;
+const AUTO_FLUSH_DIRTY: usize = 32;
 
 #[derive(Debug)]
 pub enum ReadCacheError {
@@ -15,6 +34,8 @@ pub enum ReadCacheError {
     Db(rusqlite::Error),
     /// Resolved path escapes the project root.
     OutsideRoot(String),
+    /// Filesystem watcher (notify) failure.
+    Watch(String),
 }
 
 impl fmt::Display for ReadCacheError {
@@ -23,6 +44,7 @@ impl fmt::Display for ReadCacheError {
             Self::Io(e) => write!(f, "read cache io error: {e}"),
             Self::Db(e) => write!(f, "read cache database error: {e}"),
             Self::OutsideRoot(p) => write!(f, "path escapes project root: {p}"),
+            Self::Watch(e) => write!(f, "read cache watcher error: {e}"),
         }
     }
 }
@@ -32,7 +54,7 @@ impl std::error::Error for ReadCacheError {
         match self {
             Self::Io(e) => Some(e),
             Self::Db(e) => Some(e),
-            Self::OutsideRoot(_) => None,
+            Self::OutsideRoot(_) | Self::Watch(_) => None,
         }
     }
 }
@@ -49,19 +71,30 @@ impl From<rusqlite::Error> for ReadCacheError {
     }
 }
 
-/// One read result: shared content plus its content hash.
+/// One read result: shared content, its content hash, and whether
+/// this read detected that the file changed since it was last seen
+/// (delivered once; cleared on the next clean access).
 #[derive(Debug, Clone)]
 pub struct ReadText {
     pub content: Arc<String>,
     pub hash: String,
+    pub is_stale: bool,
 }
 
 #[derive(Clone)]
 struct CacheEntry {
     content: Option<Arc<String>>,
     hash: String,
-    mtime_secs: Option<i64>,
-    size: u64,
+    /// Hash before the latest detected change (EIL diagnostics);
+    /// memory-only, never persisted.
+    previous_hash: Option<String>,
+    stat_mtime_secs: Option<i64>,
+    stat_mtime_nanos: Option<i64>,
+    stat_size: u64,
+    line_count: usize,
+    is_stale: bool,
+    last_access: Instant,
+    dirty: bool,
 }
 
 pub struct ReadCache {
@@ -69,16 +102,7 @@ pub struct ReadCache {
     root: PathBuf,
     entries: Mutex<HashMap<PathBuf, CacheEntry>>,
     disk_reads: Mutex<usize>,
-}
-
-fn sha256_hex(content: &str) -> String {
-    use sha2::Digest;
-    let digest = sha2::Sha256::digest(content.as_bytes());
-    let mut out = String::with_capacity(64);
-    for b in digest {
-        out.push_str(&format!("{b:02x}"));
-    }
-    out
+    max_memory_bytes: u64,
 }
 
 fn now_secs() -> i64 {
@@ -88,18 +112,11 @@ fn now_secs() -> i64 {
         .unwrap_or(0)
 }
 
-fn mtime_secs(meta: &std::fs::Metadata) -> Option<i64> {
-    meta.modified()
-        .ok()?
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|d| d.as_secs() as i64)
-}
-
 impl ReadCache {
     /// Open the cache for `session_id` rooted at `root`: ensures the
-    /// `sessions` row exists (FK target), loads this session's
-    /// `read_cache` metadata (contents are hash-verified lazily on use).
+    /// `sessions` row exists (FK target), cleans up other sessions'
+    /// stale rows and rows older than 7 days, then restores this
+    /// session's rows (contents verified lazily on first read).
     pub fn new(
         conn: &rusqlite::Connection,
         session_id: &str,
@@ -113,41 +130,47 @@ impl ReadCache {
             rusqlite::params![session_id, root.display().to_string(), now],
         )?;
         let canonical_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-        let mut entries: HashMap<PathBuf, CacheEntry> = HashMap::new();
-        {
-            let mut stmt = conn.prepare(
-                "SELECT file_path, content_hash FROM read_cache
-                 WHERE session_id = ?1",
-            )?;
-            let rows = stmt.query_map(rusqlite::params![session_id], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-            })?;
-            for row in rows {
-                let (path, hash) = row?;
-                entries.insert(
-                    PathBuf::from(path),
-                    CacheEntry {
-                        content: None,
-                        hash,
-                        mtime_secs: None,
-                        size: 0,
-                    },
-                );
-            }
-        }
-        Ok(Self {
+        conn.execute(
+            "DELETE FROM read_cache WHERE session_id != ?1 AND is_stale != 0",
+            rusqlite::params![session_id],
+        )?;
+        conn.execute(
+            "DELETE FROM read_cache WHERE last_read_at < ?1",
+            rusqlite::params![now - 7 * 24 * 3600],
+        )?;
+        let cache = Self {
             session_id: session_id.to_string(),
             root: canonical_root,
-            entries: Mutex::new(entries),
+            entries: Mutex::new(HashMap::new()),
             disk_reads: Mutex::new(0),
-        })
+            max_memory_bytes: DEFAULT_MAX_MEMORY_BYTES,
+        };
+        cache.restore(conn)?;
+        Ok(cache)
+    }
+
+    /// Builder: cap total cached content bytes (metadata retained
+    /// after eviction). Default 50 MiB.
+    pub fn with_max_memory_mb(mut self, mb: u32) -> Self {
+        self.max_memory_bytes = u64::from(mb) * 1024 * 1024;
+        self
+    }
+
+    /// Builder: byte-exact budget (tests/diagnostics).
+    pub fn with_max_memory_bytes(mut self, bytes: u64) -> Self {
+        self.max_memory_bytes = bytes;
+        self
     }
 
     pub fn session_id(&self) -> &str {
         &self.session_id
     }
 
-    /// Number of times content was actually read from disk (cache misses).
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Number of times content was actually read from disk.
     pub fn disk_reads(&self) -> usize {
         self.disk_reads.lock().map_or(0, |n| *n)
     }
@@ -155,6 +178,15 @@ impl ReadCache {
     /// Number of tracked files (in-memory entries for this session).
     pub fn cached_len(&self) -> usize {
         self.entries.lock().map_or(0, |e| e.len())
+    }
+
+    /// Sum of tracked file sizes (`stat_size`), the on-disk mirror
+    /// of memory usage reported by `status_snapshot`.
+    pub fn memory_bytes(&self) -> u64 {
+        match self.entries.lock() {
+            Ok(entries) => entries.values().map(|e| e.stat_size).sum(),
+            Err(_) => 0,
+        }
     }
 
     /// Resolve `rel_path` lexically under the root; rejects escapes.
@@ -187,89 +219,80 @@ impl ReadCache {
         Ok((key, normalized))
     }
 
-    fn persist(&self, conn: &rusqlite::Connection, key: &Path, hash: &str, line_count: usize) {
-        let key_str = key.to_string_lossy().replace('\\', "/");
-        let result = conn.execute(
-            "INSERT INTO read_cache (file_path, content_hash, last_read_at, session_id, line_count)
-             VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT(file_path) DO UPDATE SET
-                content_hash = excluded.content_hash,
-                last_read_at = excluded.last_read_at,
-                session_id = excluded.session_id,
-                line_count = excluded.line_count",
-            rusqlite::params![
-                key_str,
-                hash,
-                now_secs(),
-                self.session_id,
-                line_count as i64
-            ],
-        );
-        if let Err(e) = result {
-            log::warn!("read cache persist failed for {key_str}: {e}");
+    /// Root-relative cache key for a watcher-supplied path: absolute
+    /// paths under the root are stripped; others pass through.
+    fn key_of(&self, path: &Path) -> PathBuf {
+        if path.is_absolute() {
+            path.strip_prefix(&self.root)
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|_| path.to_path_buf())
+        } else {
+            path.to_path_buf()
         }
     }
 
-    /// Read a file's text through the cache. Fast path: cached content
-    /// with unchanged mtime+size. Slow path: read + SHA-256 compare
-    /// (matching hash refreshes metadata; differing hash replaces).
-    pub fn read_text(
-        &self,
-        conn: &rusqlite::Connection,
-        rel_path: &str,
-    ) -> Result<ReadText, ReadCacheError> {
-        let (key, abs) = self.resolve(rel_path)?;
-        let meta = std::fs::metadata(&abs)?;
-        let mtime = mtime_secs(&meta);
-        let size = meta.len();
-        let known: Option<CacheEntry> = self
-            .entries
-            .lock()
-            .ok()
-            .and_then(|entries| entries.get(&key).cloned());
-        if let Some(entry) = &known {
-            if let (Some(content), Some(m)) = (&entry.content, entry.mtime_secs) {
-                if m == mtime.unwrap_or(i64::MIN) && entry.size == size {
-                    return Ok(ReadText {
-                        content: content.clone(),
-                        hash: entry.hash.clone(),
-                    });
-                }
+    fn with_entry<R>(&self, rel_path: &str, f: impl FnOnce(&CacheEntry) -> R) -> Option<R> {
+        let (key, _) = self.resolve(rel_path).ok()?;
+        let entries = self.entries.lock().ok()?;
+        entries.get(&key).map(f)
+    }
+
+    /// Whether the file is tracked (metadata retained) in this cache.
+    pub fn is_tracked(&self, rel_path: &str) -> bool {
+        self.with_entry(rel_path, |_| ()).is_some()
+    }
+
+    /// Whether content bytes are currently held (LRU may evict them
+    /// while retaining metadata).
+    pub fn has_content(&self, rel_path: &str) -> bool {
+        self.with_entry(rel_path, |e| e.content.is_some())
+            .unwrap_or(false)
+    }
+
+    /// Whether the entry is flagged stale (changed on disk or via
+    /// watcher) and not yet re-verified by a clean access.
+    pub fn entry_is_stale(&self, rel_path: &str) -> bool {
+        self.with_entry(rel_path, |e| e.is_stale).unwrap_or(false)
+    }
+
+    /// The hash from the last read of this file, if tracked.
+    pub fn entry_hash(&self, rel_path: &str) -> Option<String> {
+        self.with_entry(rel_path, |e| e.hash.clone())
+    }
+
+    /// The hash before the latest detected change, if any.
+    pub fn previous_hash(&self, rel_path: &str) -> Option<String> {
+        self.with_entry(rel_path, |e| e.previous_hash.clone())
+            .flatten()
+    }
+
+    /// When this entry was last accessed (LRU recency).
+    pub fn last_accessed_at(&self, rel_path: &str) -> Option<Instant> {
+        self.with_entry(rel_path, |e| e.last_access)
+    }
+
+    /// Flag an entry stale (watcher invalidation). Unknown keys are
+    /// ignored — the next read treats them as a first read.
+    pub fn mark_stale(&self, rel: &Path) {
+        let key = self.key_of(rel);
+        if let Ok(mut entries) = self.entries.lock() {
+            if let Some(entry) = entries.get_mut(&key) {
+                entry.is_stale = true;
+                entry.dirty = true;
             }
         }
-        let content_str = std::fs::read_to_string(&abs)?;
-        if let Ok(mut n) = self.disk_reads.lock() {
-            *n += 1;
-        }
-        let hash = sha256_hex(&content_str);
-        let line_count = content_str.lines().count();
-        let arc = Arc::new(content_str);
-        if let Ok(mut entries) = self.entries.lock() {
-            entries.insert(
-                key.clone(),
-                CacheEntry {
-                    content: Some(arc.clone()),
-                    hash: hash.clone(),
-                    mtime_secs: mtime,
-                    size,
-                },
-            );
-        }
-        // Hash unchanged → this refreshes last_read_at/metadata only;
-        // changed → replaces the stored hash (same upsert).
-        let _ = known;
-        self.persist(conn, &key, &hash, line_count);
-        Ok(ReadText { content: arc, hash })
     }
 
-    /// Read a file's lines through the cache.
-    pub fn lines(
-        &self,
-        conn: &rusqlite::Connection,
-        rel_path: &str,
-    ) -> Result<Vec<String>, ReadCacheError> {
-        let text = self.read_text(conn, rel_path)?;
-        Ok(text.content.lines().map(|l| l.to_string()).collect())
+    /// Flag an entry stale and drop its content (deletion/rename-from).
+    pub fn mark_deleted(&self, rel: &Path) {
+        let key = self.key_of(rel);
+        if let Ok(mut entries) = self.entries.lock() {
+            if let Some(entry) = entries.get_mut(&key) {
+                entry.is_stale = true;
+                entry.content = None;
+                entry.dirty = true;
+            }
+        }
     }
 }
 
@@ -305,8 +328,9 @@ mod tests {
         (root, conn)
     }
 
-    /// Guide test 7 — ReadCache hit avoids disk; modification detected;
-    /// DB-loaded entries re-verify; containment enforced.
+    /// Guide test 7 (1.6) — cache hit avoids disk; modification
+    /// detected; DB-loaded entries re-verify; containment enforced.
+    /// Adapted for 1.9 lazy flushing: the row appears only at flush.
     #[test]
     fn readcache_hit_staleness_and_persistence() {
         let v1 = "pub fn validate(token: &str) -> bool {\n    !token.is_empty()\n}\n";
@@ -321,7 +345,12 @@ mod tests {
         let persisted: i64 = conn
             .query_row("SELECT COUNT(*) FROM read_cache", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(persisted, 1, "first read must persist a read_cache row");
+        assert_eq!(persisted, 0, "lazy flush: no row before flush()");
+        cache.flush(&conn).unwrap();
+        let persisted: i64 = conn
+            .query_row("SELECT COUNT(*) FROM read_cache", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(persisted, 1, "flush() must persist a read_cache row");
 
         let second = get_file(&conn, &cache, "src/lib.rs", false, None, 5000).unwrap();
         assert_eq!(second.content, first.content);
@@ -337,7 +366,8 @@ mod tests {
         assert_ne!(third.hash, first.hash);
         assert_eq!(cache.disk_reads(), 2);
 
-        // Fresh instance, same session: DB metadata loaded, content
+        // Fresh instance, same session: DB metadata loaded (v1 hash —
+        // the v2 change was dirty and never flushed), content
         // hash-verified on first use.
         let cache2 = ReadCache::new(&conn, "sess-7", &root).unwrap();
         assert!(cache2.cached_len() >= 1);

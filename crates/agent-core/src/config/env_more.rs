@@ -63,6 +63,18 @@ pub(super) fn apply_knowledge(
     set_env!(
         lookup,
         "KNOWLEDGE",
+        "READ_CACHE_MAX_MEMORY_MB",
+        cfg.knowledge.read_cache_max_memory_mb
+    );
+    set_env!(
+        lookup,
+        "KNOWLEDGE",
+        "WATCH_DEBOUNCE_MS",
+        cfg.knowledge.watch_debounce_ms
+    );
+    set_env!(
+        lookup,
+        "KNOWLEDGE",
         "REINDEX_ON_CHANGE",
         cfg.knowledge.reindex_on_change
     );

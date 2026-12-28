@@ -227,6 +227,14 @@ fn check_knowledge_and_git(config: &Config, r: &mut ValidationReport) {
         r.errors
             .push("[knowledge.tool_results_slot_tokens] must be between 200 and 20000".into());
     }
+    if !(1..=1000).contains(&k.read_cache_max_memory_mb) {
+        r.errors
+            .push("[knowledge.read_cache_max_memory_mb] must be between 1 and 1000".into());
+    }
+    if !(50..=5000).contains(&k.watch_debounce_ms) {
+        r.errors
+            .push("[knowledge.watch_debounce_ms] must be between 50 and 5000".into());
+    }
     if !(2..=20).contains(&k.community_detection_min_size) {
         r.errors
             .push("[knowledge.community_detection_min_size] must be between 2 and 20".into());

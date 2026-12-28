@@ -56,6 +56,7 @@ Detailed guides and status for each sub-phase live under `subphases/<phase-folde
 | 1.6 | `subphases/01-knowledge-layer/1.6-rrf-hybrid-search.md` | Done |
 | 1.7 | `subphases/01-knowledge-layer/1.7-louvain-communities.md` | Done |
 | 1.8 | `subphases/01-knowledge-layer/1.8-graduated-context-delivery.md` | Done |
+| 1.9 | `subphases/01-knowledge-layer/1.9-readcache.md` | Done |
 
 ## Milestones
 
