@@ -55,6 +55,8 @@ fn checkout_burst_drains_as_one_incremental_pass() {
         &[],
         None,
         None,
+        true,
+        &agent_core::config::KnowledgeConfig::default(),
         Arc::new(|_| {}),
     )
     .unwrap();
@@ -88,6 +90,8 @@ fn checkout_burst_drains_as_one_incremental_pass() {
         db::open(&db_path).unwrap(),
         &[],
         0,
+        true,
+        &agent_core::config::KnowledgeConfig::default(),
         Arc::new(|_| {}),
         None,
         None,
@@ -100,6 +104,8 @@ fn checkout_burst_drains_as_one_incremental_pass() {
         db::open(&db_path).unwrap(),
         &queue,
         0,
+        true,
+        &agent_core::config::KnowledgeConfig::default(),
         Arc::new(|_| {}),
         None,
         None,

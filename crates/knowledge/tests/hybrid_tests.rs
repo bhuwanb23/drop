@@ -83,6 +83,8 @@ fn e2e_hybrid_search_and_suppression() {
         &[],
         Some(&service),
         None,
+        true,
+        &agent_core::config::KnowledgeConfig::default(),
         Arc::new(|_| {}),
     )
     .unwrap();
@@ -283,6 +285,8 @@ fn guide4_real_fastembed_recall() {
         &[],
         Some(&service),
         None,
+        true,
+        &agent_core::config::KnowledgeConfig::default(),
         Arc::new(|_| {}),
     )
     .unwrap();

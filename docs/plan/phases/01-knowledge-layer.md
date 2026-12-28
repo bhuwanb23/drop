@@ -15,6 +15,7 @@ Goal: the agent can understand a codebase. Entity extraction, search, and graph 
 | 1.9 | ReadCache completion: schema v9 stat/stale columns, two-stage stat→hash staleness + `previous_hash`, lazy flushing, LRU eviction, session restore, EIL Stage-1 check, `notify` watcher → debounced events → batched reindex drain — **Done** ([record](../subphases/01-knowledge-layer/1.9-readcache.md)) |
 | 1.10 | Schema graph (SAMI base): migration discovery (8 frameworks), sqlparser DDL parse, topo composition, stable-ID persistence (schema v10/v11), lock-risk classification, SQLite live probe + drift reconcile, ORM `Migrates` edges, Phase-11 query interface — **Done** ([record](../subphases/01-knowledge-layer/1.10-schema-graph.md)) |
 | 1.11 | DFPEP graph walk: intent-classified BFS over the edge graph (5 directions, community-bounded, hub-capped), Tier A/B/C + must_edit, topological edit order with parallel groups and cycle grouping, schema-graph impact, SQLite result cache (schema v12) — **Done** ([record](../subphases/01-knowledge-layer/1.11-dfpep-graph-walk.md)) |
+| 1.12 | Index rebuild capstone: 11-stage IndexPipeline (`PipelineProgress` events + `StageResult` fatal/skip policy, `--no-schema`), Stage-10 verification V1–V11, Stage-11 `_schema_meta.index_metadata` record (schema v13), real `index clear`, session-start incremental reindex spawn, completed `index status` — **Done** ([record](../subphases/01-knowledge-layer/1.12-index-rebuild.md)) |
 | 1.6 | RRF hybrid search: Reciprocal Rank Fusion of BM25 and semantic scores. `search_code` returns ranked results. |
 | 1.7 | Louvain community detection: code graph split into functional communities. `community_id` set on all entities. |
 | 1.8 | GCD (graduated context delivery): signature-only, body, or full-file tiers, enforced on all entity reads |
@@ -22,6 +23,10 @@ Goal: the agent can understand a codebase. Entity extraction, search, and graph 
 | 1.10 | Schema graph (SAMI base): parse SQL migration files with `sqlparser`, fill `schema_tables`, `schema_columns`, `schema_constraints` |
 | 1.11 | DFPEP graph walk: given an entity, return the ordered list of entities that must also change |
 | 1.12 | `agent index rebuild`: walk the project, re-index all entities, rebuild the community graph |
+
+**Phase 1 complete** (1.12, 2026-12-28): all twelve sub-phases
+Done; own-workspace gate indexes 1807 entities in 4.67s with
+no Fail verification checks (see the 1.12 record).
 
 ## Phase 1 gate
 

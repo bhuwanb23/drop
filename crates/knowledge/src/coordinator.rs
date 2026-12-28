@@ -64,12 +64,141 @@ pub struct IndexResult {
     /// SAMI schema-graph outcome for this run (sub-phase 1.10);
     /// `None` when the build failed (logged — never fatal).
     pub schema: Option<crate::sami::SchemaStats>,
+    /// Per-stage outcomes for the eleven-stage pipeline (1.12).
+    pub stages: Vec<StageResult>,
+    /// Stage-10 verification report for this run (1.12).
+    pub verification: Option<crate::verification::VerificationReport>,
+}
+
+/// Pipeline progress events (sub-phase 1.12): replaces the plain
+/// `{current, total}` counter so stages can be reported, timed,
+/// and warned about individually.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PipelineProgress {
+    StageStarted {
+        stage_number: u8,
+        stage_name: String,
+        estimated_items: Option<u32>,
+    },
+    StageProgress {
+        stage_number: u8,
+        items_completed: u32,
+        items_total: u32,
+    },
+    StageCompleted {
+        stage_number: u8,
+        stage_name: String,
+        duration_ms: u64,
+        items_processed: u32,
+        warnings: Vec<String>,
+        errors: Vec<String>,
+    },
+    StageFailed {
+        stage_number: u8,
+        error: String,
+        is_fatal: bool,
+    },
+    PipelineCompleted {
+        total_duration_ms: u64,
+        entities: u32,
+        edges: u32,
+        communities: u32,
+        embeddings: u32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct IndexProgress {
-    pub current: u32,
-    pub total: u32,
+pub enum StageStatus {
+    Ok,
+    Warn,
+    Skipped,
+    Failed,
+}
+
+impl StageStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            StageStatus::Ok => "Ok",
+            StageStatus::Warn => "Warn",
+            StageStatus::Skipped => "Skipped",
+            StageStatus::Failed => "Failed",
+        }
+    }
+}
+
+/// One pipeline stage's recorded outcome (sub-phase 1.12).
+#[derive(Debug, Clone, PartialEq)]
+pub struct StageResult {
+    pub stage_number: u8,
+    pub stage_name: String,
+    pub duration_ms: u64,
+    pub status: StageStatus,
+    pub items_processed: u32,
+    pub warnings: Vec<String>,
+}
+
+/// Record a completed stage: push its `StageResult` and emit the
+/// matching `StageCompleted` event.
+#[allow(clippy::too_many_arguments)]
+fn finish_stage(
+    progress: &Arc<dyn Fn(PipelineProgress) + Send + Sync>,
+    stages: &mut Vec<StageResult>,
+    stage_number: u8,
+    stage_name: &str,
+    started: Instant,
+    status: StageStatus,
+    items_processed: u32,
+    warnings: Vec<String>,
+    errors: Vec<String>,
+) {
+    let duration_ms = started.elapsed().as_millis() as u64;
+    stages.push(StageResult {
+        stage_number,
+        stage_name: stage_name.to_string(),
+        duration_ms,
+        status,
+        items_processed,
+        warnings: warnings.clone(),
+    });
+    progress(PipelineProgress::StageCompleted {
+        stage_number,
+        stage_name: stage_name.to_string(),
+        duration_ms,
+        items_processed,
+        warnings,
+        errors,
+    });
+}
+
+/// Record a failed stage (fatal or warn-and-continue per the
+/// stage failure policy) and emit `StageFailed`.
+fn fail_stage(
+    progress: &Arc<dyn Fn(PipelineProgress) + Send + Sync>,
+    stages: &mut Vec<StageResult>,
+    stage_number: u8,
+    stage_name: &str,
+    started: Instant,
+    status: StageStatus,
+    error: String,
+) {
+    let duration_ms = started.elapsed().as_millis() as u64;
+    stages.push(StageResult {
+        stage_number,
+        stage_name: stage_name.to_string(),
+        duration_ms,
+        status,
+        items_processed: 0,
+        warnings: vec![error.clone()],
+    });
+    progress(PipelineProgress::StageFailed {
+        stage_number,
+        error,
+        is_fatal: status == StageStatus::Failed,
+    });
+}
+
+fn stage_slug(stage_name: &str) -> String {
+    stage_name.to_lowercase().replace(' ', "_")
 }
 
 struct WorkItem {
@@ -139,20 +268,90 @@ pub fn run_index(
     languages: &[Language],
     embedding: Option<&crate::embed::EmbeddingService>,
     louvain_resolution: Option<f32>,
-    progress: Arc<dyn Fn(IndexProgress) + Send + Sync>,
+    run_schema: bool,
+    knowledge_config: &agent_core::config::KnowledgeConfig,
+    progress: Arc<dyn Fn(PipelineProgress) + Send + Sync>,
 ) -> Result<IndexResult, AgentError> {
     let started = Instant::now();
+    let mut stages: Vec<StageResult> = Vec::new();
+    // Stage 1 — git state capture (fatal by policy; head_commit is
+    // infallible by construction, returning "unknown" off-repo).
+    progress(PipelineProgress::StageStarted {
+        stage_number: 1,
+        stage_name: "Git state".to_string(),
+        estimated_items: None,
+    });
+    let stage_start = Instant::now();
     let git_commit = detector::head_commit(root);
+    finish_stage(
+        &progress,
+        &mut stages,
+        1,
+        "Git state",
+        stage_start,
+        StageStatus::Ok,
+        0,
+        Vec::new(),
+        Vec::new(),
+    );
     let indexed_at = Utc::now();
     let ctx = ParseContext {
         git_commit: git_commit.clone(),
         indexed_at,
     };
     let mut writer = BatchWriter::new(conn);
+    // Previous rebuild record (Stage-11 output of the last run):
+    // feeds the V11 regression check at Stage 10.
+    let prev_meta = crate::verification::read_metadata(writer.connection_mut());
+    let prev_stage_ms: HashMap<u8, u64> = prev_meta
+        .as_ref()
+        .map_or_else(HashMap::new, crate::verification::prev_stage_durations);
+    // Stage 2 — clear (Full only; fatal on failure).
+    progress(PipelineProgress::StageStarted {
+        stage_number: 2,
+        stage_name: "Clear index".to_string(),
+        estimated_items: None,
+    });
+    let stage_start = Instant::now();
     if mode == IndexMode::Full {
-        writer
-            .clear_all()
-            .map_err(|e| internal(format!("clear index: {e}")))?;
+        match writer.clear_all() {
+            Ok(()) => finish_stage(
+                &progress,
+                &mut stages,
+                2,
+                "Clear index",
+                stage_start,
+                StageStatus::Ok,
+                0,
+                Vec::new(),
+                Vec::new(),
+            ),
+            Err(e) => {
+                let msg = format!("clear index: {e}");
+                fail_stage(
+                    &progress,
+                    &mut stages,
+                    2,
+                    "Clear index",
+                    stage_start,
+                    StageStatus::Failed,
+                    msg.clone(),
+                );
+                return Err(internal(msg));
+            }
+        }
+    } else {
+        finish_stage(
+            &progress,
+            &mut stages,
+            2,
+            "Clear index",
+            stage_start,
+            StageStatus::Skipped,
+            0,
+            vec!["incremental mode — clear skipped".to_string()],
+            Vec::new(),
+        );
     }
     let cache: Arc<HashMap<String, CachedIndex>> = Arc::new(if mode == IndexMode::Incremental {
         writer
@@ -171,6 +370,14 @@ pub fn run_index(
     let producer_commit = git_commit.clone();
     let language_filter: Vec<Language> = languages.to_vec();
     let producer_total = Arc::clone(&total_hint);
+    // Stage 3 — file discovery (producer thread); completion is
+    // reported after the producer joins, below.
+    progress(PipelineProgress::StageStarted {
+        stage_number: 3,
+        stage_name: "Discover files".to_string(),
+        estimated_items: None,
+    });
+    let discovery_start = Instant::now();
     let producer = std::thread::spawn(move || {
         let (items, walk_stats) = walker::walk(&producer_root);
         let items_len = items.len() as u32;
@@ -243,6 +450,14 @@ pub fn run_index(
     }
     drop(result_tx);
 
+    // Stage 4 — entity extraction (collector loop below).
+    progress(PipelineProgress::StageStarted {
+        stage_number: 4,
+        stage_name: "Extract entities".to_string(),
+        estimated_items: Some(total_hint.load(Ordering::Relaxed)),
+    });
+    let extraction_start = Instant::now();
+
     // Collector on this thread: sole writer, owns batching + progress.
     let mut batch: Vec<FileWrite> = Vec::new();
     let mut batch_entities = 0usize;
@@ -295,9 +510,10 @@ pub fn run_index(
             .map_err(|e| internal(format!("write batch: {e}")))?;
         }
         if done.is_multiple_of(100) || last_emit.elapsed().as_millis() >= 500 {
-            progress(IndexProgress {
-                current: done,
-                total: total_hint.load(Ordering::Relaxed),
+            progress(PipelineProgress::StageProgress {
+                stage_number: 4,
+                items_completed: done,
+                items_total: total_hint.load(Ordering::Relaxed),
             });
             last_emit = Instant::now();
         }
@@ -309,9 +525,10 @@ pub fn run_index(
         &mut batch_edges,
     )
     .map_err(|e| internal(format!("write batch: {e}")))?;
-    progress(IndexProgress {
-        current: done,
-        total: total_hint.load(Ordering::Relaxed),
+    progress(PipelineProgress::StageProgress {
+        stage_number: 4,
+        items_completed: done,
+        items_total: total_hint.load(Ordering::Relaxed),
     });
 
     for handle in worker_handles {
@@ -321,46 +538,398 @@ pub fn run_index(
         .join()
         .map_err(|_| internal("producer thread panicked".to_string()))?;
 
-    // Sub-phase 1.3: turn this run's stubs into entity_edges. Full
-    // re-resolves everything; Incremental resolves only queued files'
-    // stubs plus the retarget sweep for previously-external edges.
-    let resolution = match mode {
-        IndexMode::Full => Some(
-            crate::resolve::resolve_all(writer.connection_mut(), root)
-                .map_err(|e| internal(format!("resolve edges: {e}")))?,
-        ),
+    finish_stage(
+        &progress,
+        &mut stages,
+        3,
+        "Discover files",
+        discovery_start,
+        if report.skipped_error > 0 {
+            StageStatus::Warn
+        } else {
+            StageStatus::Ok
+        },
+        report.items_len,
+        if report.skipped_error > 0 {
+            vec![format!("{} files could not be read", report.skipped_error)]
+        } else {
+            Vec::new()
+        },
+        Vec::new(),
+    );
+    finish_stage(
+        &progress,
+        &mut stages,
+        4,
+        "Extract entities",
+        extraction_start,
+        if worker_failed > 0 {
+            StageStatus::Warn
+        } else {
+            StageStatus::Ok
+        },
+        files_indexed,
+        if worker_failed > 0 {
+            vec![format!("{worker_failed} files failed extraction")]
+        } else {
+            Vec::new()
+        },
+        Vec::new(),
+    );
+
+    // Stage 5 — edge resolution (sub-phase 1.3): turn this run's
+    // stubs into entity_edges. Full re-resolves everything;
+    // Incremental resolves only queued files' stubs plus the
+    // retarget sweep. Partial on failure: unresolved stubs are
+    // logged and the run continues without those edges.
+    progress(PipelineProgress::StageStarted {
+        stage_number: 5,
+        stage_name: "Resolve edges".to_string(),
+        estimated_items: None,
+    });
+    let stage_start = Instant::now();
+    let resolution_result = match mode {
+        IndexMode::Full => crate::resolve::resolve_all(writer.connection_mut(), root),
         IndexMode::Incremental => {
             if report.queued_files.is_empty() {
-                Some(crate::resolve::ResolutionStats::default())
+                Ok(crate::resolve::ResolutionStats::default())
             } else {
-                Some(
-                    crate::resolve::resolve_files(
-                        writer.connection_mut(),
-                        root,
-                        &report.queued_files,
-                    )
-                    .map_err(|e| internal(format!("resolve edges: {e}")))?,
-                )
+                crate::resolve::resolve_files(writer.connection_mut(), root, &report.queued_files)
             }
         }
     };
+    let resolution = match resolution_result {
+        Ok(stats) => {
+            let items = stats.stubs_processed;
+            finish_stage(
+                &progress,
+                &mut stages,
+                5,
+                "Resolve edges",
+                stage_start,
+                StageStatus::Ok,
+                items,
+                Vec::new(),
+                Vec::new(),
+            );
+            Some(stats)
+        }
+        Err(e) => {
+            fail_stage(
+                &progress,
+                &mut stages,
+                5,
+                "Resolve edges",
+                stage_start,
+                StageStatus::Warn,
+                format!("resolve edges: {e}"),
+            );
+            None
+        }
+    };
 
-    // Sub-phase 1.4: maintain the BM25 search index for this run.
+    // Stage 6 — BM25 index (sub-phase 1.4; skip-on-fail, SQLite
+    // remains the source of truth).
+    progress(PipelineProgress::StageStarted {
+        stage_number: 6,
+        stage_name: "BM25 index".to_string(),
+        estimated_items: None,
+    });
+    let stage_start = Instant::now();
     let bm25 = bm25_step(root, writer.connection_mut(), mode, &report.queued_files);
+    match &bm25 {
+        Some(stats) => finish_stage(
+            &progress,
+            &mut stages,
+            6,
+            "BM25 index",
+            stage_start,
+            StageStatus::Ok,
+            u32::try_from(stats.documents).unwrap_or(u32::MAX),
+            Vec::new(),
+            Vec::new(),
+        ),
+        None => fail_stage(
+            &progress,
+            &mut stages,
+            6,
+            "BM25 index",
+            stage_start,
+            StageStatus::Warn,
+            "BM25 index unavailable (see logs)".to_string(),
+        ),
+    }
 
-    // Sub-phase 1.5: semantic embeddings (synchronous pass over the
-    // priority queue; failures degrade to BM25-only, never fatal).
+    // Stage 7 — semantic embeddings (sub-phase 1.5; synchronous
+    // pass, failures degrade to BM25-only, never fatal).
+    progress(PipelineProgress::StageStarted {
+        stage_number: 7,
+        stage_name: "Embeddings".to_string(),
+        estimated_items: None,
+    });
+    let stage_start = Instant::now();
+    let embeddings_skipped = embedding.is_none();
     let embeddings = embedding.and_then(|service| embedding_step(writer.connection_mut(), service));
+    if embeddings_skipped {
+        finish_stage(
+            &progress,
+            &mut stages,
+            7,
+            "Embeddings",
+            stage_start,
+            StageStatus::Skipped,
+            0,
+            vec!["no embedding service (skipped)".to_string()],
+            Vec::new(),
+        );
+    } else {
+        match &embeddings {
+            Some(stats) => finish_stage(
+                &progress,
+                &mut stages,
+                7,
+                "Embeddings",
+                stage_start,
+                StageStatus::Ok,
+                stats.embedded,
+                Vec::new(),
+                Vec::new(),
+            ),
+            None => fail_stage(
+                &progress,
+                &mut stages,
+                7,
+                "Embeddings",
+                stage_start,
+                StageStatus::Warn,
+                "embedding pass failed (see logs)".to_string(),
+            ),
+        }
+    }
 
-    // Sub-phase 1.7: Louvain community detection, full re-run on both
-    // modes (ids are relabelled deterministically every run, so a
-    // partial update is meaningless). Failures degrade gracefully.
+    // Stage 8 — Louvain community detection (sub-phase 1.7, full
+    // re-run on both modes; failures degrade gracefully).
+    progress(PipelineProgress::StageStarted {
+        stage_number: 8,
+        stage_name: "Louvain communities".to_string(),
+        estimated_items: None,
+    });
+    let stage_start = Instant::now();
     let communities = louvain_resolution
         .and_then(|resolution| louvain_step(writer.connection_mut(), root, resolution));
+    match louvain_resolution {
+        None => finish_stage(
+            &progress,
+            &mut stages,
+            8,
+            "Louvain communities",
+            stage_start,
+            StageStatus::Skipped,
+            0,
+            vec!["not requested".to_string()],
+            Vec::new(),
+        ),
+        Some(_) => match &communities {
+            Some(stats) => finish_stage(
+                &progress,
+                &mut stages,
+                8,
+                "Louvain communities",
+                stage_start,
+                StageStatus::Ok,
+                stats.communities,
+                Vec::new(),
+                Vec::new(),
+            ),
+            None => fail_stage(
+                &progress,
+                &mut stages,
+                8,
+                "Louvain communities",
+                stage_start,
+                StageStatus::Warn,
+                "community detection failed (see logs)".to_string(),
+            ),
+        },
+    }
 
-    // Sub-phase 1.10: SAMI schema graph build (discover, compose,
-    // persist, SQLite live probe, ORM linking). Warn-never-fail.
-    let schema = sami_step(writer.connection_mut(), root, &git_commit);
+    // Stage 9 — SAMI schema graph (sub-phase 1.10; warn-never-fail,
+    // or skipped entirely by --no-schema).
+    progress(PipelineProgress::StageStarted {
+        stage_number: 9,
+        stage_name: "Schema graph".to_string(),
+        estimated_items: None,
+    });
+    let stage_start = Instant::now();
+    let schema = run_schema.then(|| sami_step(writer.connection_mut(), root, &git_commit));
+    let schema = schema.flatten();
+    if !run_schema {
+        finish_stage(
+            &progress,
+            &mut stages,
+            9,
+            "Schema graph",
+            stage_start,
+            StageStatus::Skipped,
+            0,
+            vec!["disabled by --no-schema".to_string()],
+            Vec::new(),
+        );
+    } else {
+        match &schema {
+            Some(stats) => finish_stage(
+                &progress,
+                &mut stages,
+                9,
+                "Schema graph",
+                stage_start,
+                StageStatus::Ok,
+                u32::try_from(stats.tables).unwrap_or(u32::MAX),
+                Vec::new(),
+                Vec::new(),
+            ),
+            None => fail_stage(
+                &progress,
+                &mut stages,
+                9,
+                "Schema graph",
+                stage_start,
+                StageStatus::Warn,
+                "schema graph build failed (see logs)".to_string(),
+            ),
+        }
+    }
+
+    // Stage 10 — verification pass (sub-phase 1.12; always runs,
+    // never aborts the pipeline).
+    progress(PipelineProgress::StageStarted {
+        stage_number: 10,
+        stage_name: "Verification".to_string(),
+        estimated_items: None,
+    });
+    let stage_start = Instant::now();
+    let current_stage_ms: HashMap<u8, u64> = stages
+        .iter()
+        .map(|s| (s.stage_number, s.duration_ms))
+        .collect();
+    let vreport = crate::verification::run_verification(
+        writer.connection_mut(),
+        root,
+        knowledge_config,
+        &git_commit,
+        embeddings_skipped,
+        &prev_stage_ms,
+        &current_stage_ms,
+    );
+    let (v_status, v_warnings, v_errors) = match vreport.overall_status {
+        crate::verification::VerificationStatus::Pass => (StageStatus::Ok, Vec::new(), Vec::new()),
+        crate::verification::VerificationStatus::PassWithWarnings => (
+            StageStatus::Warn,
+            vreport
+                .checks
+                .iter()
+                .filter(|c| c.status == crate::verification::CheckStatus::Warn)
+                .map(|c| format!("{}: {}", c.check_id, c.message))
+                .collect(),
+            Vec::new(),
+        ),
+        crate::verification::VerificationStatus::Fail => (
+            StageStatus::Failed,
+            Vec::new(),
+            vreport
+                .checks
+                .iter()
+                .filter(|c| c.status == crate::verification::CheckStatus::Fail)
+                .map(|c| format!("{}: {}", c.check_id, c.message))
+                .collect(),
+        ),
+    };
+    finish_stage(
+        &progress,
+        &mut stages,
+        10,
+        "Verification",
+        stage_start,
+        v_status,
+        vreport.passed,
+        v_warnings,
+        v_errors,
+    );
+
+    // Stage 11 — finalize: persist the rebuild metadata record.
+    // The stage result is pushed (duration measured up to the
+    // write) so the record includes its own stage.
+    progress(PipelineProgress::StageStarted {
+        stage_number: 11,
+        stage_name: "Finalize".to_string(),
+        estimated_items: None,
+    });
+    let stage_start = Instant::now();
+    let duration_11 = stage_start.elapsed().as_millis() as u64;
+    stages.push(StageResult {
+        stage_number: 11,
+        stage_name: "Finalize".to_string(),
+        duration_ms: duration_11,
+        status: StageStatus::Ok,
+        items_processed: 0,
+        warnings: Vec::new(),
+    });
+    let meta = crate::verification::RebuildMetadata {
+        timestamp: Utc::now().to_rfc3339(),
+        git_commit: git_commit.clone(),
+        mode: match mode {
+            IndexMode::Full => "Full".to_string(),
+            IndexMode::Incremental => "Incremental".to_string(),
+        },
+        total_duration_ms: started.elapsed().as_millis() as u64,
+        stages: stages
+            .iter()
+            .map(|s| {
+                (
+                    format!("{}_{}", s.stage_number, stage_slug(&s.stage_name)),
+                    s.duration_ms,
+                )
+            })
+            .collect(),
+        entity_count: entities_total,
+        edge_count: resolution.as_ref().map_or(0, |s| s.resolved),
+        community_count: vreport.community_count,
+        embedding_count: vreport.embedding_count,
+        schema_table_count: vreport.schema_table_count,
+        files_indexed,
+        files_changed_incremental: if mode == IndexMode::Incremental {
+            Some(files_indexed)
+        } else {
+            None
+        },
+        verification_status: vreport.overall_status.as_str().to_string(),
+        verification_passed: vreport.passed,
+        verification_warnings: vreport.warnings,
+        verification_failed: vreport.failed,
+    };
+    if let Err(e) = crate::verification::write_metadata(writer.connection_mut(), &meta) {
+        log::warn!("index metadata write failed: {e}");
+        if let Some(last) = stages.last_mut() {
+            last.status = StageStatus::Warn;
+            last.warnings.push(format!("metadata write failed: {e}"));
+        }
+    }
+    let final_warnings = stages.last().map_or_else(Vec::new, |s| s.warnings.clone());
+    progress(PipelineProgress::StageCompleted {
+        stage_number: 11,
+        stage_name: "Finalize".to_string(),
+        duration_ms: duration_11,
+        items_processed: 0,
+        warnings: final_warnings,
+        errors: Vec::new(),
+    });
+    progress(PipelineProgress::PipelineCompleted {
+        total_duration_ms: started.elapsed().as_millis() as u64,
+        entities: entities_total,
+        edges: resolution.as_ref().map_or(0, |s| s.resolved),
+        communities: vreport.community_count,
+        embeddings: vreport.embedding_count,
+    });
 
     Ok(IndexResult {
         files_scanned: report.items_len
@@ -384,6 +953,8 @@ pub fn run_index(
         embeddings,
         communities,
         schema,
+        stages,
+        verification: Some(vreport),
     })
 }
 
@@ -429,8 +1000,17 @@ fn bm25_step(
     let (svc, rebuilt) = match crate::search::SearchService::open_or_create(&dir, conn) {
         Ok(pair) => pair,
         Err(e) => {
-            log::warn!("BM25 index open failed: {e}");
-            return None;
+            // Corruption recovery (sub-phase 1.12): wipe the index
+            // directory and retry once from scratch.
+            log::warn!("BM25 index open failed ({e}); deleting and retrying once");
+            let _ = std::fs::remove_dir_all(&dir);
+            match crate::search::SearchService::open_or_create(&dir, conn) {
+                Ok(pair) => pair,
+                Err(e2) => {
+                    log::warn!("BM25 index retry failed: {e2}");
+                    return None;
+                }
+            }
         }
     };
     let result = if rebuilt || mode == IndexMode::Full {
@@ -515,20 +1095,27 @@ pub fn needed_mode(cache_empty: bool, last_commit: Option<&str>, head: &str) -> 
 
 /// Run a reindex only when `needed_mode` says one is due.
 /// Returns `Ok(None)` when the index is already current.
+#[allow(clippy::too_many_arguments)]
 pub fn maybe_reindex(
     root: &Path,
     conn: rusqlite::Connection,
     workers: usize,
-    progress: Arc<dyn Fn(IndexProgress) + Send + Sync>,
+    run_schema: bool,
+    knowledge_config: &agent_core::config::KnowledgeConfig,
+    progress: Arc<dyn Fn(PipelineProgress) + Send + Sync>,
     embedding: Option<&crate::embed::EmbeddingService>,
     louvain_resolution: Option<f32>,
 ) -> Result<Option<IndexResult>, AgentError> {
     let head = detector::head_commit(root);
-    let writer = BatchWriter::new(conn);
+    let mut writer = BatchWriter::new(conn);
+    // Last indexed commit: Stage-11 metadata record first, then the
+    // file-cache fallback (sub-phase 1.12 session-start wiring).
+    let meta_commit =
+        crate::verification::read_metadata(writer.connection_mut()).map(|m| m.git_commit);
     let cache = writer
         .load_all_cache()
         .map_err(|e| internal(format!("load file cache: {e}")))?;
-    let last_commit = cache.values().next().map(|c| c.git_commit.clone());
+    let last_commit = meta_commit.or_else(|| cache.values().next().map(|c| c.git_commit.clone()));
     let Some(mode) = needed_mode(cache.is_empty(), last_commit.as_deref(), &head) else {
         return Ok(None);
     };
@@ -540,6 +1127,8 @@ pub fn maybe_reindex(
         &[],
         embedding,
         louvain_resolution,
+        run_schema,
+        knowledge_config,
         progress,
     )
     .map(Some)
@@ -552,12 +1141,15 @@ pub fn maybe_reindex(
 /// what actually re-parses. A burst (e.g. a git checkout touching
 /// many files) therefore costs one incremental pass, not one per
 /// debounced event. No async pipeline/cancellation in 1.9.
+#[allow(clippy::too_many_arguments)]
 pub fn drain_reindex_queue(
     root: &Path,
     conn: rusqlite::Connection,
     paths: &[PathBuf],
     workers: usize,
-    progress: Arc<dyn Fn(IndexProgress) + Send + Sync>,
+    run_schema: bool,
+    knowledge_config: &agent_core::config::KnowledgeConfig,
+    progress: Arc<dyn Fn(PipelineProgress) + Send + Sync>,
     embedding: Option<&crate::embed::EmbeddingService>,
     louvain_resolution: Option<f32>,
 ) -> Result<Option<IndexResult>, AgentError> {
@@ -574,6 +1166,8 @@ pub fn drain_reindex_queue(
         &[],
         embedding,
         louvain_resolution,
+        run_schema,
+        knowledge_config,
         progress,
     )
     .map(Some)

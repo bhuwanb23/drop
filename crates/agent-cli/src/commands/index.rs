@@ -48,6 +48,14 @@ pub struct RebuildArgs {
     /// Skip embedding generation.
     #[arg(long)]
     pub no_embeddings: bool,
+
+    /// Skip the SAMI schema-graph stage.
+    #[arg(long)]
+    pub no_schema: bool,
+
+    /// Show per-stage warnings and detailed progress.
+    #[arg(long)]
+    pub verbose: bool,
 }
 
 const CLEAR_ABOUT: &str = "Delete all knowledge graph index data.\n\n\
@@ -69,15 +77,49 @@ pub fn execute(args: IndexArgs, global: GlobalArgs) -> Result<(), AgentError> {
     match args.command {
         IndexCommand::Rebuild(rebuild) => rebuild_index(rebuild, root, &output),
         IndexCommand::Status => index_status(root, &output),
-        IndexCommand::Clear(clear) => {
-            output.debug(&format!("index clear force={}", clear.force));
-            output.line(&format!(
-                "Index clear not yet implemented (Phase 1). Would clear index data in {}.",
-                root.join(db::DEFAULT_DB_REL_PATH).display()
-            ));
-            Ok(())
+        IndexCommand::Clear(clear) => clear_index(clear, root, &output),
+    }
+}
+
+fn clear_index(args: ClearArgs, root: &std::path::Path, output: &Output) -> Result<(), AgentError> {
+    output.debug(&format!("index clear force={}", args.force));
+    if !args.force {
+        output.line(
+            "Clear all index data? Entities, edges, embeddings, communities and the \
+             BM25 index will be removed (schema graph data is preserved). [y/N]",
+        );
+        let mut answer = String::new();
+        std::io::stdin()
+            .read_line(&mut answer)
+            .map_err(|e| AgentError::Internal {
+                message: format!("read confirmation: {e}"),
+                context: Some("agent index clear".into()),
+            })?;
+        if !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+            output.line("Aborted — index unchanged.");
+            return Ok(());
         }
     }
+    let (mut conn, _path) = db::open_project(root).map_err(|e| AgentError::Database {
+        message: e.to_string(),
+        query: None,
+    })?;
+    let search_dir = root.join(knowledge::SEARCH_INDEX_REL_PATH);
+    let report = knowledge::clear_index_data(&mut conn, &search_dir)?;
+    output.line(&format!(
+        "Cleared {} entities, {} edges, {} embeddings, {} communities, {} DFPEP cache rows{}",
+        report.entities_removed,
+        report.edges_removed,
+        report.embeddings_removed,
+        report.communities_removed,
+        report.dfpep_rows_removed,
+        if report.search_dir_removed {
+            " and the BM25 search index"
+        } else {
+            ""
+        },
+    ));
+    Ok(())
 }
 
 fn rebuild_index(
@@ -94,13 +136,14 @@ fn rebuild_index(
         output.warn(warning);
     }
     output.debug(&format!(
-        "languages={:?} workers={:?} no_embeddings={}",
-        args.languages, args.workers, args.no_embeddings
+        "languages={:?} workers={:?} no_embeddings={} no_schema={} verbose={}",
+        args.languages, args.workers, args.no_embeddings, args.no_schema, args.verbose
     ));
     let options = knowledge::RebuildOptions {
         languages: args.languages.clone(),
         workers: args.workers,
         no_embeddings: args.no_embeddings,
+        no_schema: args.no_schema,
     };
     let stats = knowledge::rebuild_index(root, &options)?;
     output.line(&format!(
@@ -126,6 +169,15 @@ fn rebuild_index(
             stats.community_modularity.unwrap_or(0.0)
         )),
         None => output.line("Communities: unavailable"),
+    }
+    match &stats.verification_status {
+        Some(s) => output.line(&format!("Verification: {s}")),
+        None => output.line("Verification: unavailable"),
+    }
+    if args.verbose {
+        for w in &stats.stage_warnings {
+            output.line(&format!("  ⚠ {w}"));
+        }
     }
     Ok(())
 }
@@ -162,6 +214,20 @@ fn index_status(root: &std::path::Path, output: &Output) -> Result<(), AgentErro
         "Entities: {}",
         output.paint(&total.to_string(), Color::Green)
     ));
+    // Index State header from the Stage-11 metadata record (1.12).
+    match knowledge::verification::read_metadata(&conn) {
+        Some(meta) => output.line(&format!(
+            "Index State:      {} ({}, {} ms) — verification {} ({} passed, {} warnings, {} failed)",
+            &meta.git_commit[..meta.git_commit.len().min(12)],
+            meta.mode,
+            meta.total_duration_ms,
+            meta.verification_status,
+            meta.verification_passed,
+            meta.verification_warnings,
+            meta.verification_failed
+        )),
+        None => output.line("Index State:      no rebuild metadata (pre-1.12 index)"),
+    }
     let mut stmt = conn
         .prepare("SELECT entity_type, COUNT(*) FROM code_entities GROUP BY entity_type ORDER BY COUNT(*) DESC")
         .map_err(|e| AgentError::Database {
@@ -580,6 +646,26 @@ fn index_status(root: &std::path::Path, output: &Output) -> Result<(), AgentErro
                 output.line(&format!("  Cascade DELETE {action}: {n}"));
             }
         }
+    }
+    // DFPEP cache + verification summary (sub-phases 1.11/1.12).
+    let dfpep_rows = count_rows(&conn, "SELECT COUNT(*) FROM dfpep_cache").unwrap_or(0);
+    output.line("DFPEP Cache:");
+    output.line(&format!("  Cached walks:    {dfpep_rows}"));
+    output.line(&format!(
+        "  Hub threshold:   {} references",
+        k.dfpep_hub_threshold
+    ));
+    output.line("Verification (Stage 10):");
+    match knowledge::verification::read_metadata(&conn) {
+        Some(meta) => output.line(&format!(
+            "  Last rebuild:    {} — {} passed, {} warnings, {} failed ({} checks)",
+            meta.verification_status,
+            meta.verification_passed,
+            meta.verification_warnings,
+            meta.verification_failed,
+            meta.verification_passed + meta.verification_warnings + meta.verification_failed
+        )),
+        None => output.line("  Last rebuild:    no verification record (pre-1.12 index)"),
     }
     Ok(())
 }

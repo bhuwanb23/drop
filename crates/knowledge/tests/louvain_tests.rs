@@ -188,6 +188,8 @@ fn guide13_full_then_incremental_no_nulls() {
         &[],
         None,
         Some(1.0),
+        true,
+        &agent_core::config::KnowledgeConfig::default(),
         Arc::new(|_| {}),
     )
     .unwrap();
@@ -208,6 +210,8 @@ fn guide13_full_then_incremental_no_nulls() {
         &[],
         None,
         Some(1.0),
+        true,
+        &agent_core::config::KnowledgeConfig::default(),
         Arc::new(|_| {}),
     )
     .unwrap();

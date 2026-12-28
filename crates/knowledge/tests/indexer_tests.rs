@@ -36,7 +36,19 @@ fn db_path(dir: &Path) -> PathBuf {
 
 fn run(dir: &Path, mode: IndexMode, workers: usize) -> IndexResult {
     let conn = db::open(&db_path(dir)).unwrap();
-    run_index(dir, conn, mode, workers, &[], None, None, Arc::new(|_| {})).unwrap()
+    run_index(
+        dir,
+        conn,
+        mode,
+        workers,
+        &[],
+        None,
+        None,
+        true,
+        &agent_core::config::KnowledgeConfig::default(),
+        Arc::new(|_| {}),
+    )
+    .unwrap()
 }
 
 fn query(dir: &Path, sql: &str) -> Vec<(String, String, i64, i64)> {
@@ -243,6 +255,8 @@ fn workspace_index_perf_smoke() {
         &[],
         None,
         None,
+        true,
+        &agent_core::config::KnowledgeConfig::default(),
         Arc::new(|_| {}),
     )
     .unwrap();
@@ -384,6 +398,8 @@ fn guide8_get_callers_on_workspace_index() {
         &[],
         None,
         None,
+        true,
+        &agent_core::config::KnowledgeConfig::default(),
         Arc::new(|_| {}),
     )
     .unwrap();
@@ -457,6 +473,8 @@ fn guide12_workspace_coverage_and_trait_impls() {
         &[],
         None,
         None,
+        true,
+        &agent_core::config::KnowledgeConfig::default(),
         Arc::new(|_| {}),
     )
     .unwrap();

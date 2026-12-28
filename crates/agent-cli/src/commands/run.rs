@@ -171,6 +171,45 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
     let session = create_session(&conn, &task, root, &loaded.config)?;
     log::debug!("Created session {}", session.session_id);
 
+    // Sub-phase 1.12: session-start incremental reindex on a
+    // background thread (guide: parallel to ORIENT). The thread
+    // owns its own connection; failures are logged, never fatal.
+    // The ≤10s sync point before the first `search_code` belongs
+    // to the Phase-3 tool dispatcher (documented deviation).
+    // Embeddings stay off here (no Ollama probe on session start);
+    // BM25-only until an explicit rebuild (see 1.12 doc).
+    let reindex_root = root.clone();
+    let reindex_config = loaded.config.knowledge.clone();
+    let _session_reindex = std::thread::spawn(move || {
+        let conn = match db::open_project(&reindex_root) {
+            Ok((conn, _path)) => conn,
+            Err(e) => {
+                log::warn!("session-start reindex: could not open database: {e}");
+                return;
+            }
+        };
+        let progress: Arc<dyn Fn(knowledge::coordinator::PipelineProgress) + Send + Sync> =
+            Arc::new(|_| {});
+        match knowledge::coordinator::maybe_reindex(
+            &reindex_root,
+            conn,
+            0,
+            true,
+            &reindex_config,
+            progress,
+            None,
+            Some(reindex_config.community_resolution),
+        ) {
+            Ok(Some(result)) => log::info!(
+                "session-start reindex: {} entities from {} files",
+                result.entities_extracted,
+                result.files_indexed
+            ),
+            Ok(None) => log::debug!("session-start reindex: index already current"),
+            Err(e) => log::warn!("session-start reindex failed (non-fatal): {e:?}"),
+        }
+    });
+
     let channels = if global.ci {
         None
     } else {

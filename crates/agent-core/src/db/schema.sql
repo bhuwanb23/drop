@@ -1,4 +1,5 @@
--- Agent database schema, version 12 (v12: DFPEP composite edge index +
+-- Agent database schema, version 13 (v13: _schema_meta.index_metadata
+-- rebuild record for sub-phase 1.12; v12: DFPEP composite edge index +
 -- dfpep_cache for sub-phase 1.11; v11: 'Migrates' edge type for
 -- sub-phase 1.10 ORM links; v10: schema-graph columns for
 -- sub-phase 1.10; v9: read_cache stat/stale columns for
@@ -22,7 +23,8 @@ CREATE TABLE IF NOT EXISTS _schema_meta (
     created_at          INTEGER NOT NULL,
     agent_version       TEXT    NOT NULL,
     tantivy_schema_hash TEXT,
-    database_dialect    TEXT
+    database_dialect    TEXT,
+    index_metadata      TEXT
 );
 
 CREATE TABLE IF NOT EXISTS sessions (

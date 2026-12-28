@@ -27,6 +27,7 @@ pub mod resolve;
 pub mod sami;
 pub mod search;
 pub mod tokenizer;
+pub mod verification;
 pub mod walker;
 pub mod writer;
 
@@ -39,6 +40,8 @@ pub struct RebuildOptions {
     pub workers: Option<u32>,
     /// Skip embedding generation.
     pub no_embeddings: bool,
+    /// Skip the SAMI schema-graph stage (sub-phase 1.12).
+    pub no_schema: bool,
 }
 
 /// Summary returned by a completed index rebuild.
@@ -68,6 +71,11 @@ pub struct IndexStats {
     pub isolated_entities: Option<u32>,
     /// Overall modularity Q of the detected partition.
     pub community_modularity: Option<f32>,
+    /// Stage-10 verification outcome (sub-phase 1.12).
+    pub verification_status: Option<String>,
+    /// Flattened per-stage warnings (`"stage N name: …"`) for
+    /// `--verbose` CLI output (sub-phase 1.12).
+    pub stage_warnings: Vec<String>,
 }
 
 /// Entry point for `agent index rebuild`: full reindex via the coordinator
@@ -83,14 +91,46 @@ pub fn rebuild_index(root: &Path, options: &RebuildOptions) -> Result<IndexStats
         .iter()
         .filter_map(|l| Language::from_str(l).ok())
         .collect();
-    let progress = |p: coordinator::IndexProgress| {
-        if p.total > 0 {
-            eprintln!(
-                "agent index rebuild: indexed {}/{} files ({}%)",
-                p.current,
-                p.total,
-                p.current * 100 / p.total.max(1)
-            );
+    let progress = |p: coordinator::PipelineProgress| {
+        use coordinator::PipelineProgress;
+        match &p {
+            PipelineProgress::StageStarted {
+                stage_number,
+                stage_name,
+                ..
+            } => {
+                eprintln!("agent index rebuild: stage {stage_number} {stage_name} …");
+            }
+            PipelineProgress::StageProgress {
+                items_completed,
+                items_total,
+                ..
+            } => {
+                if *items_total > 0 {
+                    eprintln!(
+                        "agent index rebuild: indexed {items_completed}/{items_total} files ({}%)",
+                        *items_completed * 100 / (*items_total).max(1)
+                    );
+                }
+            }
+            PipelineProgress::StageCompleted {
+                stage_number,
+                stage_name,
+                duration_ms,
+                ..
+            } => {
+                eprintln!(
+                    "agent index rebuild: ✓ stage {stage_number} {stage_name} ({duration_ms} ms)"
+                );
+            }
+            PipelineProgress::StageFailed {
+                stage_number,
+                error,
+                ..
+            } => {
+                eprintln!("agent index rebuild: ⚠ stage {stage_number} failed: {error}");
+            }
+            PipelineProgress::PipelineCompleted { .. } => {}
         }
     };
     // Sub-phase 1.5: construct the embedding service unless skipped.
@@ -128,6 +168,8 @@ pub fn rebuild_index(root: &Path, options: &RebuildOptions) -> Result<IndexStats
         &languages,
         embedding_service.as_ref(),
         Some(louvain_resolution),
+        !options.no_schema,
+        &project_config.knowledge,
         Arc::new(progress),
     )?;
     Ok(IndexStats {
@@ -141,6 +183,91 @@ pub fn rebuild_index(root: &Path, options: &RebuildOptions) -> Result<IndexStats
         communities_detected: result.communities.as_ref().map(|c| c.communities),
         isolated_entities: result.communities.as_ref().map(|c| c.isolated_entities),
         community_modularity: result.communities.as_ref().map(|c| c.modularity),
+        verification_status: result
+            .verification
+            .as_ref()
+            .map(|v| v.overall_status.as_str().to_string()),
+        stage_warnings: result
+            .stages
+            .iter()
+            .flat_map(|s| {
+                s.warnings
+                    .iter()
+                    .map(move |w| format!("stage {} {}: {w}", s.stage_number, s.stage_name))
+            })
+            .collect(),
+    })
+}
+
+/// Counts removed by [`clear_index_data`] (sub-phase 1.12).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ClearReport {
+    pub entities_removed: usize,
+    pub edges_removed: usize,
+    pub embeddings_removed: usize,
+    pub communities_removed: usize,
+    pub dfpep_rows_removed: usize,
+    pub search_dir_removed: bool,
+}
+
+/// Delete all knowledge-graph index data (guide `index clear`,
+/// sub-phase 1.12): code entities/edges/embeddings, the file
+/// cache, raw edge stubs, functional communities, and the DFPEP
+/// cache (deviation from the guide's table list — stale entity
+/// ids would corrupt it), plus the BM25 search directory.
+/// Schema-graph tables (`schema_*`) and all other application
+/// data are preserved.
+pub fn clear_index_data(
+    conn: &mut rusqlite::Connection,
+    search_index_dir: &Path,
+) -> Result<ClearReport, AgentError> {
+    let internal = |e: rusqlite::Error| AgentError::Internal {
+        message: format!("clear index data: {e}"),
+        context: Some("knowledge::clear_index_data".into()),
+    };
+    let tx = conn.transaction().map_err(internal)?;
+    // Child tables first (FK order), then entities/communities.
+    let edges_removed = tx
+        .execute("DELETE FROM entity_edges", [])
+        .map_err(internal)?;
+    let embeddings_removed = tx
+        .execute("DELETE FROM entity_embeddings", [])
+        .map_err(internal)?;
+    let dfpep_rows_removed = tx
+        .execute("DELETE FROM dfpep_cache", [])
+        .map_err(internal)?;
+    tx.execute("DELETE FROM unresolved_edges", [])
+        .map_err(internal)?;
+    tx.execute("DELETE FROM file_index_cache", [])
+        .map_err(internal)?;
+    let entities_removed = tx
+        .execute("DELETE FROM code_entities", [])
+        .map_err(internal)?;
+    let communities_removed = tx
+        .execute("DELETE FROM communities", [])
+        .map_err(internal)?;
+    tx.execute(
+        "UPDATE _schema_meta SET index_metadata = NULL WHERE id = 1",
+        [],
+    )
+    .map_err(internal)?;
+    tx.commit().map_err(internal)?;
+
+    let search_dir_removed = match std::fs::remove_dir_all(search_index_dir) {
+        Ok(()) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => {
+            log::warn!("could not remove search index dir {search_index_dir:?}: {e}");
+            false
+        }
+    };
+    Ok(ClearReport {
+        entities_removed,
+        edges_removed,
+        embeddings_removed,
+        communities_removed,
+        dfpep_rows_removed,
+        search_dir_removed,
     })
 }
 

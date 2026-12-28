@@ -21,6 +21,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
         migrate_v11_to_v12(conn)?;
+        migrate_v12_to_v13(conn)?;
         return Ok(());
     }
     if from == 2 {
@@ -34,6 +35,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
         migrate_v11_to_v12(conn)?;
+        migrate_v12_to_v13(conn)?;
         return Ok(());
     }
     if from == 3 {
@@ -46,6 +48,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
         migrate_v11_to_v12(conn)?;
+        migrate_v12_to_v13(conn)?;
         return Ok(());
     }
     if from == 4 {
@@ -57,6 +60,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
         migrate_v11_to_v12(conn)?;
+        migrate_v12_to_v13(conn)?;
         return Ok(());
     }
     if from == 5 {
@@ -67,6 +71,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
         migrate_v11_to_v12(conn)?;
+        migrate_v12_to_v13(conn)?;
         return Ok(());
     }
     if from == 6 {
@@ -76,6 +81,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
         migrate_v11_to_v12(conn)?;
+        migrate_v12_to_v13(conn)?;
         return Ok(());
     }
     if from == 7 {
@@ -84,6 +90,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
         migrate_v11_to_v12(conn)?;
+        migrate_v12_to_v13(conn)?;
         return Ok(());
     }
     if from == 8 {
@@ -91,21 +98,29 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
         migrate_v11_to_v12(conn)?;
+        migrate_v12_to_v13(conn)?;
         return Ok(());
     }
     if from == 9 {
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
         migrate_v11_to_v12(conn)?;
+        migrate_v12_to_v13(conn)?;
         return Ok(());
     }
     if from == 10 {
         migrate_v10_to_v11(conn)?;
         migrate_v11_to_v12(conn)?;
+        migrate_v12_to_v13(conn)?;
         return Ok(());
     }
     if from == 11 {
         migrate_v11_to_v12(conn)?;
+        migrate_v12_to_v13(conn)?;
+        return Ok(());
+    }
+    if from == 12 {
+        migrate_v12_to_v13(conn)?;
         return Ok(());
     }
     Err(DbError::OlderSchema {
@@ -698,6 +713,32 @@ fn migrate_v11_to_v12(conn: &Connection) -> Result<(), DbError> {
     )?;
     tx.execute(
         "UPDATE _schema_meta SET schema_version = 12 WHERE id = 1",
+        [],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Version 13 adds `_schema_meta.index_metadata` (sub-phase 1.12
+/// rebuild record: stage durations, counts, verification summary).
+fn migrate_v12_to_v13(conn: &Connection) -> Result<(), DbError> {
+    let tx = conn.unchecked_transaction()?;
+    let has_col: bool = {
+        let mut stmt = tx.prepare("PRAGMA table_info(_schema_meta)")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+        let mut found = false;
+        for row in rows {
+            if row? == "index_metadata" {
+                found = true;
+            }
+        }
+        found
+    };
+    if !has_col {
+        tx.execute_batch("ALTER TABLE _schema_meta ADD COLUMN index_metadata TEXT")?;
+    }
+    tx.execute(
+        "UPDATE _schema_meta SET schema_version = 13 WHERE id = 1",
         [],
     )?;
     tx.commit()?;
@@ -1414,6 +1455,61 @@ mod tests {
             [],
         )
         .unwrap();
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A v12-shaped DB migrates to v13: index_metadata column
+    /// added, existing metadata preserved, value round-trips.
+    #[test]
+    fn v12_database_migrates_to_v13_index_metadata() {
+        let path =
+            std::env::temp_dir().join(format!("agent-schema-v13-test-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE _schema_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    schema_version INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    agent_version TEXT NOT NULL,
+                    tantivy_schema_hash TEXT,
+                    database_dialect TEXT
+                 );
+                 INSERT INTO _schema_meta VALUES (1, 12, 0, '0.1.0', 'abc12345', NULL);
+                 CREATE TABLE code_entities (
+                    entity_id TEXT PRIMARY KEY, file_path TEXT, name TEXT,
+                    entity_type TEXT, community_id INTEGER, is_test INTEGER,
+                    language TEXT, is_derived INTEGER
+                 );
+                 INSERT INTO code_entities (entity_id) VALUES ('e1');",
+            )
+            .unwrap();
+        }
+        let conn = open(&path).unwrap();
+        let version: i64 = conn
+            .query_row(
+                "SELECT schema_version FROM _schema_meta WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        conn.execute(
+            "UPDATE _schema_meta SET index_metadata = '{\"git_commit\":\"abc\"}' WHERE id = 1",
+            [],
+        )
+        .unwrap();
+        let stored: String = conn
+            .query_row(
+                "SELECT index_metadata FROM _schema_meta WHERE id = 1",
+                [],
+                |r| r.get::<_, Option<String>>(0),
+            )
+            .unwrap()
+            .unwrap();
+        assert!(stored.contains("abc"), "metadata round-trips: {stored}");
         drop(conn);
         let _ = std::fs::remove_file(&path);
     }

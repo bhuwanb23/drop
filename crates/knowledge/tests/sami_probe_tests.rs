@@ -153,6 +153,8 @@ fn django_orm_model_links_to_table() {
         &[],
         None,
         None,
+        true,
+        &agent_core::config::KnowledgeConfig::default(),
         Arc::new(|_| {}),
     )
     .unwrap();

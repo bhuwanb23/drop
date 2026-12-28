@@ -86,6 +86,8 @@ fn full_then_incremental_embedding_lifecycle() {
         &[],
         Some(&service),
         None,
+        true,
+        &agent_core::config::KnowledgeConfig::default(),
         Arc::new(|_| {}),
     )
     .unwrap();
@@ -119,6 +121,8 @@ fn full_then_incremental_embedding_lifecycle() {
         &[],
         Some(&service),
         None,
+        true,
+        &agent_core::config::KnowledgeConfig::default(),
         Arc::new(|_| {}),
     )
     .unwrap();

@@ -201,6 +201,8 @@ fn test15_dfpep_on_own_codebase() {
         &[],
         None,
         Some(1.0),
+        true,
+        &agent_core::config::KnowledgeConfig::default(),
         Arc::new(|_| {}),
     )
     .unwrap();
