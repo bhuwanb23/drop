@@ -20,6 +20,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v8_to_v9(conn)?;
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
+        migrate_v11_to_v12(conn)?;
         return Ok(());
     }
     if from == 2 {
@@ -32,6 +33,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v8_to_v9(conn)?;
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
+        migrate_v11_to_v12(conn)?;
         return Ok(());
     }
     if from == 3 {
@@ -43,6 +45,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v8_to_v9(conn)?;
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
+        migrate_v11_to_v12(conn)?;
         return Ok(());
     }
     if from == 4 {
@@ -53,6 +56,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v8_to_v9(conn)?;
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
+        migrate_v11_to_v12(conn)?;
         return Ok(());
     }
     if from == 5 {
@@ -62,6 +66,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v8_to_v9(conn)?;
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
+        migrate_v11_to_v12(conn)?;
         return Ok(());
     }
     if from == 6 {
@@ -70,6 +75,7 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v8_to_v9(conn)?;
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
+        migrate_v11_to_v12(conn)?;
         return Ok(());
     }
     if from == 7 {
@@ -77,21 +83,29 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v8_to_v9(conn)?;
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
+        migrate_v11_to_v12(conn)?;
         return Ok(());
     }
     if from == 8 {
         migrate_v8_to_v9(conn)?;
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
+        migrate_v11_to_v12(conn)?;
         return Ok(());
     }
     if from == 9 {
         migrate_v9_to_v10(conn)?;
         migrate_v10_to_v11(conn)?;
+        migrate_v11_to_v12(conn)?;
         return Ok(());
     }
     if from == 10 {
         migrate_v10_to_v11(conn)?;
+        migrate_v11_to_v12(conn)?;
+        return Ok(());
+    }
+    if from == 11 {
+        migrate_v11_to_v12(conn)?;
         return Ok(());
     }
     Err(DbError::OlderSchema {
@@ -644,6 +658,49 @@ fn migrate_v10_to_v11(conn: &Connection) -> Result<(), DbError> {
     )?;
     tx.commit()?;
     conn.execute_batch("PRAGMA foreign_keys = ON")?;
+    Ok(())
+}
+
+/// Version 12 adds the DFPEP composite edge index and the
+/// `dfpep_cache` table (sub-phase 1.11). Additive only — a partial
+/// index plus a new table, so no rebuild is needed.
+fn migrate_v11_to_v12(conn: &Connection) -> Result<(), DbError> {
+    let tx = conn.unchecked_transaction()?;
+    // Guard: minimal DBs may lack entity_edges at migrate time.
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS entity_edges (
+            edge_id TEXT PRIMARY KEY,
+            from_entity_id TEXT NOT NULL REFERENCES code_entities(entity_id),
+            to_entity_id TEXT REFERENCES code_entities(entity_id),
+            from_qualified_name TEXT NOT NULL,
+            to_qualified_name TEXT NOT NULL,
+            edge_type TEXT NOT NULL CHECK (edge_type IN (
+                'Calls', 'Imports', 'Implements', 'Tests', 'Extends',
+                'Uses', 'References', 'Migrates')),
+            weight REAL NOT NULL DEFAULT 1.0,
+            confidence REAL NOT NULL DEFAULT 1.0,
+            git_commit TEXT NOT NULL,
+            UNIQUE (from_entity_id, to_qualified_name, edge_type)
+         );",
+    )?;
+    tx.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_entity_edges_to_type
+            ON entity_edges(to_entity_id, edge_type)
+            WHERE to_entity_id IS NOT NULL;
+         CREATE TABLE IF NOT EXISTS dfpep_cache (
+            cache_id TEXT PRIMARY KEY,
+            primary_entity_ids TEXT NOT NULL,
+            change_intent TEXT NOT NULL,
+            git_commit TEXT NOT NULL,
+            result_json TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+         );",
+    )?;
+    tx.execute(
+        "UPDATE _schema_meta SET schema_version = 12 WHERE id = 1",
+        [],
+    )?;
+    tx.commit()?;
     Ok(())
 }
 
@@ -1275,6 +1332,85 @@ mod tests {
         conn.execute(
             "INSERT INTO entity_edges VALUES
                 ('x2', 'e1', NULL, 'mod::User', 'custom_users', 'Migrates', 1.0, 1.0, 'c1')",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A v11-shaped DB migrates to v12: composite edge index and
+    /// dfpep_cache table created, existing edges preserved.
+    #[test]
+    fn v11_database_migrates_to_v12_dfpep_index_and_cache() {
+        let path =
+            std::env::temp_dir().join(format!("agent-schema-v12-test-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE _schema_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    schema_version INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    agent_version TEXT NOT NULL,
+                    tantivy_schema_hash TEXT,
+                    database_dialect TEXT
+                 );
+                 INSERT INTO _schema_meta VALUES (1, 11, 0, '0.1.0', 'abc12345', NULL);
+                 CREATE TABLE code_entities (
+                    entity_id TEXT PRIMARY KEY, file_path TEXT, name TEXT,
+                    entity_type TEXT, community_id INTEGER, is_test INTEGER,
+                    language TEXT, is_derived INTEGER
+                 );
+                 INSERT INTO code_entities (entity_id) VALUES ('e1');
+                 CREATE TABLE entity_edges (
+                    edge_id TEXT PRIMARY KEY,
+                    from_entity_id TEXT NOT NULL REFERENCES code_entities(entity_id),
+                    to_entity_id TEXT REFERENCES code_entities(entity_id),
+                    from_qualified_name TEXT NOT NULL,
+                    to_qualified_name TEXT NOT NULL,
+                    edge_type TEXT NOT NULL CHECK (edge_type IN (
+                        'Calls', 'Imports', 'Implements', 'Tests', 'Extends',
+                        'Uses', 'References', 'Migrates')),
+                    weight REAL NOT NULL DEFAULT 1.0,
+                    confidence REAL NOT NULL DEFAULT 1.0,
+                    git_commit TEXT NOT NULL,
+                    UNIQUE (from_entity_id, to_qualified_name, edge_type)
+                 );
+                 INSERT INTO entity_edges VALUES
+                    ('x1', 'e1', NULL, 'mod::User', 'custom_users', 'Migrates', 1.0, 1.0, 'c1');",
+            )
+            .unwrap();
+        }
+        let conn = open(&path).unwrap();
+        let version: i64 = conn
+            .query_row(
+                "SELECT schema_version FROM _schema_meta WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let kept: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM entity_edges WHERE edge_id = 'x1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(kept, 1, "index creation must preserve existing edges");
+        let idx: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index'
+                 AND name = 'idx_entity_edges_to_type'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(idx, 1, "composite edge index must exist");
+        conn.execute(
+            "INSERT INTO dfpep_cache VALUES ('c1', '[\"e1\"]', '[]', 'abc', '{}', 0)",
             [],
         )
         .unwrap();

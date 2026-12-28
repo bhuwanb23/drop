@@ -12,7 +12,7 @@ use rusqlite::Connection;
 mod migrate;
 
 /// Current schema version. Bump when the schema changes in a breaking way.
-pub const SCHEMA_VERSION: i64 = 11;
+pub const SCHEMA_VERSION: i64 = 12;
 
 /// Agent binary version recorded in `_schema_meta`.
 pub const AGENT_VERSION: &str = env!("CARGO_PKG_VERSION");

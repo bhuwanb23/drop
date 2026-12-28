@@ -75,6 +75,24 @@ pub(super) fn apply_knowledge(
     set_env!(
         lookup,
         "KNOWLEDGE",
+        "DFPEP_WITHIN_COMMUNITY_DEPTH",
+        cfg.knowledge.dfpep_within_community_depth
+    );
+    set_env!(
+        lookup,
+        "KNOWLEDGE",
+        "DFPEP_ACROSS_COMMUNITY_DEPTH",
+        cfg.knowledge.dfpep_across_community_depth
+    );
+    set_env!(
+        lookup,
+        "KNOWLEDGE",
+        "DFPEP_HUB_THRESHOLD",
+        cfg.knowledge.dfpep_hub_threshold
+    );
+    set_env!(
+        lookup,
+        "KNOWLEDGE",
         "REINDEX_ON_CHANGE",
         cfg.knowledge.reindex_on_change
     );

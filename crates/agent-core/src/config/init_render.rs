@@ -202,6 +202,21 @@ fn render_knowledge(s: &mut String, config: &Config) {
     ));
     s.push_str("# File-watcher debounce window in milliseconds.\n");
     s.push_str(&format!("watch_debounce_ms = {}\n", k.watch_debounce_ms));
+    s.push_str("# DFPEP BFS depth limit inside the primary entity's community.\n");
+    s.push_str(&format!(
+        "dfpep_within_community_depth = {}\n",
+        k.dfpep_within_community_depth
+    ));
+    s.push_str("# DFPEP BFS depth limit across a community boundary.\n");
+    s.push_str(&format!(
+        "dfpep_across_community_depth = {}\n",
+        k.dfpep_across_community_depth
+    ));
+    s.push_str("# DFPEP hub cap: distinct foreign communities beyond which an entity is a hub.\n");
+    s.push_str(&format!(
+        "dfpep_hub_threshold = {}\n",
+        k.dfpep_hub_threshold
+    ));
     s.push_str("# Re-index files automatically when they change on disk.\n");
     s.push_str(&format!("reindex_on_change = {}\n", k.reindex_on_change));
     s.push_str("# Minimum community size for Louvain community detection.\n");

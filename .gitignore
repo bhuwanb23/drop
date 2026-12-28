@@ -9,3 +9,4 @@
 /.agent/config.toml.backup
 /graphify-out/
 /.serena/
+.agent/

@@ -1,4 +1,5 @@
--- Agent database schema, version 11 (v11: 'Migrates' edge type for
+-- Agent database schema, version 12 (v12: DFPEP composite edge index +
+-- dfpep_cache for sub-phase 1.11; v11: 'Migrates' edge type for
 -- sub-phase 1.10 ORM links; v10: schema-graph columns for
 -- sub-phase 1.10; v9: read_cache stat/stale columns for
 -- sub-phase 1.9; v8: communities table for sub-phase 1.7
@@ -335,6 +336,17 @@ CREATE INDEX IF NOT EXISTS idx_entity_edges_from ON entity_edges(from_entity_id)
 CREATE INDEX IF NOT EXISTS idx_entity_edges_to ON entity_edges(to_entity_id);
 CREATE INDEX IF NOT EXISTS idx_entity_edges_type ON entity_edges(edge_type);
 CREATE INDEX IF NOT EXISTS idx_entity_edges_from_type ON entity_edges(from_entity_id, edge_type);
+CREATE INDEX IF NOT EXISTS idx_entity_edges_to_type ON entity_edges(to_entity_id, edge_type)
+    WHERE to_entity_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS dfpep_cache (
+    cache_id            TEXT PRIMARY KEY,
+    primary_entity_ids  TEXT NOT NULL,
+    change_intent       TEXT NOT NULL,
+    git_commit          TEXT NOT NULL,
+    result_json         TEXT NOT NULL,
+    created_at          INTEGER NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS entity_embeddings (
     entity_id   TEXT PRIMARY KEY REFERENCES code_entities(entity_id),

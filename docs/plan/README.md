@@ -58,6 +58,7 @@ Detailed guides and status for each sub-phase live under `subphases/<phase-folde
 | 1.8 | `subphases/01-knowledge-layer/1.8-graduated-context-delivery.md` | Done |
 | 1.9 | `subphases/01-knowledge-layer/1.9-readcache.md` | Done |
 | 1.10 | `subphases/01-knowledge-layer/1.10-schema-graph.md` | Done |
+| 1.11 | `subphases/01-knowledge-layer/1.11-dfpep-graph-walk.md` | Done |
 
 ## Milestones
 

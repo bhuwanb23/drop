@@ -235,6 +235,18 @@ fn check_knowledge_and_git(config: &Config, r: &mut ValidationReport) {
         r.errors
             .push("[knowledge.watch_debounce_ms] must be between 50 and 5000".into());
     }
+    if !(1..=20).contains(&k.dfpep_within_community_depth) {
+        r.errors
+            .push("[knowledge.dfpep_within_community_depth] must be between 1 and 20".into());
+    }
+    if !(0..=10).contains(&k.dfpep_across_community_depth) {
+        r.errors
+            .push("[knowledge.dfpep_across_community_depth] must be between 0 and 10".into());
+    }
+    if !(1..=1000).contains(&k.dfpep_hub_threshold) {
+        r.errors
+            .push("[knowledge.dfpep_hub_threshold] must be between 1 and 1000".into());
+    }
     if !(2..=20).contains(&k.community_detection_min_size) {
         r.errors
             .push("[knowledge.community_detection_min_size] must be between 2 and 20".into());
