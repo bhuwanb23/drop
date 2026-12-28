@@ -11,3 +11,6 @@ workspace = true
 [dependencies]
 agent-core = { path = "../agent-core" }
 knowledge = { path = "../knowledge" }
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true

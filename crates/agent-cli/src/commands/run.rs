@@ -11,6 +11,7 @@ use agent_core::types::{
 };
 use clap::{Args, ValueEnum};
 use session::ollama::llm::{LLMClient, TokenSinks};
+use session::toolcall::{stub_registry, Dispatcher};
 
 use crate::cli::GlobalArgs;
 use crate::output::Output;
@@ -406,6 +407,28 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         llm_client.model_for(Phase::Orient, false),
         llm_client.model_for(Phase::Plan, false),
         llm_client.model_for(Phase::Execute, false)
+    );
+
+    // Sub-phase 2.4: build the tool dispatcher over the stub registry
+    // (real tool implementations land in Phase 3). The round manager is
+    // not invoked yet — the Phase 3 harness will drive turns through it.
+    let dispatcher = Dispatcher::with_defaults(
+        stub_registry(),
+        Arc::clone(&tracer),
+        loaded.config.security.ci_mode_tier2_default == "allow",
+    );
+    let _tool_context = tools::ToolContext {
+        session_id: session.session_id,
+        project_root: session.project_root.clone(),
+        tracer: Arc::clone(&tracer),
+        turn: Arc::new(AtomicU32::new(1)),
+    };
+    log::debug!(
+        "tool dispatcher ready: {} registered tools ({} orient / {} execute authorized), max {} tool rounds per turn",
+        dispatcher.registry().len(),
+        session::toolcall::schemas::authorized_tools(Phase::Orient).len(),
+        session::toolcall::schemas::authorized_tools(Phase::Execute).len(),
+        loaded.config.phases.max_tool_calls_per_turn,
     );
 
     // CI mode has no TUI. In an interactive terminal, start the TUI.

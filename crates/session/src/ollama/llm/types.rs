@@ -28,12 +28,15 @@ impl Role {
 }
 
 /// One conversation message. `tool_call_id` links a tool result to the call
-/// that produced it (the wrapper-generated `ParsedToolCall::call_id`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// that produced it (the wrapper-generated `ParsedToolCall::call_id`);
+/// `tool_calls` carries an assistant message's tool requests (2.4).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChatMessage {
     pub role: Role,
     pub content: String,
     pub tool_call_id: Option<String>,
+    #[serde(default)]
+    pub tool_calls: Vec<ParsedToolCall>,
 }
 
 impl ChatMessage {
@@ -49,11 +52,26 @@ impl ChatMessage {
         Self::new(Role::Assistant, content)
     }
 
+    /// Assistant message that requests tool calls (content is any
+    /// accompanying text, usually empty).
+    pub fn assistant_tool_call(
+        content: impl Into<String>,
+        tool_calls: Vec<ParsedToolCall>,
+    ) -> Self {
+        Self {
+            role: Role::Assistant,
+            content: content.into(),
+            tool_call_id: None,
+            tool_calls,
+        }
+    }
+
     pub fn tool(content: impl Into<String>, tool_call_id: impl Into<String>) -> Self {
         Self {
             role: Role::Tool,
             content: content.into(),
             tool_call_id: Some(tool_call_id.into()),
+            tool_calls: Vec::new(),
         }
     }
 
@@ -62,6 +80,7 @@ impl ChatMessage {
             role,
             content: content.into(),
             tool_call_id: None,
+            tool_calls: Vec::new(),
         }
     }
 
@@ -73,6 +92,21 @@ impl ChatMessage {
         });
         if let Some(call_id) = &self.tool_call_id {
             object["tool_call_id"] = json!(call_id);
+        }
+        if !self.tool_calls.is_empty() {
+            let calls: Vec<Value> = self
+                .tool_calls
+                .iter()
+                .map(|call| {
+                    json!({
+                        "function": {
+                            "name": call.tool_name,
+                            "arguments": call.arguments,
+                        },
+                    })
+                })
+                .collect();
+            object["tool_calls"] = json!(calls);
         }
         object
     }
@@ -109,6 +143,9 @@ pub struct ToolParam {
     pub param_type: ParamType,
     pub description: String,
     pub enum_values: Option<Vec<String>>,
+    /// Inclusive integer range bounds (validation, 2.4).
+    pub minimum: Option<i64>,
+    pub maximum: Option<i64>,
 }
 
 impl ToolParam {
@@ -122,11 +159,19 @@ impl ToolParam {
             param_type,
             description: description.into(),
             enum_values: None,
+            minimum: None,
+            maximum: None,
         }
     }
 
     pub fn with_enum(mut self, values: Vec<String>) -> Self {
         self.enum_values = Some(values);
+        self
+    }
+
+    pub fn with_range(mut self, minimum: i64, maximum: i64) -> Self {
+        self.minimum = Some(minimum);
+        self.maximum = Some(maximum);
         self
     }
 
@@ -138,6 +183,12 @@ impl ToolParam {
         });
         if let Some(values) = &self.enum_values {
             object["enum"] = json!(values);
+        }
+        if let Some(minimum) = self.minimum {
+            object["minimum"] = json!(minimum);
+        }
+        if let Some(maximum) = self.maximum {
+            object["maximum"] = json!(maximum);
         }
         object
     }

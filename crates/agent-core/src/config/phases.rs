@@ -12,6 +12,8 @@ pub struct PhasesConfig {
     pub execute_context_tokens: u32,
     pub verify_context_tokens: u32,
     pub checkpoint_interval_turns: u8,
+    /// Max tool-call rounds per turn before tools are withheld (2.4).
+    pub max_tool_calls_per_turn: u32,
 }
 
 impl Default for PhasesConfig {
@@ -26,6 +28,7 @@ impl Default for PhasesConfig {
             execute_context_tokens: 16000,
             verify_context_tokens: 4000,
             checkpoint_interval_turns: 3,
+            max_tool_calls_per_turn: 10,
         }
     }
 }

@@ -238,5 +238,11 @@ pub(super) fn apply_security(
         "VULN_CACHE_DAYS",
         cfg.security.vuln_cache_days
     );
+    set_env!(
+        lookup,
+        "SECURITY",
+        "CI_MODE_TIER2_DEFAULT",
+        cfg.security.ci_mode_tier2_default
+    );
     Ok(())
 }

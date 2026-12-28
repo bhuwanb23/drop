@@ -7,6 +7,8 @@ pub struct SecurityConfig {
     pub license_blocklist: Vec<String>,
     pub min_cvss_to_block: f32,
     pub vuln_cache_days: u32,
+    /// CI-mode default for Tier-2 confirmation prompts: "deny" or "allow".
+    pub ci_mode_tier2_default: String,
 }
 
 impl Default for SecurityConfig {
@@ -22,6 +24,7 @@ impl Default for SecurityConfig {
                 .collect(),
             min_cvss_to_block: 7.0,
             vuln_cache_days: 7,
+            ci_mode_tier2_default: "deny".to_string(),
         }
     }
 }

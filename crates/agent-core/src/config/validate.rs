@@ -171,6 +171,10 @@ fn check_budget_and_phases(config: &Config, r: &mut ValidationReport) {
         r.errors
             .push("[phases.verify_max_turns] must be between 1 and 5".into());
     }
+    if !(1..=50).contains(&p.max_tool_calls_per_turn) {
+        r.errors
+            .push("[phases.max_tool_calls_per_turn] must be between 1 and 50".into());
+    }
     if !(2000..=32000).contains(&p.orient_context_tokens) {
         r.errors
             .push("[phases.orient_context_tokens] must be between 2000 and 32000".into());
@@ -382,6 +386,10 @@ fn check_tools_security_mcp(
     if !(1..=30).contains(&s.vuln_cache_days) {
         r.errors
             .push("[security.vuln_cache_days] must be between 1 and 30".into());
+    }
+    if s.ci_mode_tier2_default != "deny" && s.ci_mode_tier2_default != "allow" {
+        r.errors
+            .push("[security.ci_mode_tier2_default] must be \"deny\" or \"allow\"".into());
     }
 
     let m = &config.mcp;

@@ -153,6 +153,12 @@ fn apply_phases(
     set_env!(
         lookup,
         "PHASES",
+        "MAX_TOOL_CALLS_PER_TURN",
+        cfg.phases.max_tool_calls_per_turn
+    );
+    set_env!(
+        lookup,
+        "PHASES",
         "PLAN_MAX_TURNS",
         cfg.phases.plan_max_turns
     );

@@ -127,6 +127,11 @@ fn render_phases(s: &mut String, config: &Config) {
     s.push_str(&format!("execute_max_turns = {}\n", p.execute_max_turns));
     s.push_str("# Maximum model turns allowed in the VERIFY phase.\n");
     s.push_str(&format!("verify_max_turns = {}\n", p.verify_max_turns));
+    s.push_str("# Maximum tool-call rounds per turn before tools are withheld.\n");
+    s.push_str(&format!(
+        "max_tool_calls_per_turn = {}\n",
+        p.max_tool_calls_per_turn
+    ));
     s.push_str("# Context token budget for the ORIENT phase.\n");
     s.push_str(&format!(
         "orient_context_tokens = {}\n",
@@ -355,7 +360,12 @@ fn render_security(s: &mut String, config: &Config) {
     s.push_str("# Minimum CVSS score that blocks a package outright.\n");
     s.push_str(&format!("min_cvss_to_block = {}\n", sec.min_cvss_to_block));
     s.push_str("# Days vulnerability results stay cached before re-fetch.\n");
-    s.push_str(&format!("vuln_cache_days = {}\n\n", sec.vuln_cache_days));
+    s.push_str(&format!("vuln_cache_days = {}\n", sec.vuln_cache_days));
+    s.push_str("# CI-mode default for Tier-2 confirmation prompts: \"deny\" or \"allow\".\n");
+    s.push_str(&format!(
+        "ci_mode_tier2_default = \"{}\"\n\n",
+        sec.ci_mode_tier2_default
+    ));
 }
 
 fn render_mcp(s: &mut String, config: &Config) {

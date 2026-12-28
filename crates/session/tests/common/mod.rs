@@ -19,6 +19,8 @@ use session::ollama::tiers::{
     EmbeddingModelSelection, TierAssignment, TierDetectionMethod, TierQuality,
 };
 use session::ollama::{OllamaCapability, OllamaModel, OllamaState};
+pub mod tool_fakes;
+
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 

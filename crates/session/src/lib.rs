@@ -5,6 +5,7 @@
 //! [`OllamaState`] held for the session (consumed by model selection in 2.2).
 
 pub mod ollama;
+pub mod toolcall;
 
 pub use ollama::check::run_health_check;
 pub use ollama::{OllamaCapability, OllamaFailureReason, OllamaModel, OllamaState};
