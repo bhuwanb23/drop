@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     tier1_model      TEXT,
     tier2_model      TEXT,
     tier3_model      TEXT,
+    prompt_version   INTEGER NOT NULL DEFAULT 0,
     git_branch       TEXT,
     git_commit       TEXT,
     project_root     TEXT    NOT NULL,

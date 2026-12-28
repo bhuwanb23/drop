@@ -14,14 +14,14 @@ use tools::ToolContext;
 use crate::ollama::llm::{ChatMessage, LLMClient};
 use crate::toolcall::{run_turn, Dispatcher};
 
-use super::context::initial_messages;
+use super::context::{assemble, build_plan_request, BudgetPin};
 use super::extract::{extract_task_plan, fallback_task_plan};
 use super::plan_store::{compute_dfpep, maybe_checkpoint, store_plan};
 use super::runners::{run_plan_turn, scan_new_messages};
 use super::state::{PhaseStateMachine, TransitionReason};
 use super::transitions::{
-    execute_transition, finalize_current_phase, persist_turn_counters, record_turn_started,
-    refresh_budget, set_session_status, tracker_tokens,
+    budget_pct, execute_transition, finalize_current_phase, persist_turn_counters,
+    record_turn_started, refresh_budget, set_session_status, tracker_tokens,
 };
 use super::{LoopResult, SessionLoopParams};
 
@@ -126,25 +126,30 @@ pub async fn run_session(
         }
         let tokens_before = tracker_tokens(budget);
 
-        // Step 4: history for this phase (seeded on first turn).
-        let history = histories
-            .entry(phase)
-            .or_insert_with(|| initial_messages(state, phase, plan_dfpep.as_deref()));
-        let history_start = history.len();
+        // Step 4: per-turn assembly (sub-phase 3.2). Histories hold
+        // within-phase turn messages only; the System message and
+        // task context are rebuilt every turn by the assembler.
+        // `assembled` = 2-message prefix + (possibly trimmed) turn
+        // history; run_turn appends to it, and the tail beyond the
+        // prefix is stored back as the phase history.
+        let pin = BudgetPin {
+            state: refresh_budget(budget, turn_number),
+            pct_used: budget_pct(budget),
+        };
+        let history = histories.entry(phase).or_default();
+        let (mut assembled, _estimate) =
+            assemble(state, history, &pin, plan_dfpep.as_deref(), None);
+        let scan_start = assembled.len() - 2;
 
         // Steps 5-7: execute the turn and check transitions.
         let turn_failed = match phase {
             Phase::Plan => {
-                match run_plan_turn(
-                    client,
-                    state,
-                    plan_dfpep.as_deref(),
-                    params.plan_max_corrections,
-                )
-                .await
-                {
+                let request = build_plan_request(state, assembled);
+                state.plan_state.structured_attempts += 1;
+                match run_plan_turn(client, request, params.plan_max_corrections).await {
                     Ok(outcome) => {
                         state.record_tokens(phase, outcome.tokens);
+                        state.plan_state.correction_attempts = outcome.corrections;
                         match outcome.plan {
                             Some(plan) => {
                                 state.plan_state.validated_edit_plan = Some(plan);
@@ -175,7 +180,7 @@ pub async fn run_session(
                     client,
                     dispatcher,
                     tool_ctx,
-                    history,
+                    &mut assembled,
                     phase,
                     turn_number,
                     params.max_rounds,
@@ -184,6 +189,7 @@ pub async fn run_session(
                 .await
                 {
                     Ok(outcome) => {
+                        *history = assembled[2..].to_vec();
                         match extract_task_plan(
                             &outcome.text,
                             state.session_id,
@@ -222,7 +228,7 @@ pub async fn run_session(
                     client,
                     dispatcher,
                     tool_ctx,
-                    history,
+                    &mut assembled,
                     phase,
                     turn_number,
                     params.max_rounds,
@@ -231,7 +237,8 @@ pub async fn run_session(
                 .await
                 {
                     Ok(outcome) => {
-                        let scan = scan_new_messages(&history[history_start..]);
+                        *history = assembled[2..].to_vec();
+                        let scan = scan_new_messages(&history[scan_start..]);
                         for file in &scan.edited_files {
                             if !state.verify_state.edited_files.contains(file) {
                                 state.verify_state.edited_files.push(file.clone());
@@ -277,7 +284,7 @@ pub async fn run_session(
                     client,
                     dispatcher,
                     tool_ctx,
-                    history,
+                    &mut assembled,
                     phase,
                     turn_number,
                     params.max_rounds,
@@ -312,7 +319,8 @@ pub async fn run_session(
                                 return LoopResult::TaskComplete;
                             }
                         } else {
-                            let scan = scan_new_messages(&history[history_start..]);
+                            *history = assembled[2..].to_vec();
+                            let scan = scan_new_messages(&history[scan_start..]);
                             if scan.task_complete_attempted && state.verify_state.cycles < 2 {
                                 state.verify_state.cycles += 1;
                                 if let Some(exec_history) = histories.get_mut(&Phase::Execute) {

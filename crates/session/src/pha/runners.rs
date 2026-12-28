@@ -8,17 +8,14 @@
 
 use std::sync::Arc;
 
-use agent_core::types::{AgentError, Phase};
+use agent_core::types::AgentError;
 use knowledge::dfpep::{dfpep_walk, DFPEPConfig};
 use rusqlite::Connection;
 
-use crate::ollama::llm::{ChatMessage, LLMClient, Role};
+use crate::ollama::llm::{ChatMessage, LLMClient, ModelRequest, Role};
 use crate::structured_output::call::{call_complete_structured, StructuredCallOptions};
 use crate::structured_output::prompt::NoFewShotPolicy;
 use crate::structured_output::validate::NoopQualifiedNameChecker;
-
-use super::context::build_plan_request;
-use super::state::PhaseStateMachine;
 
 static FEW_SHOT: NoFewShotPolicy = NoFewShotPolicy;
 static CHECKER: NoopQualifiedNameChecker = NoopQualifiedNameChecker;
@@ -34,24 +31,20 @@ pub struct PlanTurnOutcome {
     pub corrections: u32,
 }
 
-/// Run one PLAN turn: build the structured request and call
-/// `call_complete_structured` with config-derived corrections.
+/// Run one PLAN turn: the structured-output call over the
+/// assembler-built request. The loop owns request construction
+/// and the plan-state attempt counters (sub-phase 3.2).
 pub async fn run_plan_turn(
     client: &Arc<LLMClient>,
-    state: &mut PhaseStateMachine,
-    dfpep_json: Option<&str>,
+    request: ModelRequest,
     max_corrections: u32,
 ) -> Result<PlanTurnOutcome, AgentError> {
-    let messages = super::context::initial_messages(state, Phase::Plan, dfpep_json);
-    let request = build_plan_request(state, messages);
     let opts = StructuredCallOptions {
         max_corrections,
         few_shot: &FEW_SHOT,
         name_checker: &CHECKER,
     };
-    state.plan_state.structured_attempts += 1;
     let response = call_complete_structured(client, request, &opts).await?;
-    state.plan_state.correction_attempts = response.correction_attempts;
     Ok(PlanTurnOutcome {
         plan: response.value,
         tokens: response.prompt_tokens + response.completion_tokens,

@@ -95,9 +95,9 @@ pub fn create_session_with_tiers(
     conn.execute(
         "INSERT INTO sessions (
             session_id, task_description, status, phase, token_budget,
-            tier1_model, tier2_model, tier3_model, git_branch, git_commit,
-            project_root, created_at, updated_at
-         ) VALUES (?1, ?2, 'RUNNING', 'ORIENT', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
+            tier1_model, tier2_model, tier3_model, prompt_version, git_branch,
+            git_commit, project_root, created_at, updated_at
+         ) VALUES (?1, ?2, 'RUNNING', 'ORIENT', ?3, ?4, ?5, ?6, ?11, ?7, ?8, ?9, ?10, ?10)",
         rusqlite::params![
             session_id.to_string(),
             task_description,
@@ -109,6 +109,7 @@ pub fn create_session_with_tiers(
             commit,
             project_root.display().to_string(),
             now,
+            crate::prompts::CURRENT_PROMPT_VERSION,
         ],
     )
     .map_err(|e| db_err(e.to_string()))?;

@@ -38,6 +38,23 @@ pub(super) fn refresh_budget(budget: &Arc<Mutex<BudgetTracker>>, turn_number: u3
     }
 }
 
+/// Budget consumption percentage (0-100) for the PinnedBuffer.
+/// A zero budget reads as 0% unused / 100% used-with-tokens.
+pub(super) fn budget_pct(budget: &Arc<Mutex<BudgetTracker>>) -> u8 {
+    let (used, total) = match budget.lock() {
+        Ok(tracker) => (tracker.tokens_used, tracker.task_budget),
+        Err(poisoned) => {
+            let tracker = poisoned.into_inner();
+            (tracker.tokens_used, tracker.task_budget)
+        }
+    };
+    if total == 0 {
+        return if used > 0 { 100 } else { 0 };
+    }
+    let pct = used.saturating_mul(100) / total;
+    u8::try_from(pct.min(100)).unwrap_or(100)
+}
+
 /// `sessions.phase` string for a phase (matches the str_enum labels).
 pub fn phase_str(phase: Phase) -> &'static str {
     match phase {

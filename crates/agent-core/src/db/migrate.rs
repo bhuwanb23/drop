@@ -234,6 +234,10 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v18_to_v19(conn)?;
         return Ok(());
     }
+    if from == 19 {
+        migrate_v19_to_v20(conn)?;
+        return Ok(());
+    }
     Err(DbError::OlderSchema {
         found: from,
         expected: SCHEMA_VERSION,
@@ -1115,7 +1119,7 @@ fn migrate_v18_to_v19(conn: &Connection) -> Result<(), DbError> {
         let tx = conn.unchecked_transaction()?;
         tx.execute_batch("UPDATE _schema_meta SET schema_version = 19 WHERE id = 1;")?;
         tx.commit()?;
-        return Ok(());
+        return migrate_v19_to_v20(conn);
     }
     conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;")?;
     let result = (|| -> Result<(), DbError> {
@@ -1178,7 +1182,34 @@ fn migrate_v18_to_v19(conn: &Connection) -> Result<(), DbError> {
         Ok(())
     })();
     let _ = conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF;");
-    result
+    result?;
+    migrate_v19_to_v20(conn)
+}
+
+/// Version 20 adds `sessions.prompt_version` (sub-phase 3.2): the
+/// prompt-set version the session was created under. Existing rows
+/// default to 0 (pre-3.2, unknown). Chained at the end of
+/// `migrate_v18_to_v19` (both return paths) and dispatched directly
+/// for `from == 19`.
+fn migrate_v19_to_v20(conn: &Connection) -> Result<(), DbError> {
+    // Guard: minimal/old databases may not have the table yet (open()
+    // creates missing tables from schema.sql right after migrating,
+    // and schema.sql already carries the column).
+    let sessions_exists: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sessions')",
+        [],
+        |r| r.get(0),
+    )?;
+    let tx = conn.unchecked_transaction()?;
+    if sessions_exists {
+        tx.execute(
+            "ALTER TABLE sessions ADD COLUMN prompt_version INTEGER NOT NULL DEFAULT 0",
+            [],
+        )?;
+    }
+    tx.execute_batch("UPDATE _schema_meta SET schema_version = 20 WHERE id = 1;")?;
+    tx.commit()?;
+    Ok(())
 }
 
 /// Version 15 widens the `action_trace.action_type` CHECK with
