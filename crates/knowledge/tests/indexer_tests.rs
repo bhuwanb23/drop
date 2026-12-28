@@ -314,10 +314,12 @@ fn circular_python_imports_resolve_and_terminate() {
     fs::remove_dir_all(dir).ok();
 }
 
-/// Guide test 9 (1.3): incremental reindex retargets another file's edge
-/// to the replacement entity's fresh UUID.
+/// Guide test 9 (1.3, updated for deterministic IDs in the Phase 1
+/// checklist run): incremental reindex of the target file keeps the
+/// entity's stable UUID, and another file's edge still resolves to
+/// the live entity (no dangling retarget needed).
 #[test]
-fn incremental_retargets_edges_to_new_entity_ids() {
+fn incremental_keeps_stable_entity_id_and_resolves_edges() {
     let dir = temp_project("retarget");
     write(&dir, "token.py", "def validate(t):\n    return bool(t)\n");
     write(
@@ -351,7 +353,7 @@ fn incremental_retargets_edges_to_new_entity_ids() {
     };
     assert_eq!(first_target.as_deref(), Some(first_id.as_str()));
 
-    // Change only token.py: new hash -> replaced with fresh entity UUIDs.
+    // Change only token.py: new hash -> file replaced, IDs stable.
     write(
         &dir,
         "token.py",
@@ -365,11 +367,14 @@ fn incremental_retargets_edges_to_new_entity_ids() {
 
     let conn = db::open(&db_path(&dir)).unwrap();
     let second_id = validate_id(&conn);
-    assert_ne!(second_id, first_id, "replaced entity gets a fresh UUID");
+    assert_eq!(
+        second_id, first_id,
+        "deterministic entity_id survives a body-only edit"
+    );
     assert_eq!(
         edge_target(&conn).as_deref(),
         Some(second_id.as_str()),
-        "auth.py edge retargeted to the new UUID"
+        "auth.py edge still resolves to the live entity"
     );
     fs::remove_dir_all(dir).ok();
 }

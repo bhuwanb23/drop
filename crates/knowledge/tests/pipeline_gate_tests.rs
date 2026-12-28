@@ -30,6 +30,19 @@ fn test10_own_workspace_gate() {
     let db_dir = std::env::temp_dir().join(tag);
     std::fs::create_dir_all(&db_dir).unwrap();
     let db_path = db_dir.join("gate.db");
+    // Isolate the workspace BM25 index: run_index writes root-relative
+    // (into the real .agent/search_index). Park any existing index
+    // aside and restore it at the end so full-suite runs cannot
+    // pollute the developer's index with temp-DB documents.
+    let search_dir = workspace.join(knowledge::SEARCH_INDEX_REL_PATH);
+    // Same-volume parking spot (rename cannot cross volumes).
+    let parked = workspace
+        .join(".agent")
+        .join(format!("search_index.parked-{}", std::process::id()));
+    let had_index = search_dir.exists();
+    if had_index {
+        std::fs::rename(&search_dir, &parked).unwrap();
+    }
     let conn = db::open(&db_path).unwrap();
 
     let progress: Arc<dyn Fn(PipelineProgress) + Send + Sync> = Arc::new(|_| {});
@@ -99,4 +112,13 @@ fn test10_own_workspace_gate() {
         !matches!(callers, GetCallersOutcome::NotFound),
         "get_callers resolves record"
     );
+
+    // Restore the developer's parked BM25 index (see isolation note
+    // at the top); drop the service first so Windows file locks clear.
+    drop(svc);
+    drop(conn);
+    let _ = std::fs::remove_dir_all(&search_dir);
+    if had_index {
+        std::fs::rename(&parked, &search_dir).unwrap();
+    }
 }

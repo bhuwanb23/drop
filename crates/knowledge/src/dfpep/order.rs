@@ -14,11 +14,11 @@ pub(super) struct OrderOutcome {
 /// (complexity, token budget) per guide Test 14 buckets.
 pub(super) fn complexity_for(count: usize, communities: usize) -> (TaskComplexity, u32) {
     if count <= 3 && communities <= 1 {
-        (TaskComplexity::Simple, 10_000)
+        (TaskComplexity::Simple, 15_000)
     } else if count <= 10 && communities <= 2 {
         (TaskComplexity::Moderate, 35_000)
     } else {
-        (TaskComplexity::Complex, 100_000)
+        (TaskComplexity::Complex, 75_000)
     }
 }
 

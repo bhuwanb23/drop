@@ -413,6 +413,14 @@ pub fn write_edges(conn: &mut Connection, edges: &[ResolvedEdge]) -> Result<(), 
     for chunk in edges.chunks(1000) {
         let tx = conn.transaction()?;
         for edge in chunk {
+            // Self-edges are only meaningful for recursion (Calls);
+            // other types resolving to their own source are
+            // bare-name ambiguity artifacts (Phase 1 checklist §3.4).
+            if edge.edge_type != EdgeType::Calls
+                && edge.to_id.as_deref() == Some(edge.from_id.as_str())
+            {
+                continue;
+            }
             tx.execute(
                 "INSERT INTO entity_edges (
                     edge_id, from_entity_id, to_entity_id, from_qualified_name,

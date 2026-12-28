@@ -88,22 +88,12 @@ pub(super) fn v2_edges(conn: &Connection, edge_count: i64) -> (VerificationCheck
         "SELECT COUNT(*) FROM entity_edges WHERE from_entity_id = to_entity_id AND edge_type != 'Calls'",
     );
     let bad_weight = count(conn, "SELECT COUNT(*) FROM entity_edges WHERE weight <= 0");
-    // A handful of self-edges is bare-name resolution ambiguity
-    // (a test helper resolving to itself) — degraded, not corrupt.
-    // Systematic self-edge rates (>1% of edges, >100) are Fail.
-    let systematic_self = self_edges > 100 && (self_edges as f64) > edge_count as f64 * 0.01;
-    let (status, message) = if systematic_self || bad_weight > 0 {
+    // Non-Calls self-edges are filtered at resolution write time
+    // (resolve::write_edges); any reaching the table are Fail.
+    let (status, message) = if self_edges > 0 || bad_weight > 0 {
         (
             CheckStatus::Fail,
             format!("{self_edges} invalid self-edges, {bad_weight} non-positive weights"),
-        )
-    } else if self_edges > 0 {
-        (
-            CheckStatus::Warn,
-            format!(
-                "{self_edges} self-edges ({:.2}% of edges) — resolution ambiguity artifacts",
-                self_edges as f64 * 100.0 / edge_count.max(1) as f64
-            ),
         )
     } else if edge_count > 0 && resolution_rate <= 0.5 {
         (

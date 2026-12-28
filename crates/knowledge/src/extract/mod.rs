@@ -244,6 +244,7 @@ pub fn extract(
         entities: Vec::new(),
         edges: Vec::new(),
         by_range: HashMap::new(),
+        qname_counts: HashMap::new(),
     };
     walker.visit(root);
     ExtractionOutcome {
@@ -251,6 +252,11 @@ pub fn extract(
         edges: walker.edges,
     }
 }
+
+/// UUIDv5 namespace for deterministic code-entity IDs
+/// (Phase 1 checklist §2.6: identical IDs across rebuilds).
+const ENTITY_ID_NAMESPACE: uuid::Uuid =
+    uuid::Uuid::from_u128(0x6ba7_b811_9dad_11d1_80b4_00c0_4fd4_30c8);
 
 struct Walker<'a> {
     extractor: &'a dyn LanguageExtractor,
@@ -266,6 +272,7 @@ struct Walker<'a> {
     entities: Vec<CodeEntity>,
     edges: Vec<UnresolvedEdge>,
     by_range: HashMap<(usize, usize), usize>,
+    qname_counts: HashMap<String, u32>,
 }
 
 impl Walker<'_> {
@@ -337,9 +344,28 @@ impl Walker<'_> {
             || self.test_depth > 0
             || self.extractor.is_test(&node, &ctx, self.src);
         let segment = self.extractor.segment_name(&node, self.src, &name);
+        let qualified_name = self.qualified(&segment);
+        // Deterministic entity_id (Phase 1 checklist §2.6): stable
+        // across rebuilds of unchanged source and independent of
+        // line shifts; the per-file occurrence index disambiguates
+        // same-qname duplicates (e.g. #[cfg] variants).
+        let occurrence = {
+            let slot = self.qname_counts.entry(qualified_name.clone()).or_insert(0);
+            let n = *slot;
+            *slot += 1;
+            n
+        };
+        let entity_id = EntityId::from(uuid::Uuid::new_v5(
+            &ENTITY_ID_NAMESPACE,
+            format!(
+                "{}\u{0}{qualified_name}\u{0}{occurrence}",
+                self.path.display()
+            )
+            .as_bytes(),
+        ));
         let entity = CodeEntity {
-            entity_id: EntityId::new(),
-            qualified_name: self.qualified(&segment),
+            entity_id,
+            qualified_name,
             name: name.clone(),
             entity_type: kind,
             file_path: self.path.to_path_buf(),
