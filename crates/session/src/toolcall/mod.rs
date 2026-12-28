@@ -9,6 +9,7 @@ pub mod inject;
 pub mod registry;
 pub mod round;
 pub mod schemas;
+pub mod tools;
 pub mod validate;
 
 pub use dispatch::{

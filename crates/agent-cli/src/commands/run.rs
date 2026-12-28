@@ -10,7 +10,11 @@ use agent_core::types::{
     AgentError, BudgetState, BudgetTracker, CompletionVerdict, Phase, SessionStatus,
 };
 use clap::{Args, ValueEnum};
+use knowledge::gcd::{GcdBudgets, GcdLayer};
+use knowledge::hybrid::HybridSearcher;
+use knowledge::readcache::ReadCache;
 use session::ollama::llm::{LLMClient, TokenSinks};
+use session::toolcall::tools::{real_registry, ToolServices};
 use session::toolcall::{stub_registry, Dispatcher};
 
 use crate::cli::GlobalArgs;
@@ -662,28 +666,15 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         llm_client.model_for(Phase::Execute, false)
     );
 
-    // Sub-phase 2.4: build the tool dispatcher over the stub registry
-    // (real tool implementations land in 3.6/3.7). Sub-phase 3.1: the
-    // PHA main loop below drives turns through it, with the MVP
-    // completion gate (full DDE criteria arrive in Phase 5).
-    let dispatcher = Dispatcher::with_mvp_defaults(
-        stub_registry(),
-        Arc::clone(&tracer),
-        loaded.config.security.ci_mode_tier2_default == "allow",
-    );
+    // Sub-phase 3.3: the tool dispatcher is built below, after the
+    // embedding client (real tools share its semantic searcher);
+    // the PHA main loop drives turns through it.
     let tool_context = tools::ToolContext {
         session_id: session.session_id,
         project_root: session.project_root.clone(),
         tracer: Arc::clone(&tracer),
         turn: Arc::new(AtomicU32::new(1)),
     };
-    log::debug!(
-        "tool dispatcher ready: {} registered tools ({} orient / {} execute authorized), max {} tool rounds per turn",
-        dispatcher.registry().len(),
-        session::toolcall::schemas::authorized_tools(Phase::Orient).len(),
-        session::toolcall::schemas::authorized_tools(Phase::Execute).len(),
-        loaded.config.phases.max_tool_calls_per_turn,
-    );
 
     // Sub-phase 2.5: structured-output readiness. The PLAN harness
     // (Phase 3) will drive call_complete_structured; here we only
@@ -736,6 +727,80 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         }
     };
     let _embedding_client = embedding_client;
+
+    // Sub-phase 3.3: real tool services (shared project DB,
+    // ReadCache, GCD layer, hybrid searcher over the embedding
+    // client's semantic searcher). Any construction failure
+    // degrades to the stub registry + MVP gate so the session
+    // still runs; the production DdeGate shares the registry DB.
+    let semantic_searcher = _embedding_client
+        .as_ref()
+        .map(|client| Arc::clone(client.searcher()));
+    let tool_services = (|| {
+        let (registry_conn, _db_path) = db::open_project(root).ok()?;
+        let conn = Arc::new(std::sync::Mutex::new(registry_conn));
+        let cache = {
+            let guard = conn.lock().unwrap_or_else(|p| p.into_inner());
+            Arc::new(ReadCache::new(&guard, &session.session_id.to_string(), root).ok()?)
+        };
+        let budgets = GcdBudgets::from_config(&loaded.config.knowledge);
+        let gcd = Arc::new(GcdLayer::new(
+            root.to_path_buf(),
+            Some(Arc::clone(&cache)),
+            GcdBudgets::from_config(&loaded.config.knowledge),
+        ));
+        let search_service = {
+            let guard = conn.lock().unwrap_or_else(|p| p.into_inner());
+            knowledge::search::SearchService::open_or_create(
+                &root.join(config::SEARCH_INDEX_REL_PATH),
+                &guard,
+            )
+            .ok()
+            .map(|(service, _created)| service)
+        };
+        let searcher = Arc::new(
+            HybridSearcher::new(
+                search_service,
+                semantic_searcher.clone(),
+                loaded.config.knowledge.rrf_k,
+                loaded.config.knowledge.community_coherence_bonus,
+            )
+            .with_root(root.to_path_buf())
+            .with_read_cache(Arc::clone(&cache))
+            .with_gcd(Arc::clone(&gcd)),
+        );
+        let services = ToolServices {
+            conn: Arc::clone(&conn),
+            gcd,
+            read_cache: cache,
+            searcher,
+            file_max_tokens: budgets.file,
+        };
+        Some((services, conn))
+    })();
+    let dispatcher = match tool_services {
+        Some((services, conn)) => Dispatcher::with_dde_defaults(
+            real_registry(services),
+            Arc::clone(&tracer),
+            conn,
+            loaded.config.security.ci_mode_tier2_default == "allow",
+        ),
+        None => {
+            log::warn!("real tool services unavailable; stub registry in use");
+            Dispatcher::with_mvp_defaults(
+                stub_registry(),
+                Arc::clone(&tracer),
+                loaded.config.security.ci_mode_tier2_default == "allow",
+            )
+        }
+    };
+    log::debug!(
+        "tool dispatcher ready: {} registered tools ({} orient / {} execute authorized), max {} tool rounds per turn",
+        dispatcher.registry().len(),
+        session::toolcall::schemas::authorized_tools(Phase::Orient).len(),
+        session::toolcall::schemas::authorized_tools(Phase::Execute).len(),
+        loaded.config.phases.max_tool_calls_per_turn,
+    );
 
     // Sub-phase 3.1: run the PHA session main loop to completion.
     // (Live TUI rendering during the loop arrives in 3.9; the TUI

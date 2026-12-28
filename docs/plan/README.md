@@ -69,6 +69,7 @@ Detailed guides and status for each sub-phase live under `subphases/<phase-folde
 | 2.7 | `subphases/02-ollama-client/2.7-pull-on-start.md` | Done |
 | 3.1 | `subphases/03-core-harness/3.1-pha-state-machine.md` | Done |
 | 3.2 | `subphases/03-core-harness/3.2-prompt-injection.md` | Done |
+| 3.3 | `subphases/03-core-harness/3.3-tool-dispatch-registry.md` | Done |
 
 ## Milestones
 

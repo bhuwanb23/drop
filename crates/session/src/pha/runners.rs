@@ -16,6 +16,7 @@ use crate::ollama::llm::{ChatMessage, LLMClient, ModelRequest, Role};
 use crate::structured_output::call::{call_complete_structured, StructuredCallOptions};
 use crate::structured_output::prompt::NoFewShotPolicy;
 use crate::structured_output::validate::NoopQualifiedNameChecker;
+use crate::toolcall::tools::process::tests_passed_in;
 
 static FEW_SHOT: NoFewShotPolicy = NoFewShotPolicy;
 static CHECKER: NoopQualifiedNameChecker = NoopQualifiedNameChecker;
@@ -75,8 +76,8 @@ pub struct HistoryScan {
     pub edited_files: Vec<String>,
     /// A `run_tests` tool call was seen.
     pub run_tests_seen: bool,
-    /// A tool result in this scan reads as passing (MVP heuristic:
-    /// contains "pass" and not "fail", after a run_tests call).
+    /// A tool result in this scan reads as passing (real counts
+    /// via `tests_passed_in`, after a run_tests call).
     pub tests_passed: bool,
     /// A `task_complete` tool call was seen (attempted).
     pub task_complete_attempted: bool,
@@ -109,11 +110,11 @@ pub fn scan_new_messages(messages: &[ChatMessage]) -> HistoryScan {
     }
     if scan.run_tests_seen {
         for message in messages {
-            if message.tool_call_id.is_some() && message.role == Role::Tool {
-                let lower = message.content.to_ascii_lowercase();
-                if lower.contains("pass") && !lower.contains("fail") {
-                    scan.tests_passed = true;
-                }
+            if message.tool_call_id.is_some()
+                && message.role == Role::Tool
+                && tests_passed_in(&message.content)
+            {
+                scan.tests_passed = true;
             }
         }
     }

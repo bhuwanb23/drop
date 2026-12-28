@@ -11,13 +11,15 @@ use std::time::Instant;
 
 use agent_core::trace::{TraceEvent, Tracer};
 use agent_core::types::{EsceLayer, Phase};
+use rusqlite::Connection;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tools::{ToolContext, ToolError, ToolErrorKind, ToolOutput};
 
 use super::inject::serialize_outcome_value;
-use super::registry::ToolRegistry;
+use super::registry::{Stage0Result, ToolRegistry};
 use super::schemas::{authorized_tools, tool_definition};
+use super::tools::task_complete::missing_criteria;
 use super::validate::{schema_reminder, validate_args, ValidationFailure};
 use crate::ollama::llm::ParsedToolCall;
 
@@ -63,6 +65,34 @@ impl TaskCompleteGate for AllowAllGate {
     }
 }
 
+/// MVP DDE gate (sub-phase 3.3): ENTITY_EDITED + TESTS_PASS read
+/// from the action trace — the same `missing_criteria` the
+/// `task_complete` tool reports, so gate and verdict always agree.
+pub struct DdeGate {
+    pub conn: Arc<Mutex<Connection>>,
+}
+
+impl TaskCompleteGate for DdeGate {
+    fn check(&self, _call: &ParsedToolCall, ctx: &ToolContext) -> Result<(), Vec<UnmetCriterion>> {
+        let conn = match self.conn.lock() {
+            Ok(conn) => conn,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let missing = missing_criteria(&conn, &ctx.session_id);
+        if missing.is_empty() {
+            Ok(())
+        } else {
+            Err(missing
+                .into_iter()
+                .map(|criterion| UnmetCriterion {
+                    criterion: criterion.to_string(),
+                    detail: format!("{criterion} not satisfied (see task_complete verdict)"),
+                })
+                .collect())
+        }
+    }
+}
+
 /// User-confirmation seam for elevated tools (SCCAG/TUI are Phase 3+).
 pub trait ConfirmationPolicy: Send + Sync {
     fn confirm(&self, tool_name: &str, arguments: &Value) -> bool;
@@ -89,6 +119,13 @@ pub enum ToolCallOutcome {
     CacheHit(ToolOutput),
     PhaseViolation {
         available: Vec<String>,
+        authorized_phases: Vec<Phase>,
+    },
+    ToolNotFound {
+        name: String,
+        did_you_mean: Option<String>,
+        available: Vec<String>,
+        current_phase: Phase,
     },
     ValidationError {
         failure: ValidationFailure,
@@ -111,7 +148,7 @@ pub enum ToolCallOutcome {
 impl ToolCallOutcome {
     pub fn stage_reached(&self) -> u8 {
         match self {
-            Self::PhaseViolation { .. } => 0,
+            Self::PhaseViolation { .. } | Self::ToolNotFound { .. } => 0,
             Self::ValidationError { .. } => 1,
             Self::CacheHit(_) => 3,
             Self::Rejected { .. } | Self::Cancelled { .. } | Self::LoopDetected { .. } => 5,
@@ -134,9 +171,10 @@ impl ToolCallOutcome {
     pub fn error_message(&self) -> Option<String> {
         match self {
             Self::Success(_) | Self::CacheHit(_) => None,
-            Self::PhaseViolation { available } => {
+            Self::PhaseViolation { available, .. } => {
                 Some(format!("available tools: {}", available.join(", ")))
             }
+            Self::ToolNotFound { name, .. } => Some(format!("tool '{name}' does not exist")),
             Self::ValidationError { failure, .. } => Some(failure.message.clone()),
             Self::Rejected { .. } => Some("DDE criteria not met".to_string()),
             Self::Cancelled { reason } => Some(reason.clone()),
@@ -202,6 +240,25 @@ impl Dispatcher {
         )
     }
 
+    /// Production wiring (sub-phase 3.3): the MVP trace-based DDE
+    /// gate over the project's shared connection. The 3.1 loop
+    /// tests keep using `with_mvp_defaults` (AllowAllGate).
+    pub fn with_dde_defaults(
+        registry: ToolRegistry,
+        tracer: Arc<Tracer>,
+        conn: Arc<Mutex<Connection>>,
+        ci_auto_allow: bool,
+    ) -> Self {
+        Self::new(
+            registry,
+            Arc::new(DdeGate { conn }),
+            Arc::new(ConfigConfirmationPolicy {
+                auto_allow: ci_auto_allow,
+            }),
+            tracer,
+        )
+    }
+
     pub fn registry(&self) -> &ToolRegistry {
         &self.registry
     }
@@ -244,13 +301,34 @@ impl Dispatcher {
         phase: Phase,
         ctx: &ToolContext,
     ) -> ToolCallOutcome {
-        let tool_name = call.tool_name.as_str();
-        let authorized = authorized_tools(phase);
-        if !authorized.contains(&tool_name) {
-            return ToolCallOutcome::PhaseViolation {
-                available: authorized.iter().map(|tool| tool.to_string()).collect(),
-            };
-        }
+        // Stage 0 (sub-phase 3.3): alias resolution + scope check
+        // in the registry; the canonical name flows downstream.
+        let canonical = match self.registry.stage0_check(call.tool_name.as_str(), phase) {
+            Stage0Result::Authorized { canonical } => canonical,
+            Stage0Result::ToolNotFound { name, did_you_mean } => {
+                return ToolCallOutcome::ToolNotFound {
+                    name,
+                    did_you_mean,
+                    available: authorized_tools(phase)
+                        .iter()
+                        .map(|tool| tool.to_string())
+                        .collect(),
+                    current_phase: phase,
+                };
+            }
+            Stage0Result::PhaseViolation {
+                authorized_phases, ..
+            } => {
+                return ToolCallOutcome::PhaseViolation {
+                    available: authorized_tools(phase)
+                        .iter()
+                        .map(|tool| tool.to_string())
+                        .collect(),
+                    authorized_phases,
+                };
+            }
+        };
+        let tool_name = canonical.as_str();
         let Some(tool) = self.registry.get(tool_name) else {
             return ToolCallOutcome::ExecutionError {
                 error: ToolError {

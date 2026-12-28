@@ -11,6 +11,7 @@ use tools::ToolErrorKind;
 
 use super::dispatch::ToolCallOutcome;
 use crate::ollama::llm::{ChatMessage, ParsedToolCall};
+use crate::pha::transitions::phase_str;
 
 fn edit_authorized_for(layer: EsceLayer) -> bool {
     matches!(layer, EsceLayer::Code | EsceLayer::Dependency)
@@ -36,16 +37,53 @@ pub fn serialize_outcome_value(
             "cached": true,
             "result": output.content.to_value(),
         }),
-        ToolCallOutcome::PhaseViolation { available } => json!({
-            "status": "error",
-            "error_type": "phase_violation",
-            "tool": tool,
-            "message": format!("Tool '{tool}' is not available in the {phase:?} phase."),
-            "suggestion": format!(
-                "Available tools in {phase:?}: {}",
+        ToolCallOutcome::PhaseViolation {
+            available,
+            authorized_phases,
+        } => {
+            let suggestion = format!(
+                "Available tools in {}: {}",
+                phase_str(phase),
                 available.join(", ")
-            ),
-        }),
+            );
+            json!({
+                "status": "error",
+                "error_type": "phase_violation",
+                "tool": tool,
+                "message": format!(
+                    "Tool '{tool}' is not available in the {} phase.",
+                    phase_str(phase)
+                ),
+                "authorized_phases": authorized_phases
+                    .iter()
+                    .map(|p| phase_str(*p))
+                    .collect::<Vec<_>>(),
+                "available_in_this_phase": available,
+                "suggestion": suggestion,
+            })
+        }
+        ToolCallOutcome::ToolNotFound {
+            name,
+            did_you_mean,
+            available,
+            current_phase,
+        } => {
+            let mut value = json!({
+                "status": "error",
+                "error_type": "tool_not_found",
+                "tool": name,
+                "message": format!("Tool '{name}' does not exist."),
+                "suggestion": format!(
+                    "Available tools in {}: {}",
+                    phase_str(*current_phase),
+                    available.join(", ")
+                ),
+            });
+            if let Some(suggested) = did_you_mean {
+                value["did_you_mean"] = json!(suggested);
+            }
+            value
+        }
         ToolCallOutcome::ValidationError {
             failure,
             schema_reminder,

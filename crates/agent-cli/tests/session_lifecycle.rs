@@ -17,6 +17,22 @@ fn temp_project(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("agent-it-{tag}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(dir.join(".git")).expect("create temp project");
+    // Sub-phase 3.3: run.rs now uses the real tools + DdeGate, so
+    // the scripted cycle edits src/module0.rs ("a" → "b") and runs
+    // a real `cargo test`. Minimal real Rust project: one passing
+    // test so TESTS_PASS is satisfied in the VERIFY phase.
+    fs::create_dir_all(dir.join("src")).expect("create src");
+    fs::write(dir.join("src/module0.rs"), "a\n").expect("write module0");
+    fs::write(
+        dir.join("Cargo.toml"),
+        "[package]\nname = \"lifecycle-fixture\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    )
+    .expect("write Cargo.toml");
+    fs::write(
+        dir.join("src/lib.rs"),
+        "pub fn fixture_value() -> i32 { 1 }\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn fixture_passes() { assert_eq!(super::fixture_value(), 1); }\n}\n",
+    )
+    .expect("write lib.rs");
     dir
 }
 

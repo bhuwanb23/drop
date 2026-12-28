@@ -4107,6 +4107,7 @@ version = "0.1.0"
 dependencies = [
  "agent-core",
  "chrono",
+ "git2",
  "jsonschema",
  "knowledge",
  "log",
@@ -4116,6 +4117,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "strsim",
  "tokio",
  "tokio-stream",
  "tools",

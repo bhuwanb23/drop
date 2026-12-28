@@ -20,6 +20,7 @@ use session::ollama::tiers::{
 };
 use session::ollama::{OllamaCapability, OllamaModel, OllamaState};
 pub mod tool_fakes;
+pub mod tool_fixture;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;

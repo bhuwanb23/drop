@@ -125,7 +125,9 @@ async fn g02_phase_scope_violation_blocks_execution() {
     let message = outcome_to_message(&call, &outcome, Phase::Orient, max_content_chars());
     let value: Value = serde_json::from_str(&message.content).unwrap();
     assert_eq!(value["error_type"], "phase_violation");
-    assert!(value["message"].as_str().unwrap().contains("Orient"));
+    // Sub-phase 3.3: guide phase_violation messages use the
+    // uppercase phase label ("ORIENT"), not the Debug name.
+    assert!(value["message"].as_str().unwrap().contains("ORIENT"));
     let suggestion = value["suggestion"].as_str().unwrap();
     assert!(suggestion.contains("search_code"));
     assert!(
