@@ -4,6 +4,8 @@
 //! exiting with code 1; warning texts (version-old, degraded capability) do
 //! not exit. The refused text is kept under 20 lines (guide test 15).
 
+use super::pull::{DiskShortfall, PullRecommendation};
+use super::tiers::table;
 use super::tiers::{TierAssignment, TierAssignmentError};
 use super::{OllamaFailureReason, OllamaState, REQUIRED_VERSION};
 
@@ -227,6 +229,119 @@ Exiting.",
         profile.cpu_inference_budget_mb,
         profile.system_ram_mb
     )
+}
+
+fn gb_text(gb: f32) -> String {
+    if gb < 1.0 {
+        format!("{} MB", (gb * 1000.0).round() as u64)
+    } else {
+        format!("{gb:.1} GB")
+    }
+}
+
+/// Minutes to download `gb` at 10 Mbps (guide estimate basis).
+fn pull_minutes(gb: f32) -> u64 {
+    (gb * 800.0 / 60.0).ceil() as u64
+}
+
+/// Next smaller ladder model in the same family (disk/failure hint).
+fn smaller_suggestion(model: &str) -> Option<(String, f32)> {
+    let family = model.split(':').next()?;
+    if family != table::MODEL_FAMILY {
+        return None;
+    }
+    let tag = model.rsplit(':').next()?;
+    let digits: String = tag
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    let current: f32 = digits.parse().ok()?;
+    // Ladder is descending, so the first smaller entry is the
+    // next-size-down (the largest model below the current one).
+    let smaller = *table::SIZE_LADDER.iter().find(|&&size| size < current)?;
+    let name = format!("{family}:{}", table::size_label(smaller));
+    let gb = super::pull::estimated_size_gb(&name);
+    Some((name, gb))
+}
+
+/// Pull recommendation for `pull_on_start = false` (guide layout):
+/// minimum viable model, hardware tier set, embedding, quick start.
+pub fn pull_recommendation(rec: &PullRecommendation) -> String {
+    let mut out = String::from("Model setup required — some models are missing.\n");
+    out.push_str(&format!(
+        "\nMINIMUM (required to start):\n  ollama pull {}  # {} — ~{} min on 10 Mbps\n",
+        rec.minimum,
+        gb_text(super::pull::estimated_size_gb(&rec.minimum)),
+        pull_minutes(super::pull::estimated_size_gb(&rec.minimum))
+    ));
+    if !rec.tiers.is_empty() {
+        out.push_str("\nRECOMMENDED for your hardware:\n");
+        for (tier, name, gb) in &rec.tiers {
+            out.push_str(&format!(
+                "  ollama pull {name}  # {} — Tier {tier}\n",
+                gb_text(*gb)
+            ));
+        }
+    }
+    if let Some(embedding) = &rec.embedding {
+        let gb = super::pull::estimated_size_gb(embedding);
+        out.push_str(&format!(
+            "\nSEMANTIC SEARCH (optional but recommended):\n  ollama pull {embedding}  # {} — ~{} min on 10 Mbps\n",
+            gb_text(gb),
+            pull_minutes(gb)
+        ));
+    }
+    let quick_gb = super::pull::estimated_size_gb(&rec.quick_start);
+    out.push_str(&format!(
+        "\nQUICK START (1 command):\n  ollama pull {}  # {} — ~{} min on 10 Mbps\n",
+        rec.quick_start,
+        gb_text(quick_gb),
+        pull_minutes(quick_gb)
+    ));
+    out.push_str(
+        "\nTimes estimated for a 10 Mbps connection. Or set pull_on_start = true\n\
+         in .agent/config.toml to pull automatically at session start.",
+    );
+    out
+}
+
+/// Fatal disk-space block for required pulls (guide layout).
+pub fn disk_shortfall(shortfall: &DiskShortfall) -> String {
+    let mut out =
+        String::from("ERROR: Insufficient disk space for required model pulls\n\nRequired:\n");
+    for (name, gb) in &shortfall.required {
+        out.push_str(&format!("  {name}   ({})\n", gb_text(*gb)));
+    }
+    out.push_str(&format!(
+        "Available: {:.1} GB on this disk (where Ollama stores models)\nRequired: {:.1} GB\nShortfall: {:.1} GB",
+        shortfall.available_gb, shortfall.required_gb, shortfall.shortfall_gb
+    ));
+    if let Some((name, _)) = shortfall.required.last() {
+        if let Some((suggestion, gb)) = smaller_suggestion(name) {
+            out.push_str(&format!(
+                "\n\nFree up space or use a smaller model:\n  ollama pull {suggestion}   ({})",
+                gb_text(gb)
+            ));
+        } else {
+            out.push_str("\n\nFree up space and restart.");
+        }
+    }
+    out.push_str("\n\nExiting.");
+    out
+}
+
+/// Fatal text when a required pull exhausts its retries (guide layout).
+pub fn pull_failed(model: &str, error: &str, attempts: u32, task: Option<&str>) -> String {
+    let mut out = format!(
+        "ERROR: Required model pull failed after {attempts} attempts\n\n\
+Failed model: {model}\nLast error: {error}\n\n\
+Manual pull command:\n  ollama pull {model}"
+    );
+    if let Some(task) = task {
+        out.push_str(&format!("\n\nAfter manual pull, run: agent run \"{task}\""));
+    }
+    out.push_str("\n\nExiting.");
+    out
 }
 
 #[cfg(test)]

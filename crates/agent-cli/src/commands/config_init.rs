@@ -86,6 +86,32 @@ pub fn execute(args: InitArgs, global: &GlobalArgs, output: &Output) -> Result<(
             output.line("agent: appended detected tier recommendations (commented) to config");
         }
     }
+    // Sub-phase 2.7: pull-on-start status comment from the models
+    // probed during init vs the hardware-recommended set (best-effort,
+    // comment-only; failures never fail the init).
+    {
+        use std::io::Write;
+        let recommended =
+            session::ollama::pull::recommended_model_names(&profile, "nomic-embed-text");
+        let missing: Vec<String> = recommended
+            .iter()
+            .filter(|name| {
+                let wanted = session::ollama::normalize_config_name(name);
+                !models
+                    .iter()
+                    .any(|m| session::ollama::normalize_config_name(m) == wanted)
+            })
+            .cloned()
+            .collect();
+        let block = session::ollama::pull::init_pull_comment(&models, &missing);
+        let appended = fs::OpenOptions::new()
+            .append(true)
+            .open(&written)
+            .and_then(|mut file| write!(file, "\n{block}"));
+        if appended.is_ok() {
+            output.line("agent: appended pull_on_start status comment to config");
+        }
+    }
     Ok(())
 }
 

@@ -11,6 +11,7 @@ pub mod check;
 pub mod hardware;
 pub mod llm;
 pub mod messages;
+pub mod pull;
 pub mod tiers;
 
 use agent_core::config::OllamaConfig;

@@ -114,6 +114,74 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
     // Step 4: .agent/ directories (load_project ensures them).
     // Step 5: print the stub message.
     if let Some(session_id) = &args.resume {
+        // Sub-phase 2.7 (adapted): resume itself is Phase 3, but when
+        // pull_on_start is set, missing required models are pulled
+        // before the stub proceeds.
+        if loaded.config.ollama.pull_on_start {
+            use session::ollama::pull::ensure::EnsureOutcome;
+            let state = session::run_health_check(
+                &loaded.config.ollama.host,
+                session::ollama::check::VERSION_TIMEOUT,
+                session::ollama::check::TAGS_TIMEOUT,
+                &loaded.config.ollama,
+            );
+            let profile = session::ollama::hardware::detect_hardware();
+            let opts = session::ollama::pull::executor::PullOptions::new(
+                loaded.config.ollama.host.clone(),
+            );
+            match session::ollama::pull::ensure::ensure_models(
+                &state,
+                None,
+                &loaded.config.ollama,
+                &profile,
+                &opts,
+                session::ollama::pull::free_space_for_models(),
+            ) {
+                EnsureOutcome::Cancelled => {
+                    return Err(AgentError::Interrupted {
+                        checkpoint_exists: false,
+                    });
+                }
+                EnsureOutcome::DiskShortfall { shortfall } => {
+                    output.line(&session::ollama::messages::disk_shortfall(&shortfall));
+                    return Err(AgentError::Ollama {
+                        message:
+                            "Insufficient disk space for required model pulls; see guidance above"
+                                .to_string(),
+                        model: None,
+                        status_code: None,
+                    });
+                }
+                EnsureOutcome::RequiredFailed {
+                    model,
+                    error,
+                    attempts,
+                } => {
+                    output.line(&session::ollama::messages::pull_failed(
+                        &model, &error, attempts, None,
+                    ));
+                    return Err(AgentError::Ollama {
+                        message: format!("Required model pull failed: {model}"),
+                        model: Some(model),
+                        status_code: None,
+                    });
+                }
+                EnsureOutcome::RecommendationOnly { recommendation } => {
+                    output.line(&session::ollama::messages::pull_recommendation(
+                        &recommendation,
+                    ));
+                    return Err(AgentError::Ollama {
+                        message: "Required models are missing; see pull recommendations above"
+                            .to_string(),
+                        model: None,
+                        status_code: None,
+                    });
+                }
+                EnsureOutcome::Ready { .. }
+                | EnsureOutcome::ReadyWithRecommendation { .. }
+                | EnsureOutcome::PulledAndReady { .. } => {}
+            }
+        }
         output.line(&format!(
             "Session would resume session '{session_id}'. Implementation pending Phase 3."
         ));
@@ -176,7 +244,7 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
     // creation — a fatal capability leaves no session or trace row behind
     // (documented deviation; see the 2.1 sub-phase doc). The resulting
     // state is kept for model selection in 2.2.
-    let ollama_state = session::run_health_check(
+    let mut ollama_state = session::run_health_check(
         &loaded.config.ollama.host,
         session::ollama::check::VERSION_TIMEOUT,
         session::ollama::check::TAGS_TIMEOUT,
@@ -185,10 +253,11 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
     for warning in &ollama_state.warnings {
         output.warn(warning);
     }
+    // NoGenerative defers to the sub-phase 2.7 pull gate below (it
+    // pulls when pull_on_start is set, else prints recommendations).
     if matches!(
         ollama_state.capability,
         session::ollama::OllamaCapability::Unavailable
-            | session::ollama::OllamaCapability::NoGenerative
     ) {
         output.line(&session::ollama::messages::fatal_message(&ollama_state));
         return Err(AgentError::Ollama {
@@ -209,18 +278,182 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
     // Sub-phase 2.2: hardware probe + tier assignment, still pre-session.
     // Invalid explicit overrides and unusable hardware fail fast (exit 1,
     // no session created) exactly like fatal health-check outcomes.
-    let tier_assignment =
+    let mut tier_assignment =
         match session::ollama::tiers::detect_and_assign(&ollama_state, &loaded.config.ollama) {
-            Ok(assignment) => assignment,
+            Ok(assignment) => Some(assignment),
             Err(err) => {
-                output.line(&session::ollama::messages::assignment_error(&err));
+                // Sub-phase 2.7: hard failures (missing override / no
+                // generative models) defer to the pull gate, which
+                // pulls or recommends and then re-assigns.
+                output.warn(&format!(
+                    "Tier assignment incomplete ({err:?}); running pull evaluation."
+                ));
+                None
+            }
+        };
+
+    // Sub-phase 2.7: pull gate — evaluate missing models, pull them
+    // when pull_on_start is set (disk pre-check inside), otherwise
+    // recommend. Post-pull, health check + tiers are re-run inside
+    // ensure_models; the trace below records the final assignment.
+    {
+        use session::ollama::pull::ensure::EnsureOutcome;
+        use session::ollama::pull::executor::{format_eta, format_speed, PullOptions, PullPhase};
+        let profile = match &tier_assignment {
+            Some(a) => a.hardware_profile.clone(),
+            None => session::ollama::hardware::detect_hardware(),
+        };
+        let sink_output = Output {
+            verbose: output.verbose,
+            ci: output.ci,
+            color: output.color,
+        };
+        let throttle = Arc::new(std::sync::Mutex::new((
+            std::time::Instant::now(),
+            None::<PullPhase>,
+        )));
+        let sink = Arc::new(
+            move |status: &session::ollama::pull::executor::PullStatus| {
+                let mut guard = match throttle.lock() {
+                    Ok(g) => g,
+                    Err(p) => p.into_inner(),
+                };
+                let phase_changed = guard.1 != Some(status.phase);
+                let due = guard.0.elapsed() >= std::time::Duration::from_secs(1);
+                let terminal = matches!(status.phase, PullPhase::Complete | PullPhase::Failed);
+                if !(phase_changed || due || terminal) {
+                    return;
+                }
+                guard.0 = std::time::Instant::now();
+                guard.1 = Some(status.phase);
+                let line = match status.phase {
+                    PullPhase::Manifest => {
+                        format!("Pulling {}: fetching model info...", status.model)
+                    }
+                    PullPhase::Downloading => {
+                        let speed = status
+                            .speed_bps
+                            .map(format_speed)
+                            .unwrap_or_else(|| "calculating...".to_string());
+                        let eta = status
+                            .eta_secs
+                            .map(format_eta)
+                            .unwrap_or_else(|| "calculating...".to_string());
+                        format!(
+                            "Pulling {}: {:.0}% (layer {}/{} , {}, ETA {})",
+                            status.model,
+                            status.percent,
+                            status.layers_done,
+                            status.layers_total,
+                            speed,
+                            eta
+                        )
+                    }
+                    PullPhase::Verifying => {
+                        format!("Pulling {}: verifying digest...", status.model)
+                    }
+                    PullPhase::Writing => format!("Pulling {}: writing manifest...", status.model),
+                    PullPhase::Complete => format!(
+                        "✓ {} pulled ({:.1} GB)",
+                        status.model,
+                        status.downloaded_bytes as f64 / 1_000_000_000.0
+                    ),
+                    PullPhase::Failed => format!("✗ {} pull failed — retrying...", status.model),
+                };
+                sink_output.line(&line);
+            },
+        );
+        let opts = PullOptions::new(loaded.config.ollama.host.clone()).with_sink(sink);
+        let outcome = session::ollama::pull::ensure::ensure_models(
+            &ollama_state,
+            tier_assignment.as_ref(),
+            &loaded.config.ollama,
+            &profile,
+            &opts,
+            session::ollama::pull::free_space_for_models(),
+        );
+        match outcome {
+            EnsureOutcome::Ready { state, assignment } => {
+                ollama_state = state;
+                tier_assignment = Some(assignment);
+            }
+            EnsureOutcome::ReadyWithRecommendation {
+                state,
+                assignment,
+                recommendation,
+            } => {
+                ollama_state = state;
+                tier_assignment = Some(assignment);
+                output.line(&session::ollama::messages::pull_recommendation(
+                    &recommendation,
+                ));
+            }
+            EnsureOutcome::PulledAndReady {
+                state,
+                assignment,
+                pulled,
+            } => {
+                ollama_state = state;
+                tier_assignment = Some(assignment);
+                let ready = pulled.iter().filter(|o| o.is_success()).count();
+                output.line(&format!(
+                    "Pull complete — {ready} model(s) ready; tiers re-assigned."
+                ));
+            }
+            EnsureOutcome::RecommendationOnly { recommendation } => {
+                output.line(&session::ollama::messages::pull_recommendation(
+                    &recommendation,
+                ));
                 return Err(AgentError::Ollama {
-                    message: "Tier assignment failed; see guidance above".to_string(),
+                    message: "Required models are missing; see pull recommendations above"
+                        .to_string(),
                     model: None,
                     status_code: None,
                 });
             }
-        };
+            EnsureOutcome::DiskShortfall { shortfall } => {
+                output.line(&session::ollama::messages::disk_shortfall(&shortfall));
+                return Err(AgentError::Ollama {
+                    message: "Insufficient disk space for required model pulls; see guidance above"
+                        .to_string(),
+                    model: None,
+                    status_code: None,
+                });
+            }
+            EnsureOutcome::RequiredFailed {
+                model,
+                error,
+                attempts,
+            } => {
+                output.line(&session::ollama::messages::pull_failed(
+                    &model,
+                    &error,
+                    attempts,
+                    Some(&task),
+                ));
+                return Err(AgentError::Ollama {
+                    message: format!("Required model pull failed: {model}"),
+                    model: Some(model),
+                    status_code: None,
+                });
+            }
+            EnsureOutcome::Cancelled => {
+                return Err(AgentError::Interrupted {
+                    checkpoint_exists: false,
+                });
+            }
+        }
+    }
+    let tier_assignment = match tier_assignment {
+        Some(assignment) => assignment,
+        None => {
+            return Err(AgentError::Ollama {
+                message: "Tier assignment failed; see guidance above".to_string(),
+                model: None,
+                status_code: None,
+            });
+        }
+    };
     if !tier_assignment.usable {
         output.line(&session::ollama::messages::unusable_assignment(
             &tier_assignment,
