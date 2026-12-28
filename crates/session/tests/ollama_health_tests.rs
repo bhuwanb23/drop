@@ -2,8 +2,7 @@
 //! Guide tests 1-10, 13, 14 for the Ollama health check (2.1), against a
 //! std-only `TcpListener` mock server (canned `/api/version` + `/api/tags`,
 //! a hang mode for deterministic timeouts, and a `/api/pull` hit counter).
-//! Guide test 9 is adapted: 2.1 detects + warns but never pulls (streaming
-//! pull is 2.7) — asserted via zero pull hits. Test 15 lives in unit tests.
+//! Guide test 9 adapted (detect+warn only; pull is 2.7). Test 15: unit tests.
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -17,9 +16,9 @@ use agent_core::config::{Config, OllamaConfig};
 use agent_core::db;
 use agent_core::trace::{create_session, TraceEvent, Tracer};
 use session::ollama::check::{TAGS_TIMEOUT, VERSION_TIMEOUT};
-use session::ollama::{
-    messages, placeholder_tier_picks, OllamaCapability, OllamaFailureReason, OllamaState,
-};
+use session::ollama::hardware::{HardwareProfile, InferenceDevice};
+use session::ollama::tiers::assign_tiers;
+use session::ollama::{messages, OllamaCapability, OllamaFailureReason, OllamaState};
 use session::run_health_check;
 
 struct MockOllama {
@@ -121,10 +120,9 @@ fn success_full_capability() {
 }
 
 // Guide test 2: connection refused -> ConnectionRefused (not Timeout).
-// The guide's <100 ms bound is unattainable on this Windows host: a raw
-// TcpClient connect to a closed localhost port measures ~2.05 s at the OS
-// level (verified outside reqwest). Asserted here: classification + completion
-// well inside the 3 s probe timeout (measured actual ≈2.05 s; see 2.1 doc).
+// The guide's <100 ms bound is unattainable here: a raw TcpClient connect
+// to a closed localhost port measures ~2.05 s at the OS level (verified
+// outside reqwest). Asserted: classification + inside the 3 s timeout.
 #[test]
 fn connection_refused_fast() {
     let host = closed_port_host();
@@ -284,7 +282,9 @@ fn traced_session(tag: &str) -> (PathBuf, PathBuf, Tracer) {
 }
 
 fn health_event(state: &OllamaState) -> TraceEvent {
-    let picks = placeholder_tier_picks(state, &OllamaConfig::default());
+    // 2.2: selected tiers from real assignment (synthetic 16GB profile).
+    let profile = HardwareProfile::synthetic(InferenceDevice::NvidiaGpu, 16_384, 32_768);
+    let picks = assign_tiers(state, &OllamaConfig::default(), &profile).unwrap();
     TraceEvent::OllamaHealthCheck {
         reachable: state.reachable,
         version: state.version.clone(),
@@ -297,8 +297,8 @@ fn health_event(state: &OllamaState) -> TraceEvent {
             .as_ref()
             .map(|reason| reason.name().to_string()),
         check_duration_ms: state.check_duration_ms,
-        selected_tier1: picks.tier1,
-        selected_tier3: picks.tier3,
+        selected_tier1: Some(picks.tier1_model),
+        selected_tier3: Some(picks.tier3_model),
     }
 }
 

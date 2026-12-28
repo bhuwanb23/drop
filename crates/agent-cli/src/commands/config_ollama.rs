@@ -1,16 +1,19 @@
-//! `agent config check-ollama` (sub-phase 2.1 rebuild): runs the session
-//! health check (`/api/version` + `/api/tags`) and prints a human report —
-//! Connection / Available Models / Tier Assignment (placeholder) / Hardware
-//! Assessment (pending 2.2) / Capability Assessment — or, with `--json`, the
-//! serialized `OllamaState` on stdout. Exit code 0 when Ollama is reachable,
-//! 1 otherwise.
+//! `agent config check-ollama` (sub-phases 2.1/2.2): runs the session
+//! health check, probes hardware, assigns model tiers, and prints a human
+//! report — Connection / Available Models / Tier Assignment / Hardware
+//! Assessment / Capability Assessment — or, with `--json`, the serialized
+//! `OllamaState` on stdout (2.1 shape unchanged). Exit 0 only when Ollama
+//! is reachable, the tier assignment is usable, and no explicit override
+//! is invalid.
 
-use agent_core::config::{self, OllamaConfig};
+use agent_core::config;
 use agent_core::types::AgentError;
 use session::ollama::check::{TAGS_TIMEOUT, VERSION_TIMEOUT};
-use session::ollama::{
-    placeholder_tier_picks, OllamaCapability, OllamaModel, OllamaState, REQUIRED_VERSION,
+use session::ollama::hardware::{detect_hardware, HardwareProfile};
+use session::ollama::tiers::{
+    assign_tiers, table::estimated_vram_mb, TierAssignment, TierAssignmentError,
 };
+use session::ollama::{OllamaCapability, OllamaModel, OllamaState, REQUIRED_VERSION};
 
 use crate::cli::GlobalArgs;
 use crate::output::Output;
@@ -33,6 +36,12 @@ pub fn execute(global: &GlobalArgs, output: &Output, json: bool) -> Result<(), A
         TAGS_TIMEOUT,
         ollama_config,
     );
+    let profile = detect_hardware();
+    let assignment = if state.reachable {
+        Some(assign_tiers(&state, ollama_config, &profile))
+    } else {
+        None
+    };
 
     if json {
         let text = serde_json::to_string_pretty(&state).map_err(|e| AgentError::Ollama {
@@ -41,25 +50,35 @@ pub fn execute(global: &GlobalArgs, output: &Output, json: bool) -> Result<(), A
             status_code: None,
         })?;
         println!("{text}");
-        return status_of(&state);
+        return exit_status(&state, &assignment);
     }
 
-    print_human(output, &state, ollama_config);
-    if !state.reachable {
-        output.line(&session::ollama::messages::fatal_message(&state));
-    }
-    status_of(&state)
+    print_human(output, &state, &profile, &assignment);
+    exit_status(&state, &assignment)
 }
 
-fn status_of(state: &OllamaState) -> Result<(), AgentError> {
-    if state.reachable {
-        Ok(())
-    } else {
-        Err(AgentError::Ollama {
+fn exit_status(
+    state: &OllamaState,
+    assignment: &Option<Result<TierAssignment, TierAssignmentError>>,
+) -> Result<(), AgentError> {
+    match assignment {
+        Some(Err(_)) => Err(AgentError::Ollama {
+            message: "invalid tier configuration; see output above".to_string(),
+            model: None,
+            status_code: None,
+        }),
+        Some(Ok(assignment)) if !assignment.usable => Err(AgentError::Ollama {
+            message: "no viable model configuration for this hardware; see output above"
+                .to_string(),
+            model: None,
+            status_code: None,
+        }),
+        _ if state.reachable => Ok(()),
+        _ => Err(AgentError::Ollama {
             message: "Ollama is not reachable; see output above".to_string(),
             model: None,
             status_code: None,
-        })
+        }),
     }
 }
 
@@ -73,8 +92,8 @@ fn format_size(bytes: u64) -> String {
     }
 }
 
-fn shown(value: &Option<String>) -> &str {
-    value.as_deref().unwrap_or("—")
+fn format_mb(mb: u64) -> String {
+    format_size(mb * 1024 * 1024)
 }
 
 fn model_line(model: &OllamaModel) -> String {
@@ -95,7 +114,23 @@ fn model_line(model: &OllamaModel) -> String {
     line
 }
 
-fn print_human(output: &Output, state: &OllamaState, config: &OllamaConfig) {
+fn tier_line(state: &OllamaState, label: &str, name: &str) -> String {
+    match state.models.iter().find(|m| m.name == name) {
+        Some(model) => format!(
+            "  {label}: {name} ← {} (~{} VRAM)",
+            format_size(model.size_bytes),
+            format_mb(estimated_vram_mb(model))
+        ),
+        None => format!("  {label}: {name}"),
+    }
+}
+
+fn print_human(
+    output: &Output,
+    state: &OllamaState,
+    profile: &HardwareProfile,
+    assignment: &Option<Result<TierAssignment, TierAssignmentError>>,
+) {
     output.line("Ollama Health Check");
     output.line("===================");
     output.line("");
@@ -150,25 +185,87 @@ fn print_human(output: &Output, state: &OllamaState, config: &OllamaConfig) {
     }
     output.line("");
     output.line("Tier Assignment");
-    let picks = placeholder_tier_picks(state, config);
-    output.line(&format!("  Tier 1 (fastest): {}", shown(&picks.tier1)));
-    output.line(&format!("  Tier 2 (balanced): {}", shown(&picks.tier2)));
-    output.line(&format!("  Tier 3 (most capable): {}", shown(&picks.tier3)));
-    output.line(&format!("  Reasoning: {}", shown(&picks.reasoning)));
-    let embedding_pick = if state.embedding_models.contains(&config.embedding_model) {
-        config.embedding_model.clone()
-    } else {
-        state
-            .embedding_models
-            .first()
-            .cloned()
-            .unwrap_or_else(|| "(fallback: fastembed all-MiniLM-L6-v2)".to_string())
-    };
-    output.line(&format!("  Embedding: {embedding_pick}"));
-    output.line("  (placeholder picks by parameter size — hardware-aware tiers land in 2.2)");
+    match assignment {
+        None => output.line("  (unavailable — Ollama unreachable)"),
+        Some(Err(err)) => {
+            output.line(&session::ollama::messages::assignment_error(err));
+        }
+        Some(Ok(assignment)) => {
+            output.line(&tier_line(
+                state,
+                "Tier 1 (ORIENT/VERIFY)",
+                &assignment.tier1_model,
+            ));
+            output.line(&tier_line(state, "Tier 2 (PLAN)", &assignment.tier2_model));
+            output.line(&tier_line(
+                state,
+                "Tier 3 (EXECUTE)",
+                &assignment.tier3_model,
+            ));
+            match &assignment.reasoning_model {
+                Some(name) => output.line(&tier_line(state, "Reasoning (complex)", name)),
+                None => output.line("  Reasoning (complex): —"),
+            }
+            output.line(&format!(
+                "  Embedding: {}",
+                assignment.embedding_model.label()
+            ));
+            output.line(&format!("  Quality: {}", assignment.tier_quality.label()));
+            output.line(&format!(
+                "  Detection: {}",
+                assignment.detection_method.label()
+            ));
+            for warning in &assignment.warnings {
+                output.line(&format!("  ⚠ {}", warning.message()));
+            }
+            if !assignment.usable {
+                output.line("");
+                output.line(&session::ollama::messages::unusable_assignment(assignment));
+            }
+        }
+    }
     output.line("");
     output.line("Hardware Assessment");
-    output.line("  VRAM probe pending Phase 2.2.");
+    let device_name = profile
+        .primary_gpu_name
+        .as_ref()
+        .map(|name| format!(" ({name})"))
+        .unwrap_or_default();
+    output.line(&format!(
+        "  Primary device: {}{device_name} — {} effective",
+        profile.primary_inference_device.label(),
+        format_mb(profile.primary_inference_vram_mb)
+    ));
+    if let Some(nvidia) = profile.nvidia_vram_mb {
+        output.line(&format!("  NVIDIA VRAM total: {}", format_mb(nvidia)));
+    }
+    if let Some(apple) = profile.apple_silicon_memory_mb {
+        output.line(&format!(
+            "  Apple Silicon unified memory: {} effective",
+            format_mb(apple)
+        ));
+    }
+    if let Some(amd) = profile.amd_vram_mb {
+        output.line(&format!(
+            "  AMD VRAM (after ROCm discount): {}",
+            format_mb(amd)
+        ));
+    }
+    output.line(&format!(
+        "  System RAM: {} (CPU inference budget {})",
+        format_mb(profile.system_ram_mb),
+        format_mb(profile.cpu_inference_budget_mb)
+    ));
+    if profile.gpu_count > 0 {
+        output.line(&format!("  GPUs detected: {}", profile.gpu_count));
+    }
+    output.line(&format!(
+        "  Detection confidence: {}",
+        profile.detection_confidence.label()
+    ));
+    for warning in &profile.detection_warnings {
+        output.line(&format!("  ⚠ {warning}"));
+    }
     output.line("");
     output.line("Capability Assessment");
     match &state.capability {
@@ -190,5 +287,9 @@ fn print_human(output: &Output, state: &OllamaState, config: &OllamaConfig) {
     }
     for warning in &state.warnings {
         output.line(&format!("  ⚠ {warning}"));
+    }
+    if !state.reachable {
+        output.line("");
+        output.line(&session::ollama::messages::fatal_message(state));
     }
 }

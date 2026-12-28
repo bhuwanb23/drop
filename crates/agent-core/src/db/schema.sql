@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS action_trace (
                         'EIL_FINDING', 'VIS_FINDING', 'BUDGET_EVENT', 'PHASE_TRANSITION',
                         'COMPACTION', 'CHECKPOINT', 'IMPOSSIBILITY_DECLARATION',
                         'USER_OVERRIDE', 'SESSION_START', 'SESSION_END',
-                        'OLLAMA_HEALTH_CHECK')),
+                        'OLLAMA_HEALTH_CHECK', 'TIER_ASSIGNMENT')),
     tool_name         TEXT,
     tool_call_id      TEXT,
     tool_input        TEXT,

@@ -8,7 +8,9 @@
 //! [`messages`].
 
 pub mod check;
+pub mod hardware;
 pub mod messages;
+pub mod tiers;
 
 use agent_core::config::OllamaConfig;
 use serde::{Deserialize, Serialize};
@@ -245,55 +247,6 @@ pub fn missing_required_models(config: &OllamaConfig, available_names: &[String]
         }
     }
     missing
-}
-
-/// Placeholder tier assignment (hardware-aware selection lands in 2.2):
-/// configured models win when installed, otherwise size-ordered picks.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TierPicks {
-    pub tier1: Option<String>,
-    pub tier2: Option<String>,
-    pub tier3: Option<String>,
-    pub reasoning: Option<String>,
-}
-
-/// Size-ordered placeholder picks: smallest generative -> Tier 1, median ->
-/// Tier 2, largest -> Tier 3, first reasoning model -> reasoning slot.
-pub fn placeholder_tier_picks(state: &OllamaState, config: &OllamaConfig) -> TierPicks {
-    let mut generative: Vec<&OllamaModel> = state
-        .models
-        .iter()
-        .filter(|m| !m.is_embedding_model)
-        .collect();
-    generative.sort_by(|a, b| {
-        a.parameter_count_billions
-            .partial_cmp(&b.parameter_count_billions)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| a.name.cmp(&b.name))
-    });
-    let smallest = generative.first().map(|m| m.name.clone());
-    let largest = generative.last().map(|m| m.name.clone());
-    let median = generative.get(generative.len() / 2).map(|m| m.name.clone());
-    let reasoning = state
-        .models
-        .iter()
-        .find(|m| m.is_reasoning_model)
-        .map(|m| m.name.clone());
-    let configured = |want: &Option<String>| -> Option<String> {
-        let want = want.as_deref()?;
-        let normalized = normalize_config_name(want);
-        state
-            .models
-            .iter()
-            .find(|m| m.name == normalized)
-            .map(|m| m.name.clone())
-    };
-    TierPicks {
-        tier1: configured(&config.tier1_model).or(smallest),
-        tier2: configured(&config.tier2_model).or(median),
-        tier3: configured(&config.tier3_model).or(largest),
-        reasoning: configured(&config.reasoning_model).or(reasoning),
-    }
 }
 
 #[cfg(test)]

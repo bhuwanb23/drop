@@ -5,7 +5,7 @@ Goal: the agent can talk to Ollama. Model auto-detection, tier choice, streaming
 | Sub-phase | What gets built |
 | --- | --- |
 | 2.1 | Ollama health check: `GET /api/version` + `/api/tags` at startup, typed `OllamaState` + capability assessment, missing-required detection (streaming pull in 2.7), fail fast with a clear message if Ollama is down, `OLLAMA_HEALTH_CHECK` trace event (schema v14), rebuilt `config check-ollama` — **Done** ([record](../subphases/02-ollama-client/2.1-ollama-health-check.md)) |
-| 2.2 | Model tier auto-detection: probe VRAM (`nvidia-smi` or Apple Silicon check), pick a tier from the tier table |
+| 2.2 | Model tier auto-detection: parallel hardware probes (NVIDIA/Apple Silicon/AMD/CPU RAM), tier table + preference matching with size fallback, hard-error config overrides, VRAM validation, `TierAssignment` trace (schema v15), `config init` recommendation comments — **Done** ([record](../subphases/02-ollama-client/2.2-model-tier-detection.md)) |
 | 2.3 | `LLMClient` wrapper around `ollama-rs` (source also names `genai`): streaming replies, retry with growing delay |
 | 2.4 | Tool calling: JSON tool call format, parse tool calls from the stream, inject results back |
 | 2.5 | Structured output: JSON schema check for PLAN output (`ValidatedEditPlan` as typed JSON) |

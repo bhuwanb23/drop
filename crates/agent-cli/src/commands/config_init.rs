@@ -72,6 +72,20 @@ pub fn execute(args: InitArgs, global: &GlobalArgs, output: &Output) -> Result<(
             ecosystems.join(", ")
         ));
     }
+    // Sub-phase 2.2: append hardware-detected tier recommendations as
+    // comments (best-effort; comment-only text keeps the file valid TOML,
+    // and failures here never fail the init).
+    let profile = session::ollama::hardware::detect_hardware();
+    if let Some(block) = session::ollama::tiers::table::recommended_tier_comments(&profile) {
+        use std::io::Write;
+        let appended = fs::OpenOptions::new()
+            .append(true)
+            .open(&written)
+            .and_then(|mut file| write!(file, "\n{block}"));
+        if appended.is_ok() {
+            output.line("agent: appended detected tier recommendations (commented) to config");
+        }
+    }
     Ok(())
 }
 

@@ -99,6 +99,14 @@ fn human_output_sections_exit_zero() {
     assert!(stdout.contains("0.17.3"), "stdout:\n{stdout}");
     assert!(stdout.contains("qwen2.5-coder:14b"), "stdout:\n{stdout}");
     assert!(stdout.contains("FullCapability"), "stdout:\n{stdout}");
+    // Sub-phase 2.2: real tier assignment + hardware sections.
+    assert!(
+        stdout.contains("Tier 1 (ORIENT/VERIFY)"),
+        "stdout:\n{stdout}"
+    );
+    assert!(stdout.contains("Quality:"), "stdout:\n{stdout}");
+    assert!(stdout.contains("Primary device:"), "stdout:\n{stdout}");
+    assert!(stdout.contains("System RAM:"), "stdout:\n{stdout}");
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -150,5 +158,43 @@ fn refused_message_quality() {
         message.lines().count()
     );
     assert!(message.trim_end().ends_with("Exiting."));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+// Guide test 9 (CLI half): `agent run` with tier3_model pinned to an
+// unpulled model exits 1 with the pull command and creates no session.
+#[test]
+fn run_override_missing_model_exits_one_no_session() {
+    let host = start_mock();
+    let root = temp_root("override9");
+    std::fs::create_dir_all(root.join(".agent")).unwrap();
+    std::fs::write(
+        root.join(".agent/config.toml"),
+        "[ollama]\ntier3_model = \"qwen2.5-coder:32b\"\n",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_agent"))
+        .current_dir(&root)
+        .args(["--ci", "--no-color", "run", "override test"])
+        .env("AGENT_OLLAMA_HOST", &host)
+        .output()
+        .expect("run agent binary");
+    assert_eq!(output.status.code(), Some(1));
+    let combined = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        combined.contains("ollama pull qwen2.5-coder:32b"),
+        "output:\n{combined}"
+    );
+    let list = Command::new(env!("CARGO_BIN_EXE_agent"))
+        .current_dir(&root)
+        .args(["--ci", "--no-color", "session", "list"])
+        .output()
+        .expect("run agent binary");
+    let rows: serde_json::Value = serde_json::from_slice(&list.stdout).unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 0, "no session must exist");
     let _ = std::fs::remove_dir_all(&root);
 }

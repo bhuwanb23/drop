@@ -202,6 +202,54 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         ));
     }
 
+    // Sub-phase 2.2: hardware probe + tier assignment, still pre-session.
+    // Invalid explicit overrides and unusable hardware fail fast (exit 1,
+    // no session created) exactly like fatal health-check outcomes.
+    let tier_assignment =
+        match session::ollama::tiers::detect_and_assign(&ollama_state, &loaded.config.ollama) {
+            Ok(assignment) => assignment,
+            Err(err) => {
+                output.line(&session::ollama::messages::assignment_error(&err));
+                return Err(AgentError::Ollama {
+                    message: "Tier assignment failed; see guidance above".to_string(),
+                    model: None,
+                    status_code: None,
+                });
+            }
+        };
+    if !tier_assignment.usable {
+        output.line(&session::ollama::messages::unusable_assignment(
+            &tier_assignment,
+        ));
+        return Err(AgentError::Ollama {
+            message: "No viable model configuration for this hardware; see guidance above"
+                .to_string(),
+            model: None,
+            status_code: None,
+        });
+    }
+    for warning in &tier_assignment.warnings {
+        output.warn(&warning.message());
+    }
+    {
+        let profile = &tier_assignment.hardware_profile;
+        output.line(&format!(
+            "Tier assignment: T1={} T2={} T3={}",
+            tier_assignment.tier1_model, tier_assignment.tier2_model, tier_assignment.tier3_model
+        ));
+        output.line(&format!(
+            "Hardware: {} ({} MB{}) | Quality: {}",
+            profile.primary_inference_device.label(),
+            profile.primary_inference_vram_mb,
+            profile
+                .primary_gpu_name
+                .as_ref()
+                .map(|name| format!(" {name}"))
+                .unwrap_or_default(),
+            tier_assignment.tier_quality.label()
+        ));
+    }
+
     let session = create_session(&conn, &task, root, &loaded.config)?;
     log::debug!("Created session {}", session.session_id);
 
@@ -278,7 +326,6 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
 
     // Sub-phase 2.1: persist the health-check outcome (proceed paths only;
     // fatal failures exited before the session existed).
-    let tier_picks = session::ollama::placeholder_tier_picks(&ollama_state, &loaded.config.ollama);
     let health_event = TraceEvent::OllamaHealthCheck {
         reachable: ollama_state.reachable,
         version: ollama_state.version.clone(),
@@ -293,11 +340,42 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
             .as_ref()
             .map(|reason| reason.name().to_string()),
         check_duration_ms: ollama_state.check_duration_ms,
-        selected_tier1: tier_picks.tier1,
-        selected_tier3: tier_picks.tier3,
+        selected_tier1: Some(tier_assignment.tier1_model.clone()),
+        selected_tier3: Some(tier_assignment.tier3_model.clone()),
     };
     if let Err(err) = tracer.record(health_event) {
         output.warn(&format!("unable to write Ollama health-check trace: {err}"));
+    }
+
+    // Sub-phase 2.2: persist the tier assignment for the session record.
+    {
+        let profile = &tier_assignment.hardware_profile;
+        let tier_event = TraceEvent::TierAssignment {
+            tier1_model: tier_assignment.tier1_model.clone(),
+            tier2_model: tier_assignment.tier2_model.clone(),
+            tier3_model: tier_assignment.tier3_model.clone(),
+            reasoning_model: tier_assignment.reasoning_model.clone(),
+            embedding_model: tier_assignment.embedding_model.label(),
+            device: profile.primary_inference_device.label().to_string(),
+            device_vram_mb: profile.primary_inference_vram_mb,
+            system_ram_mb: profile.system_ram_mb,
+            gpu_name: profile.primary_gpu_name.clone(),
+            confidence: profile.detection_confidence.label().to_string(),
+            detection_method: tier_assignment.detection_method.label(),
+            quality: tier_assignment.tier_quality.label().to_string(),
+            usable: tier_assignment.usable,
+            same_model_all_tiers: tier_assignment.same_model_all_tiers,
+            warnings: tier_assignment
+                .warnings
+                .iter()
+                .map(|warning| warning.message())
+                .collect(),
+            context_window_tier1: tier_assignment.context_window_tier1,
+            context_window_tier3: tier_assignment.context_window_tier3,
+        };
+        if let Err(err) = tracer.record(tier_event) {
+            output.warn(&format!("unable to write tier-assignment trace: {err}"));
+        }
     }
 
     // CI mode has no TUI. In an interactive terminal, start the TUI.

@@ -200,6 +200,38 @@ pub(super) fn esce_log(event: &TraceEvent) -> FormattedLog {
     }
 }
 
+pub(super) fn tier_assignment_log(event: &TraceEvent) -> FormattedLog {
+    let TraceEvent::TierAssignment {
+        tier1_model,
+        tier2_model,
+        tier3_model,
+        quality,
+        usable,
+        ..
+    } = event
+    else {
+        unreachable!()
+    };
+    let degraded = !*usable || quality != "Optimal";
+    FormattedLog {
+        tag: if degraded {
+            LogTag::Warn
+        } else {
+            LogTag::Info
+        },
+        message: format!(
+            "tier assignment: T1={tier1_model} T2={tier2_model} T3={tier3_model} (quality {quality})"
+        ),
+        full_content: None,
+        severity: if degraded {
+            Severity::Warning
+        } else {
+            Severity::Info
+        },
+        verbose_only: false,
+    }
+}
+
 pub(super) fn ollama_health_log(event: &TraceEvent) -> FormattedLog {
     let TraceEvent::OllamaHealthCheck {
         reachable,

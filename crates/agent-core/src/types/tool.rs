@@ -48,6 +48,7 @@ pub enum ActionType {
     SessionStart,
     SessionEnd,
     OllamaHealthCheck,
+    TierAssignment,
 }
 
 str_enum!(ActionType {
@@ -66,6 +67,7 @@ str_enum!(ActionType {
     SessionStart => "SESSION_START",
     SessionEnd => "SESSION_END",
     OllamaHealthCheck => "OLLAMA_HEALTH_CHECK",
+    TierAssignment => "TIER_ASSIGNMENT",
 });
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

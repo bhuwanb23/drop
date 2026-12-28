@@ -6,7 +6,7 @@ use super::event::{EilAction, ModelResponseType, PhaseTransitionReason, SimVerdi
 use super::format_helpers::{
     budget_log, checkpoint_log, compaction_log, esce_log, git_log, impossibility_log,
     ollama_health_log, params_summary, result_summary, scsg_log, session_ended_log,
-    session_started_log, truncate_chars, user_override_log,
+    session_started_log, tier_assignment_log, truncate_chars, user_override_log,
 };
 use super::log::LogTag;
 
@@ -255,6 +255,7 @@ pub fn format_log(event: &TraceEvent) -> FormattedLog {
         TraceEvent::GitOperationPerformed { .. } => git_log(event),
         TraceEvent::ScsgAuditCompleted { .. } => scsg_log(event),
         TraceEvent::OllamaHealthCheck { .. } => ollama_health_log(event),
+        TraceEvent::TierAssignment { .. } => tier_assignment_log(event),
     }
 }
 

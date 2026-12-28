@@ -4,6 +4,7 @@
 //! exiting with code 1; warning texts (version-old, degraded capability) do
 //! not exit. The refused text is kept under 20 lines (guide test 15).
 
+use super::tiers::{TierAssignment, TierAssignmentError};
 use super::{OllamaFailureReason, OllamaState, REQUIRED_VERSION};
 
 /// Extract the port from a host URL like `http://127.0.0.1:11434/` (fallback 11434).
@@ -168,6 +169,64 @@ pub fn fatal_message(state: &OllamaState) -> String {
         None if state.models.is_empty() => no_models(),
         None => no_generative(&state.embedding_models),
     }
+}
+
+/// Hard error text for an explicit tier override naming an unpulled model
+/// (guide §Override Validation): actionable, ends with "Exiting.".
+pub fn override_unavailable(err: &TierAssignmentError) -> String {
+    let TierAssignmentError::OverrideUnavailable {
+        tier_label,
+        model,
+        available_generative,
+    } = err
+    else {
+        return no_models();
+    };
+    let list = if available_generative.is_empty() {
+        "  (none)".to_string()
+    } else {
+        available_generative
+            .iter()
+            .map(|name| format!("  {name}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let suggestion = available_generative
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "qwen2.5-coder:14b".to_string());
+    format!(
+        "ERROR: Configured {tier_label} '{model}' is not available in Ollama.\n\n\
+Available generative models:\n{list}\n\n\
+Options:\n\
+  1. Pull the configured model: ollama pull {model}\n\
+  2. Update config to an available model: {tier_label} = \"{suggestion}\"\n\
+  3. Remove the config override for auto-detection\n\n\
+Agent cannot start with an invalid tier configuration. Exiting."
+    )
+}
+
+/// Fatal assignment error message, dispatched on the error kind.
+pub fn assignment_error(err: &TierAssignmentError) -> String {
+    match err {
+        TierAssignmentError::OverrideUnavailable { .. } => override_unavailable(err),
+        TierAssignmentError::NoGenerativeModels => no_models(),
+    }
+}
+
+/// Fatal text for an assignment the hardware cannot run (CPU budget < 4GB).
+pub fn unusable_assignment(assignment: &TierAssignment) -> String {
+    let profile = &assignment.hardware_profile;
+    format!(
+        "✗ No viable model configuration for this hardware.\n\n\
+Detected: {} with {} MB inference budget (system RAM {} MB).\n\
+CPU inference needs at least 4096 MB of budget (8 GB RAM) for even the \
+smallest recommended models. Add RAM or a GPU, or free memory and restart.\n\n\
+Exiting.",
+        profile.primary_inference_device.label(),
+        profile.cpu_inference_budget_mb,
+        profile.system_ram_mb
+    )
 }
 
 #[cfg(test)]

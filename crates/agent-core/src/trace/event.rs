@@ -264,6 +264,30 @@ pub enum TraceEvent {
         selected_tier1: Option<String>,
         selected_tier3: Option<String>,
     },
+    /// Recorded once per session by tier assignment (sub-phase 2.2), after
+    /// the health check passes. Hardware fields are flattened because
+    /// agent-core cannot depend on the session crate's `HardwareProfile`.
+    TierAssignment {
+        tier1_model: String,
+        tier2_model: String,
+        tier3_model: String,
+        reasoning_model: Option<String>,
+        /// Embedding selection label ("fastembed (...)" for the fallback).
+        embedding_model: String,
+        /// Primary inference device label (e.g. "NVIDIA GPU").
+        device: String,
+        device_vram_mb: u64,
+        system_ram_mb: u64,
+        gpu_name: Option<String>,
+        confidence: String,
+        detection_method: String,
+        quality: String,
+        usable: bool,
+        same_model_all_tiers: bool,
+        warnings: Vec<String>,
+        context_window_tier1: u32,
+        context_window_tier3: u32,
+    },
 }
 
 impl TraceEvent {
@@ -291,6 +315,7 @@ impl TraceEvent {
             TraceEvent::GitOperationPerformed { .. } => "GitOperationPerformed",
             TraceEvent::ScsgAuditCompleted { .. } => "ScsgAuditCompleted",
             TraceEvent::OllamaHealthCheck { .. } => "OllamaHealthCheck",
+            TraceEvent::TierAssignment { .. } => "TierAssignment",
         }
     }
 }

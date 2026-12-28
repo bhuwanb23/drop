@@ -99,6 +99,28 @@ fn session_lifecycle_trace_has_start_and_end_rows() {
     assert_eq!(start_count, 1);
     assert_eq!(end_count, 1);
 
+    // Sub-phase 2.2 (guide test 16 adapted): exactly one TIER_ASSIGNMENT
+    // row; tier3 is the mock's only generative model; tier log lines on
+    // stdout (TUI info panel deferred to Phase 3 per the 2.1 deviation).
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("Tier assignment:"), "stdout:\n{stdout}");
+    let tier_count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM action_trace WHERE session_id = ?1 AND action_type = 'TIER_ASSIGNMENT'",
+            rusqlite::params![session_id],
+            |r| r.get(0),
+        )
+        .expect("tier count");
+    assert_eq!(tier_count, 1);
+    let tier3: String = conn
+        .query_row(
+            "SELECT json_extract(payload, '$.tier3_model') FROM action_trace WHERE action_type = 'TIER_ASSIGNMENT'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("tier3 from payload");
+    assert_eq!(tier3, "qwen2.5-coder:14b");
+
     let end_session: String = conn
         .query_row(
             "SELECT session_id FROM action_trace WHERE action_type = 'SESSION_END' LIMIT 1",
