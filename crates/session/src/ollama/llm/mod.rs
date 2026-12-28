@@ -122,6 +122,38 @@ impl LLMClient {
         self.routing.get(&phase).cloned().unwrap_or_default()
     }
 
+    // ── Crate-internal accessors for the structured-output transport
+    // (sub-phase 2.5), which lives outside this module subtree. ──
+
+    pub(crate) fn http_client(&self) -> &reqwest::Client {
+        &self.client
+    }
+
+    pub(crate) fn host(&self) -> &str {
+        &self.host
+    }
+
+    /// Parsed Ollama version `(major, minor, patch)`; `(0, 0, 0)` when unknown.
+    pub fn version_tuple(&self) -> (u32, u32, u32) {
+        self.version
+    }
+
+    pub(crate) fn budget_tracker(&self) -> &Arc<Mutex<BudgetTracker>> {
+        &self.budget
+    }
+
+    pub(crate) fn tracer(&self) -> &Arc<Tracer> {
+        &self.tracer
+    }
+
+    pub(crate) fn ollama_config(&self) -> &OllamaConfig {
+        &self.config
+    }
+
+    pub(crate) fn metrics_handle(&self) -> &Arc<Mutex<CallMetrics>> {
+        &self.metrics
+    }
+
     /// Start a streaming call: spawns the producer task and returns the
     /// chunk handle immediately. Failures (including the context-overflow
     /// pre-check) surface as stream items / `finish()` errors so the

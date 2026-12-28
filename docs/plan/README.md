@@ -64,6 +64,7 @@ Detailed guides and status for each sub-phase live under `subphases/<phase-folde
 | 2.2 | `subphases/02-ollama-client/2.2-model-tier-detection.md` | Done |
 | 2.3 | `subphases/02-ollama-client/2.3-llmclient-wrapper.md` | Done |
 | 2.4 | `subphases/02-ollama-client/2.4-tool-calling.md` | Done |
+| 2.5 | `subphases/02-ollama-client/2.5-structured-output.md` | Done |
 
 ## Milestones
 

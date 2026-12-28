@@ -94,6 +94,9 @@ impl LLMClient {
         if !request.tools.is_empty() {
             body["tools"] = json!(self.tool_schemas(request));
         }
+        if let Some(format) = &request.format {
+            body["format"] = format.clone();
+        }
         body
     }
 

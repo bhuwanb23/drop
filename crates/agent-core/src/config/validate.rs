@@ -175,6 +175,10 @@ fn check_budget_and_phases(config: &Config, r: &mut ValidationReport) {
         r.errors
             .push("[phases.max_tool_calls_per_turn] must be between 1 and 50".into());
     }
+    if !(0..=10).contains(&p.plan_max_correction_attempts) {
+        r.errors
+            .push("[phases.plan_max_correction_attempts] must be between 0 and 10".into());
+    }
     if !(2000..=32000).contains(&p.orient_context_tokens) {
         r.errors
             .push("[phases.orient_context_tokens] must be between 2000 and 32000".into());

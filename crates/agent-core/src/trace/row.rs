@@ -149,6 +149,8 @@ pub fn action_type_for(event: &TraceEvent) -> ActionType {
         TraceEvent::ImpossibilityDeclared { .. } => ActionType::ImpossibilityDeclaration,
         TraceEvent::OllamaHealthCheck { .. } => ActionType::OllamaHealthCheck,
         TraceEvent::TierAssignment { .. } => ActionType::TierAssignment,
+        TraceEvent::PlanCorrectionAttempt { .. } => ActionType::PlanCorrectionAttempt,
+        TraceEvent::PlanPhaseCompleted { .. } => ActionType::PlanPhaseCompleted,
         TraceEvent::SessionStarted { .. } => ActionType::SessionStart,
         TraceEvent::SessionEnded { .. } => ActionType::SessionEnd,
         TraceEvent::UserOverrideRecorded { .. } => ActionType::UserOverride,

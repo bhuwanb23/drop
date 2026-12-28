@@ -51,6 +51,8 @@ pub enum ActionType {
     TierAssignment,
     ModelCallStarted,
     ModelCallCompleted,
+    PlanCorrectionAttempt,
+    PlanPhaseCompleted,
 }
 
 str_enum!(ActionType {
@@ -72,6 +74,8 @@ str_enum!(ActionType {
     TierAssignment => "TIER_ASSIGNMENT",
     ModelCallStarted => "MODEL_CALL_STARTED",
     ModelCallCompleted => "MODEL_CALL_COMPLETED",
+    PlanCorrectionAttempt => "PLAN_CORRECTION_ATTEMPT",
+    PlanPhaseCompleted => "PLAN_PHASE_COMPLETED",
 });
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

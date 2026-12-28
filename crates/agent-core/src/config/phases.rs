@@ -14,6 +14,9 @@ pub struct PhasesConfig {
     pub checkpoint_interval_turns: u8,
     /// Max tool-call rounds per turn before tools are withheld (2.4).
     pub max_tool_calls_per_turn: u32,
+    /// Max structured-output correction attempts per PLAN call (2.5);
+    /// 0 disables corrections (extraction fallback runs immediately).
+    pub plan_max_correction_attempts: u32,
 }
 
 impl Default for PhasesConfig {
@@ -29,6 +32,7 @@ impl Default for PhasesConfig {
             verify_context_tokens: 4000,
             checkpoint_interval_turns: 3,
             max_tool_calls_per_turn: 10,
+            plan_max_correction_attempts: 3,
         }
     }
 }

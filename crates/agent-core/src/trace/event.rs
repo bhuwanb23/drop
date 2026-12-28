@@ -311,6 +311,23 @@ pub enum TraceEvent {
         context_window_tier1: u32,
         context_window_tier3: u32,
     },
+    /// One structured-output correction attempt (sub-phase 2.5): error
+    /// counts before/after measure whether the model is converging.
+    PlanCorrectionAttempt {
+        attempt: u32,
+        previous_error_count: u32,
+        new_error_count: u32,
+        errors: Vec<String>,
+    },
+    /// Terminal structured-output outcome for a PLAN call (2.5).
+    PlanPhaseCompleted {
+        passed: bool,
+        correction_attempts: u32,
+        extraction_used: bool,
+        node_count: u32,
+        complexity: Option<TaskComplexity>,
+        report_summary: String,
+    },
 }
 
 impl TraceEvent {
@@ -341,6 +358,8 @@ impl TraceEvent {
             TraceEvent::ScsgAuditCompleted { .. } => "ScsgAuditCompleted",
             TraceEvent::OllamaHealthCheck { .. } => "OllamaHealthCheck",
             TraceEvent::TierAssignment { .. } => "TierAssignment",
+            TraceEvent::PlanCorrectionAttempt { .. } => "PlanCorrectionAttempt",
+            TraceEvent::PlanPhaseCompleted { .. } => "PlanPhaseCompleted",
         }
     }
 }

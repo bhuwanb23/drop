@@ -307,6 +307,47 @@ pub fn format_log(event: &TraceEvent) -> FormattedLog {
         TraceEvent::ScsgAuditCompleted { .. } => scsg_log(event),
         TraceEvent::OllamaHealthCheck { .. } => ollama_health_log(event),
         TraceEvent::TierAssignment { .. } => tier_assignment_log(event),
+        TraceEvent::PlanCorrectionAttempt {
+            attempt,
+            previous_error_count,
+            new_error_count,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Warn,
+            message: format!(
+                "PLAN: schema error — correcting (attempt {attempt}, errors {previous_error_count} → {new_error_count})"
+            ),
+            full_content: None,
+            severity: Severity::Warning,
+            verbose_only: false,
+        },
+        TraceEvent::PlanPhaseCompleted {
+            passed,
+            correction_attempts,
+            extraction_used,
+            node_count,
+            complexity,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Info,
+            message: format!(
+                "PLAN: {} ({} nodes, {:?}, corrections={correction_attempts}, extraction={extraction_used})",
+                if *passed {
+                    "ValidatedEditPlan accepted"
+                } else {
+                    "ValidatedEditPlan rejected"
+                },
+                node_count,
+                complexity,
+            ),
+            full_content: None,
+            severity: if *passed {
+                Severity::Info
+            } else {
+                Severity::Warning
+            },
+            verbose_only: false,
+        },
     }
 }
 

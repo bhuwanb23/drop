@@ -132,6 +132,11 @@ fn render_phases(s: &mut String, config: &Config) {
         "max_tool_calls_per_turn = {}\n",
         p.max_tool_calls_per_turn
     ));
+    s.push_str("# Max structured-output correction attempts per PLAN call.\n");
+    s.push_str(&format!(
+        "plan_max_correction_attempts = {}\n",
+        p.plan_max_correction_attempts
+    ));
     s.push_str("# Context token budget for the ORIENT phase.\n");
     s.push_str(&format!(
         "orient_context_tokens = {}\n",

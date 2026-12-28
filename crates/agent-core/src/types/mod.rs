@@ -10,6 +10,7 @@ pub mod error;
 pub mod evidence;
 pub mod git;
 pub mod ids;
+pub mod plan_output;
 pub mod planning;
 pub mod primitives;
 pub mod session;
@@ -36,6 +37,10 @@ pub use git::{
     SamiCheckResult, SamiSafetyCheck, SchemaColumn, SchemaConstraint, SchemaTable,
 };
 pub use ids::{ConstraintId, EntityId, NodeId, SessionId, TraceId};
+pub use plan_output::{
+    check_plan_compatibility, validated_plan_schema, PlanCompat, PlanEdgeType, ValidatedEditPlan,
+    ValidatedTDGEdge, ValidatedTDGNode, CURRENT_PLAN_SCHEMA_VERSION,
+};
 pub use planning::{
     Constraint, ConstraintCategory, ConstraintRef, RiskFlag, RiskFlagType, TDGEdge, TDGNode,
     TaskPlan, TaskPlanFull,

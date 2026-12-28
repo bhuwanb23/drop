@@ -159,6 +159,12 @@ fn apply_phases(
     set_env!(
         lookup,
         "PHASES",
+        "PLAN_MAX_CORRECTION_ATTEMPTS",
+        cfg.phases.plan_max_correction_attempts
+    );
+    set_env!(
+        lookup,
+        "PHASES",
         "PLAN_MAX_TURNS",
         cfg.phases.plan_max_turns
     );

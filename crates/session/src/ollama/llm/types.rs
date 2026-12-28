@@ -274,6 +274,10 @@ pub struct ModelRequest {
     /// EXECUTE-only: route to the reasoning model when available.
     /// Set by the PAMR (Phase 8); false in all current callers.
     pub prefer_reasoning: bool,
+    /// Ollama `format` parameter (sub-phase 2.5): `"json"` or a JSON
+    /// Schema object constraining structured output. `None` omits it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<Value>,
 }
 
 impl ModelRequest {
@@ -287,6 +291,7 @@ impl ModelRequest {
             request_id: Uuid::new_v4(),
             context_window: None,
             prefer_reasoning: false,
+            format: None,
         }
     }
 
@@ -297,6 +302,12 @@ impl ModelRequest {
 
     pub fn with_temperature(mut self, temperature: f32) -> Self {
         self.temperature = Some(temperature);
+        self
+    }
+
+    /// Attach an Ollama `format` constraint (`"json"` or a schema object).
+    pub fn with_format(mut self, format: Value) -> Self {
+        self.format = Some(format);
         self
     }
 

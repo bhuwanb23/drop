@@ -431,6 +431,18 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         loaded.config.phases.max_tool_calls_per_turn,
     );
 
+    // Sub-phase 2.5: structured-output readiness. The PLAN harness
+    // (Phase 3) will drive call_complete_structured; here we only
+    // surface the derived schema size and whether this Ollama build
+    // supports schema-mode constrained decoding (≥ 0.5.0).
+    log::debug!(
+        "structured output ready: compressed plan schema {} bytes, schema-mode supported: {} (ollama {:?}), max {} correction attempts",
+        session::structured_output::schema::compressed_schema_len(),
+        session::structured_output::schema::schema_mode_supported(llm_client.version_tuple()),
+        llm_client.version_tuple(),
+        loaded.config.phases.plan_max_correction_attempts,
+    );
+
     // CI mode has no TUI. In an interactive terminal, start the TUI.
     if let Some(channels) = channels {
         crate::tui::run(&task, &session, channels, tracer)
