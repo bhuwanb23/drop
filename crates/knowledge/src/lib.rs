@@ -23,6 +23,7 @@ pub mod queries;
 pub mod read_tools;
 pub mod readcache;
 pub mod resolve;
+pub mod sami;
 pub mod search;
 pub mod tokenizer;
 pub mod walker;

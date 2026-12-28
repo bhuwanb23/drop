@@ -1,4 +1,6 @@
--- Agent database schema, version 9 (v9: read_cache stat/stale columns for
+-- Agent database schema, version 11 (v11: 'Migrates' edge type for
+-- sub-phase 1.10 ORM links; v10: schema-graph columns for
+-- sub-phase 1.10; v9: read_cache stat/stale columns for
 -- sub-phase 1.9; v8: communities table for sub-phase 1.7
 -- Louvain detection; v7: entity_embeddings gains source_hash +
 -- dimensions for sub-phase 1.5 semantic index; v6: _schema_meta.tantivy_schema_hash
@@ -18,7 +20,8 @@ CREATE TABLE IF NOT EXISTS _schema_meta (
     schema_version      INTEGER NOT NULL,
     created_at          INTEGER NOT NULL,
     agent_version       TEXT    NOT NULL,
-    tantivy_schema_hash TEXT
+    tantivy_schema_hash TEXT,
+    database_dialect    TEXT
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -201,7 +204,8 @@ CREATE TABLE IF NOT EXISTS schema_tables (
     row_count_estimate INTEGER DEFAULT 0,
     has_data           INTEGER NOT NULL DEFAULT 1,
     indexed_at         INTEGER NOT NULL,
-    git_commit         TEXT    NOT NULL
+    git_commit         TEXT    NOT NULL,
+    has_drift          INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS constraints (
@@ -321,7 +325,7 @@ CREATE TABLE IF NOT EXISTS entity_edges (
     from_qualified_name  TEXT    NOT NULL,
     to_qualified_name    TEXT    NOT NULL,
     edge_type            TEXT    NOT NULL CHECK (edge_type IN (
-                         'Calls', 'Imports', 'Implements', 'Tests', 'Extends', 'Uses', 'References')),
+                         'Calls', 'Imports', 'Implements', 'Tests', 'Extends', 'Uses', 'References', 'Migrates')),
     weight               REAL    NOT NULL DEFAULT 1.0,
     confidence           REAL    NOT NULL DEFAULT 1.0,
     git_commit           TEXT    NOT NULL,
@@ -447,14 +451,16 @@ CREATE TABLE IF NOT EXISTS schema_columns (
     nullable       INTEGER NOT NULL,
     default_value  TEXT,
     position       INTEGER NOT NULL,
-    is_primary_key INTEGER NOT NULL DEFAULT 0
+    is_primary_key INTEGER NOT NULL DEFAULT 0,
+    data_type_category TEXT NOT NULL DEFAULT 'OTHER',
+    is_definition  INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS schema_constraints (
     constraint_id  TEXT PRIMARY KEY,
     table_id       TEXT    NOT NULL REFERENCES schema_tables(table_id),
     name           TEXT    NOT NULL,
-    constraint_type TEXT   NOT NULL CHECK (constraint_type IN ('PK', 'FK', 'UNIQUE', 'CHECK')),
+    constraint_type TEXT   NOT NULL CHECK (constraint_type IN ('PK', 'FK', 'UNIQUE', 'CHECK', 'EXCLUSION')),
     column_ids     TEXT    NOT NULL,
     ref_table_id   TEXT REFERENCES schema_tables(table_id),
     ref_column_ids TEXT,

@@ -61,6 +61,9 @@ pub struct IndexResult {
     /// 1.7); `None` when detection was not requested or failed
     /// (logged — search simply runs without community coherence).
     pub communities: Option<crate::louvain::CommunityStats>,
+    /// SAMI schema-graph outcome for this run (sub-phase 1.10);
+    /// `None` when the build failed (logged — never fatal).
+    pub schema: Option<crate::sami::SchemaStats>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -355,6 +358,10 @@ pub fn run_index(
     let communities = louvain_resolution
         .and_then(|resolution| louvain_step(writer.connection_mut(), root, resolution));
 
+    // Sub-phase 1.10: SAMI schema graph build (discover, compose,
+    // persist, SQLite live probe, ORM linking). Warn-never-fail.
+    let schema = sami_step(writer.connection_mut(), root, &git_commit);
+
     Ok(IndexResult {
         files_scanned: report.items_len
             + report.walk_stats.skipped_unsupported
@@ -376,7 +383,35 @@ pub fn run_index(
         bm25,
         embeddings,
         communities,
+        schema,
     })
+}
+
+/// Build the SAMI schema graph after a run (sub-phase 1.10).
+/// Failures are logged and reported as `None` — the code index is
+/// complete without the schema graph.
+fn sami_step(
+    conn: &rusqlite::Connection,
+    root: &Path,
+    git_commit: &str,
+) -> Option<crate::sami::SchemaStats> {
+    let started = Instant::now();
+    match crate::sami::build_schema_graph(root, conn, git_commit) {
+        Ok(stats) => {
+            log::info!(
+                "sami: {} tables, {} columns, {} migrations in {:?}",
+                stats.tables,
+                stats.columns,
+                stats.migrations,
+                started.elapsed()
+            );
+            Some(stats)
+        }
+        Err(e) => {
+            log::warn!("sami schema build failed: {e}");
+            None
+        }
+    }
 }
 
 /// Maintain the Tantivy BM25 index after a run (sub-phase 1.4):

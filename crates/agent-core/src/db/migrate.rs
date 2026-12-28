@@ -18,6 +18,8 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v6_to_v7(conn)?;
         migrate_v7_to_v8(conn)?;
         migrate_v8_to_v9(conn)?;
+        migrate_v9_to_v10(conn)?;
+        migrate_v10_to_v11(conn)?;
         return Ok(());
     }
     if from == 2 {
@@ -28,6 +30,8 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v6_to_v7(conn)?;
         migrate_v7_to_v8(conn)?;
         migrate_v8_to_v9(conn)?;
+        migrate_v9_to_v10(conn)?;
+        migrate_v10_to_v11(conn)?;
         return Ok(());
     }
     if from == 3 {
@@ -37,6 +41,8 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v6_to_v7(conn)?;
         migrate_v7_to_v8(conn)?;
         migrate_v8_to_v9(conn)?;
+        migrate_v9_to_v10(conn)?;
+        migrate_v10_to_v11(conn)?;
         return Ok(());
     }
     if from == 4 {
@@ -45,6 +51,8 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v6_to_v7(conn)?;
         migrate_v7_to_v8(conn)?;
         migrate_v8_to_v9(conn)?;
+        migrate_v9_to_v10(conn)?;
+        migrate_v10_to_v11(conn)?;
         return Ok(());
     }
     if from == 5 {
@@ -52,21 +60,38 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v6_to_v7(conn)?;
         migrate_v7_to_v8(conn)?;
         migrate_v8_to_v9(conn)?;
+        migrate_v9_to_v10(conn)?;
+        migrate_v10_to_v11(conn)?;
         return Ok(());
     }
     if from == 6 {
         migrate_v6_to_v7(conn)?;
         migrate_v7_to_v8(conn)?;
         migrate_v8_to_v9(conn)?;
+        migrate_v9_to_v10(conn)?;
+        migrate_v10_to_v11(conn)?;
         return Ok(());
     }
     if from == 7 {
         migrate_v7_to_v8(conn)?;
         migrate_v8_to_v9(conn)?;
+        migrate_v9_to_v10(conn)?;
+        migrate_v10_to_v11(conn)?;
         return Ok(());
     }
     if from == 8 {
         migrate_v8_to_v9(conn)?;
+        migrate_v9_to_v10(conn)?;
+        migrate_v10_to_v11(conn)?;
+        return Ok(());
+    }
+    if from == 9 {
+        migrate_v9_to_v10(conn)?;
+        migrate_v10_to_v11(conn)?;
+        return Ok(());
+    }
+    if from == 10 {
+        migrate_v10_to_v11(conn)?;
         return Ok(());
     }
     Err(DbError::OlderSchema {
@@ -433,6 +458,192 @@ fn migrate_v8_to_v9(conn: &Connection) -> Result<(), DbError> {
         [],
     )?;
     tx.commit()?;
+    Ok(())
+}
+
+/// Version 10 adds schema-graph columns (sub-phase 1.10):
+/// `data_type_category`/`is_definition` on `schema_columns`,
+/// `has_drift` on `schema_tables`, `database_dialect` on
+/// `_schema_meta`, and widens the `schema_constraints` CHECK to
+/// allow 'EXCLUSION' (requires a table rebuild — SQLite cannot
+/// ALTER a CHECK). Tables are first created IF NOT EXISTS in
+/// their v10 shape (very old/minimal DBs may lack them), then
+/// each ADD COLUMN is PRAGMA-guarded.
+fn migrate_v9_to_v10(conn: &Connection) -> Result<(), DbError> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS schema_tables (
+            table_id TEXT PRIMARY KEY, name TEXT NOT NULL,
+            schema_name TEXT NOT NULL DEFAULT 'public',
+            row_count_estimate INTEGER DEFAULT 0,
+            has_data INTEGER NOT NULL DEFAULT 1,
+            indexed_at INTEGER NOT NULL, git_commit TEXT NOT NULL,
+            has_drift INTEGER NOT NULL DEFAULT 0
+         );
+         CREATE TABLE IF NOT EXISTS schema_columns (
+            column_id TEXT PRIMARY KEY,
+            table_id TEXT NOT NULL REFERENCES schema_tables(table_id),
+            name TEXT NOT NULL, data_type TEXT NOT NULL,
+            nullable INTEGER NOT NULL, default_value TEXT,
+            position INTEGER NOT NULL,
+            is_primary_key INTEGER NOT NULL DEFAULT 0,
+            data_type_category TEXT NOT NULL DEFAULT 'OTHER',
+            is_definition INTEGER NOT NULL DEFAULT 1
+         );
+         CREATE TABLE IF NOT EXISTS schema_constraints (
+            constraint_id TEXT PRIMARY KEY,
+            table_id TEXT NOT NULL REFERENCES schema_tables(table_id),
+            name TEXT NOT NULL,
+            constraint_type TEXT NOT NULL
+                CHECK (constraint_type IN ('PK', 'FK', 'UNIQUE', 'CHECK', 'EXCLUSION')),
+            column_ids TEXT NOT NULL,
+            ref_table_id TEXT REFERENCES schema_tables(table_id),
+            ref_column_ids TEXT, cascade_delete TEXT, cascade_update TEXT,
+            is_deferrable INTEGER NOT NULL DEFAULT 0
+         );
+         CREATE INDEX IF NOT EXISTS idx_schema_constraints_table_type
+            ON schema_constraints(table_id, constraint_type);
+         CREATE INDEX IF NOT EXISTS idx_schema_constraints_ref
+            ON schema_constraints(ref_table_id, constraint_type);",
+    )?;
+    for (table, name, ddl) in [
+        ("_schema_meta", "database_dialect", "TEXT"),
+        ("schema_tables", "has_drift", "INTEGER NOT NULL DEFAULT 0"),
+        (
+            "schema_columns",
+            "data_type_category",
+            "TEXT NOT NULL DEFAULT 'OTHER'",
+        ),
+        (
+            "schema_columns",
+            "is_definition",
+            "INTEGER NOT NULL DEFAULT 1",
+        ),
+    ] {
+        let mut cols: Vec<String> = Vec::new();
+        {
+            let mut stmt = tx.prepare(&format!("PRAGMA table_info({table})"))?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            for row in rows {
+                cols.push(row?);
+            }
+        }
+        if !cols.iter().any(|c| c == name) {
+            tx.execute(&format!("ALTER TABLE {table} ADD COLUMN {name} {ddl}"), [])?;
+        }
+    }
+    let widened: i64 = tx.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'
+         AND name = 'schema_constraints' AND sql LIKE '%EXCLUSION%'",
+        [],
+        |r| r.get(0),
+    )?;
+    if widened == 0 {
+        tx.execute_batch(
+            "CREATE TABLE schema_constraints_new (
+                constraint_id TEXT PRIMARY KEY,
+                table_id TEXT NOT NULL REFERENCES schema_tables(table_id),
+                name TEXT NOT NULL,
+                constraint_type TEXT NOT NULL
+                    CHECK (constraint_type IN ('PK', 'FK', 'UNIQUE', 'CHECK', 'EXCLUSION')),
+                column_ids TEXT NOT NULL,
+                ref_table_id TEXT REFERENCES schema_tables(table_id),
+                ref_column_ids TEXT, cascade_delete TEXT, cascade_update TEXT,
+                is_deferrable INTEGER NOT NULL DEFAULT 0
+             );
+             INSERT INTO schema_constraints_new (constraint_id, table_id, name,
+                    constraint_type, column_ids, ref_table_id, ref_column_ids,
+                    cascade_delete, cascade_update, is_deferrable)
+             SELECT constraint_id, table_id, name, constraint_type, column_ids,
+                    ref_table_id, ref_column_ids, cascade_delete, cascade_update,
+                    is_deferrable FROM schema_constraints;
+             DROP TABLE schema_constraints;
+             ALTER TABLE schema_constraints_new RENAME TO schema_constraints;
+             CREATE INDEX IF NOT EXISTS idx_schema_constraints_table_type
+                ON schema_constraints(table_id, constraint_type);
+             CREATE INDEX IF NOT EXISTS idx_schema_constraints_ref
+                ON schema_constraints(ref_table_id, constraint_type);",
+        )?;
+    }
+    tx.execute(
+        "UPDATE _schema_meta SET schema_version = 10 WHERE id = 1",
+        [],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Version 11 widens the `entity_edges.edge_type` CHECK to allow
+/// 'Migrates' (sub-phase 1.10 ORM→schema links; the Rust EdgeType
+/// existed since 1.3 but the DB constraint never did). Table
+/// rebuild, skipped when the widened CHECK is already present.
+fn migrate_v10_to_v11(conn: &Connection) -> Result<(), DbError> {
+    // FK enforcement must be off during the copy (minimal DBs may
+    // lack the referenced code_entities table); pragmas only apply
+    // outside a transaction, so toggle around it.
+    conn.execute_batch("PRAGMA foreign_keys = OFF")?;
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS entity_edges (
+            edge_id TEXT PRIMARY KEY,
+            from_entity_id TEXT NOT NULL REFERENCES code_entities(entity_id),
+            to_entity_id TEXT REFERENCES code_entities(entity_id),
+            from_qualified_name TEXT NOT NULL,
+            to_qualified_name TEXT NOT NULL,
+            edge_type TEXT NOT NULL CHECK (edge_type IN (
+                'Calls', 'Imports', 'Implements', 'Tests', 'Extends', 'Uses', 'References')),
+            weight REAL NOT NULL DEFAULT 1.0,
+            confidence REAL NOT NULL DEFAULT 1.0,
+            git_commit TEXT NOT NULL,
+            UNIQUE (from_entity_id, to_qualified_name, edge_type)
+         );",
+    )?;
+    let widened: i64 = tx.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'
+         AND name = 'entity_edges' AND sql LIKE '%Migrates%'",
+        [],
+        |r| r.get(0),
+    )?;
+    if widened == 0 {
+        tx.execute_batch(
+            "CREATE TABLE entity_edges_new (
+                edge_id TEXT PRIMARY KEY,
+                from_entity_id TEXT NOT NULL REFERENCES code_entities(entity_id),
+                to_entity_id TEXT REFERENCES code_entities(entity_id),
+                from_qualified_name TEXT NOT NULL,
+                to_qualified_name TEXT NOT NULL,
+                edge_type TEXT NOT NULL CHECK (edge_type IN (
+                    'Calls', 'Imports', 'Implements', 'Tests', 'Extends',
+                    'Uses', 'References', 'Migrates')),
+                weight REAL NOT NULL DEFAULT 1.0,
+                confidence REAL NOT NULL DEFAULT 1.0,
+                git_commit TEXT NOT NULL,
+                UNIQUE (from_entity_id, to_qualified_name, edge_type)
+             );
+             INSERT INTO entity_edges_new (edge_id, from_entity_id, to_entity_id,
+                    from_qualified_name, to_qualified_name, edge_type, weight,
+                    confidence, git_commit)
+             SELECT edge_id, from_entity_id, to_entity_id, from_qualified_name,
+                    to_qualified_name, edge_type, weight, confidence, git_commit
+             FROM entity_edges;
+             DROP TABLE entity_edges;
+             ALTER TABLE entity_edges_new RENAME TO entity_edges;
+             CREATE INDEX IF NOT EXISTS idx_entity_edges_from
+                ON entity_edges(from_entity_id);
+             CREATE INDEX IF NOT EXISTS idx_entity_edges_to
+                ON entity_edges(to_entity_id);
+             CREATE INDEX IF NOT EXISTS idx_entity_edges_type
+                ON entity_edges(edge_type);
+             CREATE INDEX IF NOT EXISTS idx_entity_edges_from_type
+                ON entity_edges(from_entity_id, edge_type);",
+        )?;
+    }
+    tx.execute(
+        "UPDATE _schema_meta SET schema_version = 11 WHERE id = 1",
+        [],
+    )?;
+    tx.commit()?;
+    conn.execute_batch("PRAGMA foreign_keys = ON")?;
     Ok(())
 }
 
@@ -895,6 +1106,175 @@ mod tests {
         assert_eq!(stale, 0, "pre-existing rows default to not-stale");
         conn.execute(
             "UPDATE read_cache SET stat_size = 123 WHERE file_path = 'src/lib.rs'",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A v9-shaped DB migrates to v10: schema-graph columns added,
+    /// schema_constraints rebuilt with EXCLUSION allowed, rows kept.
+    #[test]
+    fn v9_database_migrates_to_v10_adding_schema_graph_columns() {
+        let path =
+            std::env::temp_dir().join(format!("agent-schema-v10-test-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE _schema_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    schema_version INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    agent_version TEXT NOT NULL,
+                    tantivy_schema_hash TEXT
+                 );
+                 INSERT INTO _schema_meta VALUES (1, 9, 0, '0.1.0', 'abc12345');
+                 CREATE TABLE schema_tables (
+                    table_id TEXT PRIMARY KEY, name TEXT NOT NULL,
+                    schema_name TEXT NOT NULL DEFAULT 'public',
+                    row_count_estimate INTEGER DEFAULT 0,
+                    has_data INTEGER NOT NULL DEFAULT 1,
+                    indexed_at INTEGER NOT NULL, git_commit TEXT NOT NULL
+                 );
+                 INSERT INTO schema_tables VALUES ('t1', 'users', 'public', 0, 1, 0, 'c1');
+                 CREATE TABLE schema_columns (
+                    column_id TEXT PRIMARY KEY,
+                    table_id TEXT NOT NULL REFERENCES schema_tables(table_id),
+                    name TEXT NOT NULL, data_type TEXT NOT NULL,
+                    nullable INTEGER NOT NULL, default_value TEXT,
+                    position INTEGER NOT NULL,
+                    is_primary_key INTEGER NOT NULL DEFAULT 0
+                 );
+                 INSERT INTO schema_columns VALUES ('col1', 't1', 'id', 'INTEGER', 0, NULL, 1, 1);
+                 CREATE TABLE schema_constraints (
+                    constraint_id TEXT PRIMARY KEY,
+                    table_id TEXT NOT NULL REFERENCES schema_tables(table_id),
+                    name TEXT NOT NULL,
+                    constraint_type TEXT NOT NULL
+                        CHECK (constraint_type IN ('PK', 'FK', 'UNIQUE', 'CHECK')),
+                    column_ids TEXT NOT NULL,
+                    ref_table_id TEXT REFERENCES schema_tables(table_id),
+                    ref_column_ids TEXT, cascade_delete TEXT, cascade_update TEXT,
+                    is_deferrable INTEGER NOT NULL DEFAULT 0
+                 );
+                 INSERT INTO schema_constraints VALUES
+                    ('k1', 't1', 'users_pkey', 'PK', '[\"col1\"]', NULL, NULL, NULL, NULL, 0);",
+            )
+            .unwrap();
+        }
+        let conn = open(&path).unwrap();
+        let version: i64 = conn
+            .query_row(
+                "SELECT schema_version FROM _schema_meta WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let names = |table: &str| -> Vec<String> {
+            let mut stmt = conn
+                .prepare(&format!("PRAGMA table_info({table})"))
+                .unwrap();
+            stmt.query_map([], |r| r.get::<_, String>(1))
+                .unwrap()
+                .map(|r| r.unwrap())
+                .collect()
+        };
+        assert!(names("_schema_meta")
+            .iter()
+            .any(|n| n == "database_dialect"));
+        assert!(names("schema_tables").iter().any(|n| n == "has_drift"));
+        let col_names = names("schema_columns");
+        assert!(col_names.iter().any(|n| n == "data_type_category"));
+        assert!(col_names.iter().any(|n| n == "is_definition"));
+        let kept: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM schema_constraints WHERE constraint_id = 'k1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(kept, 1, "rebuild must preserve existing constraint rows");
+        conn.execute(
+            "INSERT INTO schema_constraints VALUES
+                ('k2', 't1', 'users_excl', 'EXCLUSION', '[\"col1\"]', NULL, NULL, NULL, NULL, 0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE _schema_meta SET database_dialect = 'postgresql' WHERE id = 1",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A v10-shaped DB migrates to v11: entity_edges rebuilt with
+    /// 'Migrates' allowed, existing edges preserved.
+    #[test]
+    fn v10_database_migrates_to_v11_allowing_migrates_edges() {
+        let path =
+            std::env::temp_dir().join(format!("agent-schema-v11-test-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE _schema_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    schema_version INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    agent_version TEXT NOT NULL,
+                    tantivy_schema_hash TEXT,
+                    database_dialect TEXT
+                 );
+                 INSERT INTO _schema_meta VALUES (1, 10, 0, '0.1.0', 'abc12345', NULL);
+                 CREATE TABLE code_entities (
+                    entity_id TEXT PRIMARY KEY, file_path TEXT, name TEXT,
+                    entity_type TEXT, community_id INTEGER, is_test INTEGER,
+                    language TEXT, is_derived INTEGER
+                 );
+                 INSERT INTO code_entities (entity_id) VALUES ('e1');
+                 CREATE TABLE entity_edges (
+                    edge_id TEXT PRIMARY KEY,
+                    from_entity_id TEXT NOT NULL REFERENCES code_entities(entity_id),
+                    to_entity_id TEXT REFERENCES code_entities(entity_id),
+                    from_qualified_name TEXT NOT NULL,
+                    to_qualified_name TEXT NOT NULL,
+                    edge_type TEXT NOT NULL CHECK (edge_type IN (
+                        'Calls', 'Imports', 'Implements', 'Tests', 'Extends', 'Uses', 'References')),
+                    weight REAL NOT NULL DEFAULT 1.0,
+                    confidence REAL NOT NULL DEFAULT 1.0,
+                    git_commit TEXT NOT NULL,
+                    UNIQUE (from_entity_id, to_qualified_name, edge_type)
+                 );
+                 INSERT INTO entity_edges VALUES
+                    ('x1', 'e1', NULL, 'mod::f', 'mod::g', 'Calls', 1.0, 1.0, 'c1');",
+            )
+            .unwrap();
+        }
+        let conn = open(&path).unwrap();
+        let version: i64 = conn
+            .query_row(
+                "SELECT schema_version FROM _schema_meta WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let kept: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM entity_edges WHERE edge_id = 'x1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(kept, 1, "rebuild must preserve existing edges");
+        conn.execute(
+            "INSERT INTO entity_edges VALUES
+                ('x2', 'e1', NULL, 'mod::User', 'custom_users', 'Migrates', 1.0, 1.0, 'c1')",
             [],
         )
         .unwrap();

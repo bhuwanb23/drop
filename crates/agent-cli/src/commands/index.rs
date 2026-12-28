@@ -492,6 +492,95 @@ fn index_status(root: &std::path::Path, output: &Output) -> Result<(), AgentErro
         k.watch_debounce_ms
     ));
     output.line(&format!("  Watching root:   {}", root.display()));
+    // Schema graph (sub-phase 1.10).
+    output.line("Schema Graph (SAMI):");
+    let sami_tables = knowledge::sami::all_tables(&conn).unwrap_or_default();
+    if sami_tables.is_empty() {
+        output.line("  Status:          ○ not built — run 'agent index rebuild'");
+    } else {
+        let dialect: Option<String> = conn
+            .query_row(
+                "SELECT database_dialect FROM _schema_meta WHERE id = 1",
+                [],
+                |r| r.get::<_, Option<String>>(0),
+            )
+            .ok()
+            .flatten();
+        let columns = count_rows(&conn, "SELECT COUNT(*) FROM schema_columns").unwrap_or(0);
+        let constraints = count_rows(&conn, "SELECT COUNT(*) FROM schema_constraints").unwrap_or(0);
+        let pks = count_rows(
+            &conn,
+            "SELECT COUNT(*) FROM schema_constraints WHERE constraint_type = 'PK'",
+        )
+        .unwrap_or(0);
+        let fks = count_rows(
+            &conn,
+            "SELECT COUNT(*) FROM schema_constraints WHERE constraint_type = 'FK'",
+        )
+        .unwrap_or(0);
+        let uniques = count_rows(
+            &conn,
+            "SELECT COUNT(*) FROM schema_constraints WHERE constraint_type = 'UNIQUE'",
+        )
+        .unwrap_or(0);
+        let mig_total = count_rows(&conn, "SELECT COUNT(*) FROM schema_migrations").unwrap_or(0);
+        let mig_applied = count_rows(
+            &conn,
+            "SELECT COUNT(*) FROM schema_migrations WHERE applied_at IS NOT NULL",
+        )
+        .unwrap_or(0);
+        let drift = sami_tables.iter().filter(|t| t.has_drift).count();
+        let orm_links = count_rows(
+            &conn,
+            "SELECT COUNT(*) FROM entity_edges WHERE edge_type = 'Migrates'",
+        )
+        .unwrap_or(0);
+        output.line(&format!(
+            "  Status:          ✓ built — {} tables",
+            sami_tables.len()
+        ));
+        output.line(&format!(
+            "  Database dialect: {}",
+            dialect.as_deref().unwrap_or("unknown")
+        ));
+        output.line(&format!("  Columns:         {columns}"));
+        output.line(&format!(
+            "  Constraints:     {constraints} (PK {pks}, FK {fks}, UNIQUE {uniques})"
+        ));
+        output.line(&format!(
+            "  Migrations:      {mig_total} files ({mig_applied} applied)"
+        ));
+        output.line(&format!(
+            "  Schema drift:    {}",
+            if drift == 0 {
+                "none detected".to_string()
+            } else {
+                format!("{drift} table(s) flagged — see rebuild log")
+            }
+        ));
+        output.line(&format!("  ORM models:      {orm_links} linked"));
+        output.line("FK Graph:");
+        output.line(&format!("  Total FK edges:  {fks}"));
+        for action in [
+            "CASCADE",
+            "SET NULL",
+            "RESTRICT",
+            "SET DEFAULT",
+            "NO ACTION",
+        ] {
+            let n = count_rows(
+                &conn,
+                &format!(
+                    "SELECT COUNT(*) FROM schema_constraints \
+                     WHERE constraint_type = 'FK' AND cascade_delete = '{action}'"
+                ),
+            )
+            .unwrap_or(0);
+            if n > 0 {
+                output.line(&format!("  Cascade DELETE {action}: {n}"));
+            }
+        }
+    }
     Ok(())
 }
 
