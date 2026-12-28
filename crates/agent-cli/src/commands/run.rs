@@ -1,11 +1,11 @@
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicU32;
+use std::sync::atomic::{AtomicBool, AtomicU32};
 use std::sync::Arc;
 
 use agent_core::config;
 use agent_core::db;
-use agent_core::trace::{create_session, TraceEvent, Tracer};
+use agent_core::trace::{create_session_with_tiers, SessionTiers, TraceEvent, Tracer};
 use agent_core::types::{
     AgentError, BudgetState, BudgetTracker, CompletionVerdict, Phase, SessionStatus,
 };
@@ -487,7 +487,27 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         ));
     }
 
-    let session = create_session(&conn, &task, root, &loaded.config)?;
+    // Sub-phase 3.1: orphan sweep — RUNNING sessions from dead
+    // processes (>60s without update) are marked HALTED first.
+    match session::pha::transitions::halt_orphan_sessions(&conn) {
+        Ok(orphans) if !orphans.is_empty() => {
+            output.line(&format!(
+                "Recovered {} interrupted session(s) (marked HALTED): {}",
+                orphans.len(),
+                orphans.join(", ")
+            ));
+        }
+        Ok(_) => {}
+        Err(err) => log::warn!("orphan session sweep failed: {err}"),
+    }
+
+    let session_tiers = SessionTiers {
+        tier1_model: tier_assignment.tier1_model.clone(),
+        tier2_model: tier_assignment.tier2_model.clone(),
+        tier3_model: tier_assignment.tier3_model.clone(),
+    };
+    let session =
+        create_session_with_tiers(&conn, &task, root, &loaded.config, Some(&session_tiers))?;
     log::debug!("Created session {}", session.session_id);
 
     // Sub-phase 1.12: session-start incremental reindex on a
@@ -631,7 +651,7 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         &ollama_state,
         &tier_assignment,
         &loaded.config,
-        budget,
+        Arc::clone(&budget),
         Arc::clone(&tracer),
         TokenSinks::default(),
     ));
@@ -643,14 +663,15 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
     );
 
     // Sub-phase 2.4: build the tool dispatcher over the stub registry
-    // (real tool implementations land in Phase 3). The round manager is
-    // not invoked yet — the Phase 3 harness will drive turns through it.
-    let dispatcher = Dispatcher::with_defaults(
+    // (real tool implementations land in 3.6/3.7). Sub-phase 3.1: the
+    // PHA main loop below drives turns through it, with the MVP
+    // completion gate (full DDE criteria arrive in Phase 5).
+    let dispatcher = Dispatcher::with_mvp_defaults(
         stub_registry(),
         Arc::clone(&tracer),
         loaded.config.security.ci_mode_tier2_default == "allow",
     );
-    let _tool_context = tools::ToolContext {
+    let tool_context = tools::ToolContext {
         session_id: session.session_id,
         project_root: session.project_root.clone(),
         tracer: Arc::clone(&tracer),
@@ -716,21 +737,107 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
     };
     let _embedding_client = embedding_client;
 
+    // Sub-phase 3.1: run the PHA session main loop to completion.
+    // (Live TUI rendering during the loop arrives in 3.9; the TUI
+    // below renders the recorded session/trace as before.)
+    let mut pha_state = session::pha::PhaseStateMachine::new(
+        session.session_id,
+        task.clone(),
+        &loaded.config.phases,
+        &tier_assignment,
+        Arc::clone(&tracer),
+    );
+    let loop_started = std::time::Instant::now();
+    let (loop_conn, _loop_path) = db::open_project(root).map_err(|e| AgentError::Database {
+        message: e.to_string(),
+        query: None,
+    })?;
+    let loop_result = session::pha::run_session_blocking(
+        &mut pha_state,
+        &loop_conn,
+        &llm_client,
+        &dispatcher,
+        &tool_context,
+        &budget,
+        &session::pha::SessionLoopParams {
+            max_rounds: loaded.config.phases.max_tool_calls_per_turn,
+            max_content_chars: usize::try_from(
+                loaded.config.knowledge.tool_results_slot_tokens * 3,
+            )
+            .unwrap_or(usize::MAX),
+            plan_max_corrections: loaded.config.phases.plan_max_correction_attempts,
+            dfpep_config: knowledge::dfpep::DFPEPConfig::from_knowledge(&loaded.config.knowledge),
+            checkpoint_interval_turns: loaded.config.phases.checkpoint_interval_turns,
+            cancel: Arc::new(AtomicBool::new(false)),
+        },
+    );
+    let loop_wall_secs = loop_started.elapsed().as_secs();
+    let loop_total_turns = pha_state.turn_counters.total();
+    let loop_total_tokens = match budget.lock() {
+        Ok(tracker) => tracker.tokens_used,
+        Err(poisoned) => poisoned.into_inner().tokens_used,
+    };
+    match loop_result {
+        session::pha::LoopResult::TaskComplete => {
+            output.line("Task Complete (Phase 3 MVP)");
+            if let Some(summary) = &pha_state.verify_state.completion_summary {
+                output.line(&format!("Summary: {summary}"));
+            }
+            if !pha_state.verify_state.edited_files.is_empty() {
+                output.line(&format!(
+                    "Files edited: {}",
+                    pha_state.verify_state.edited_files.join(", ")
+                ));
+            }
+            output.line(&format!(
+                "Tests: {}",
+                if pha_state.verify_state.tests_passed {
+                    "passing (run_tests observed)"
+                } else {
+                    "no passing run_tests observed"
+                }
+            ));
+            output.line(&format!(
+                "Session: {loop_total_turns} turns, {loop_total_tokens} tokens, {loop_wall_secs}s"
+            ));
+        }
+        other => {
+            output.warn(&format!(
+                "Session ended without completion ({other:?}) after {loop_total_turns} turns, {loop_total_tokens} tokens."
+            ));
+        }
+    }
+
     // CI mode has no TUI. In an interactive terminal, start the TUI.
     if let Some(channels) = channels {
         crate::tui::run(&task, &session, channels, tracer)
     } else {
-        output.line(&format!(
-            "Session would start for task: '{task}'. Implementation pending Phase 3."
-        ));
+        let (final_status, verdict) = match loop_result {
+            session::pha::LoopResult::TaskComplete => {
+                (SessionStatus::Completed, CompletionVerdict::Complete)
+            }
+            session::pha::LoopResult::Failed => (SessionStatus::Failed, CompletionVerdict::Blocked),
+            session::pha::LoopResult::Halted | session::pha::LoopResult::BudgetExhausted => {
+                (SessionStatus::Halted, CompletionVerdict::PartialComplete)
+            }
+            session::pha::LoopResult::Interrupted => {
+                (SessionStatus::Halted, CompletionVerdict::Blocked)
+            }
+        };
+        let nodes_total = pha_state
+            .plan_state
+            .validated_edit_plan
+            .as_ref()
+            .map_or(0, |plan| plan.topological_order.len());
         let end_event = TraceEvent::SessionEnded {
-            final_status: SessionStatus::Completed,
-            verdict: CompletionVerdict::Complete,
-            total_tokens: 0,
-            total_turns: 0,
-            wall_time_seconds: 0,
-            nodes_completed: 0,
-            nodes_total: 0,
+            final_status,
+            verdict,
+            total_tokens: loop_total_tokens,
+            total_turns: loop_total_turns,
+            wall_time_seconds: loop_wall_secs,
+            nodes_completed: u32::try_from(pha_state.execute_state.completed_nodes)
+                .unwrap_or(u32::MAX),
+            nodes_total: u32::try_from(nodes_total).unwrap_or(u32::MAX),
         };
         if let Err(err) = tracer.record(end_event) {
             output.warn(&format!("unable to write action trace: {err}"));

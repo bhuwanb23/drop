@@ -22,6 +22,19 @@ pub struct SessionInfo {
     pub created_at: i64,
 }
 
+/// Final tier model names for a new session row (sub-phase 3.1 fix:
+/// previously only config overrides were consulted, leaving "unset"
+/// for auto-detected assignments).
+#[derive(Debug, Clone)]
+pub struct SessionTiers {
+    /// Tier 1 (ORIENT/VERIFY) model.
+    pub tier1_model: String,
+    /// Tier 2 (PLAN) model.
+    pub tier2_model: String,
+    /// Tier 3 (EXECUTE) model.
+    pub tier3_model: String,
+}
+
 /// Insert a new RUNNING session in ORIENT phase and return its metadata.
 pub fn create_session(
     conn: &rusqlite::Connection,
@@ -29,26 +42,53 @@ pub fn create_session(
     project_root: &Path,
     config: &Config,
 ) -> Result<SessionInfo, AgentError> {
+    create_session_with_tiers(conn, task_description, project_root, config, None)
+}
+
+/// Like [`create_session`], but records the final tier assignment's
+/// model names in the session row.
+pub fn create_session_with_tiers(
+    conn: &rusqlite::Connection,
+    task_description: &str,
+    project_root: &Path,
+    config: &Config,
+    tiers: Option<&SessionTiers>,
+) -> Result<SessionInfo, AgentError> {
     let session_id = SessionId::new();
     let branch = git_output(project_root, &["rev-parse", "--abbrev-ref", "HEAD"])
         .unwrap_or_else(|| "unknown".into());
     let commit = git_output(project_root, &["rev-parse", "--short", "HEAD"])
         .unwrap_or_else(|| "unknown".into());
-    let tier1 = config
-        .ollama
-        .tier1_model
-        .clone()
-        .unwrap_or_else(|| "unset".into());
-    let tier2 = config
-        .ollama
-        .tier2_model
-        .clone()
-        .unwrap_or_else(|| "unset".into());
-    let tier3 = config
-        .ollama
-        .tier3_model
-        .clone()
-        .unwrap_or_else(|| "unset".into());
+    let tier1 = tiers.map_or_else(
+        || {
+            config
+                .ollama
+                .tier1_model
+                .clone()
+                .unwrap_or_else(|| "unset".into())
+        },
+        |tiers| tiers.tier1_model.clone(),
+    );
+    let tier2 = tiers.map_or_else(
+        || {
+            config
+                .ollama
+                .tier2_model
+                .clone()
+                .unwrap_or_else(|| "unset".into())
+        },
+        |tiers| tiers.tier2_model.clone(),
+    );
+    let tier3 = tiers.map_or_else(
+        || {
+            config
+                .ollama
+                .tier3_model
+                .clone()
+                .unwrap_or_else(|| "unset".into())
+        },
+        |tiers| tiers.tier3_model.clone(),
+    );
     let token_budget = config.budget.moderate_task_tokens;
     let now = Utc::now().timestamp();
 

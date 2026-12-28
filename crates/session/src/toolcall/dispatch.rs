@@ -52,6 +52,17 @@ impl TaskCompleteGate for RejectAllGate {
     }
 }
 
+/// MVP gate (sub-phase 3.1): `task_complete` is always accepted;
+/// the PHA loop tracks edited-files/tests-observed itself. The
+/// full DDE criteria arrive in Phase 5.
+pub struct AllowAllGate;
+
+impl TaskCompleteGate for AllowAllGate {
+    fn check(&self, _call: &ParsedToolCall, _ctx: &ToolContext) -> Result<(), Vec<UnmetCriterion>> {
+        Ok(())
+    }
+}
+
 /// User-confirmation seam for elevated tools (SCCAG/TUI are Phase 3+).
 pub trait ConfirmationPolicy: Send + Sync {
     fn confirm(&self, tool_name: &str, arguments: &Value) -> bool;
@@ -165,6 +176,25 @@ impl Dispatcher {
         Self::new(
             registry,
             Arc::new(RejectAllGate),
+            Arc::new(ConfigConfirmationPolicy {
+                auto_allow: ci_auto_allow,
+            }),
+            tracer,
+        )
+    }
+
+    /// MVP defaults (sub-phase 3.1): same as [`Self::with_defaults`]
+    /// except `task_complete` is always accepted — the full DDE
+    /// criteria gate arrives in Phase 5. The PHA loop applies its
+    /// own MVP completion logic (edited + tests observed) on top.
+    pub fn with_mvp_defaults(
+        registry: ToolRegistry,
+        tracer: Arc<Tracer>,
+        ci_auto_allow: bool,
+    ) -> Self {
+        Self::new(
+            registry,
+            Arc::new(AllowAllGate),
             Arc::new(ConfigConfirmationPolicy {
                 auto_allow: ci_auto_allow,
             }),

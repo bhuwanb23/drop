@@ -306,6 +306,17 @@ pub fn format_log(event: &TraceEvent) -> FormattedLog {
         TraceEvent::GitOperationPerformed { .. } => git_log(event),
         TraceEvent::ScsgAuditCompleted { .. } => scsg_log(event),
         TraceEvent::OllamaHealthCheck { .. } => ollama_health_log(event),
+        TraceEvent::TurnStarted {
+            phase,
+            turn_number,
+            phase_turn,
+        } => FormattedLog {
+            tag: LogTag::Info,
+            message: format!("{phase:?} turn {turn_number} started (phase turn {phase_turn})"),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: true,
+        },
         TraceEvent::TierAssignment { .. } => tier_assignment_log(event),
         TraceEvent::PlanCorrectionAttempt {
             attempt,
@@ -377,6 +388,7 @@ fn phase_message(
         PhaseTransitionReason::TurnLimitReached => format!("{from} turn limit reached"),
         PhaseTransitionReason::BudgetPressure => format!("{from} stopped — budget pressure"),
         PhaseTransitionReason::ValidationFailed => format!("{from} validation failed"),
+        PhaseTransitionReason::UserInterruption => format!("{from} interrupted by user"),
     };
     if summary.trim().is_empty() {
         format!("{head} → {to}")

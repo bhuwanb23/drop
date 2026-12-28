@@ -67,6 +67,7 @@ Detailed guides and status for each sub-phase live under `subphases/<phase-folde
 | 2.5 | `subphases/02-ollama-client/2.5-structured-output.md` | Done |
 | 2.6 | `subphases/02-ollama-client/2.6-embedding-client.md` | Done |
 | 2.7 | `subphases/02-ollama-client/2.7-pull-on-start.md` | Done |
+| 3.1 | `subphases/03-core-harness/3.1-pha-state-machine.md` | Done |
 
 ## Milestones
 

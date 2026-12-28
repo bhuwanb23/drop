@@ -1,0 +1,89 @@
+//! PHA (Phased Harness Architecture) — the phase state machine and
+//! session main loop (sub-phase 3.1).
+//!
+//! The state machine is the structural ground truth for which phase
+//! is active, how many turns each phase has used, and which tools
+//! and model tier apply. Prompts describe the phase to the model;
+//! this module enforces it mechanically (turn limits, per-phase tool
+//! authorization via the 2.4 dispatcher, transition records).
+
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
+
+use agent_core::types::BudgetTracker;
+use knowledge::dfpep::DFPEPConfig;
+use rusqlite::Connection;
+use tools::ToolContext;
+
+use crate::ollama::llm::LLMClient;
+use crate::toolcall::Dispatcher;
+
+pub mod context;
+pub mod extract;
+pub mod r#loop;
+pub mod plan_store;
+pub mod runners;
+pub mod state;
+pub mod transitions;
+
+pub use state::{PhaseRecord, PhaseStateMachine, TransitionReason};
+
+/// Terminal outcome of a session main-loop run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoopResult {
+    /// `task_complete` accepted in VERIFY.
+    TaskComplete,
+    /// Phases exhausted without accepted completion.
+    Halted,
+    /// Token budget reached Exhausted.
+    BudgetExhausted,
+    /// Fatal error (Ollama unreachable, database, internal).
+    Failed,
+    /// User interruption (Ctrl+C path).
+    Interrupted,
+}
+
+/// Knobs for one `run_session` invocation.
+pub struct SessionLoopParams {
+    /// Max tool-call rounds per turn (2.4 round manager).
+    pub max_rounds: u32,
+    /// Tool-result content cap per injection (chars).
+    pub max_content_chars: usize,
+    /// Structured-output correction attempts per PLAN call.
+    pub plan_max_corrections: u32,
+    /// DFPEP walk configuration for ORIENT→PLAN seeding.
+    pub dfpep_config: DFPEPConfig,
+    /// EXECUTE checkpoint snapshot interval (turns).
+    pub checkpoint_interval_turns: u8,
+    /// External cancel flag (tests/future signal plumbing; the
+    /// agent-cli Ctrl+C handler exits the process directly, and
+    /// the orphan sweep recovers the session afterwards).
+    pub cancel: Arc<AtomicBool>,
+}
+
+/// Synchronous entry point for the sync CLI (`agent run`): builds
+/// a tokio runtime and blocks on [`r#loop::run_session`]. Returns
+/// `LoopResult::Failed` if the runtime cannot be built.
+pub fn run_session_blocking(
+    state: &mut PhaseStateMachine,
+    conn: &Connection,
+    client: &Arc<LLMClient>,
+    dispatcher: &Dispatcher,
+    tool_ctx: &ToolContext,
+    budget: &Arc<Mutex<BudgetTracker>>,
+    params: &SessionLoopParams,
+) -> LoopResult {
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            log::error!("failed to build tokio runtime for session loop: {error}");
+            return LoopResult::Failed;
+        }
+    };
+    runtime.block_on(r#loop::run_session(
+        state, conn, client, dispatcher, tool_ctx, budget, params,
+    ))
+}

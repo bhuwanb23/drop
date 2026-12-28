@@ -6,6 +6,7 @@
 
 pub mod embedding;
 pub mod ollama;
+pub mod pha;
 pub mod structured_output;
 pub mod toolcall;
 

@@ -1,0 +1,386 @@
+//! `PhaseStateMachine` — the central phase/turn/tool state object
+//! for a session (sub-phase 3.1). Pure state: no I/O happens here;
+//! persistence lives in `transitions.rs`, request assembly in
+//! `context.rs`, execution in `runners.rs`/`loop.rs`.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use agent_core::config::PhasesConfig;
+use agent_core::trace::Tracer;
+use agent_core::types::{Phase, SessionId, TaskPlan, ValidatedEditPlan};
+use chrono::{DateTime, Utc};
+
+use crate::ollama::tiers::TierAssignment;
+use crate::toolcall::schemas::tool_definitions_for;
+
+/// Why a phase ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransitionReason {
+    /// The phase produced its output.
+    NaturalCompletion,
+    /// The per-phase turn limit was reached.
+    TurnLimitReached,
+    /// Token budget pressure forced the move.
+    BudgetPressure,
+    /// Output validation failed (PLAN structured output).
+    ValidationFailure,
+    /// User interruption (Ctrl+C).
+    UserInterruption,
+}
+
+/// Append-only record of one phase activation.
+#[derive(Debug, Clone)]
+pub struct PhaseRecord {
+    /// Phase that was active.
+    pub phase: Phase,
+    /// When the phase began.
+    pub entered_at: DateTime<Utc>,
+    /// When the phase ended; `None` while still active.
+    pub exited_at: Option<DateTime<Utc>>,
+    /// Turns executed in the phase.
+    pub turns_used: u8,
+    /// Tokens consumed during the phase.
+    pub tokens_used: u32,
+    /// Why the phase ended; `None` while still active.
+    pub transition_reason: Option<TransitionReason>,
+    /// One-line summary of what the phase produced.
+    pub output_summary: String,
+}
+
+/// Per-phase turn counters. Incremented at the START of each turn
+/// (a failed turn still consumes its slot — no infinite retries).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TurnCounters {
+    /// ORIENT turns begun.
+    pub orient_turns: u8,
+    /// PLAN turns begun.
+    pub plan_turns: u8,
+    /// EXECUTE turns begun.
+    pub execute_turns: u8,
+    /// VERIFY turns begun.
+    pub verify_turns: u8,
+}
+
+impl TurnCounters {
+    /// Turns begun in `phase`.
+    pub fn turns_for(&self, phase: Phase) -> u8 {
+        match phase {
+            Phase::Orient => self.orient_turns,
+            Phase::Plan => self.plan_turns,
+            Phase::Execute => self.execute_turns,
+            Phase::Verify => self.verify_turns,
+        }
+    }
+
+    /// Count one begun turn in `phase`.
+    pub fn increment(&mut self, phase: Phase) {
+        match phase {
+            Phase::Orient => self.orient_turns = self.orient_turns.saturating_add(1),
+            Phase::Plan => self.plan_turns = self.plan_turns.saturating_add(1),
+            Phase::Execute => self.execute_turns = self.execute_turns.saturating_add(1),
+            Phase::Verify => self.verify_turns = self.verify_turns.saturating_add(1),
+        }
+    }
+
+    /// Total turns across phases.
+    pub fn total(&self) -> u32 {
+        u32::from(self.orient_turns)
+            + u32::from(self.plan_turns)
+            + u32::from(self.execute_turns)
+            + u32::from(self.verify_turns)
+    }
+}
+
+/// Maximum turns allowed per phase (copied from config at start).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PhaseLimits {
+    /// ORIENT max turns.
+    pub orient_max: u8,
+    /// PLAN max turns.
+    pub plan_max: u8,
+    /// EXECUTE max turns.
+    pub execute_max: u8,
+    /// VERIFY max turns.
+    pub verify_max: u8,
+}
+
+impl PhaseLimits {
+    /// Max turns for `phase`.
+    pub fn max_for(&self, phase: Phase) -> u8 {
+        match phase {
+            Phase::Orient => self.orient_max,
+            Phase::Plan => self.plan_max,
+            Phase::Execute => self.execute_max,
+            Phase::Verify => self.verify_max,
+        }
+    }
+}
+
+/// Immutable per-phase routing: model, context window, temperature.
+#[derive(Debug, Clone)]
+pub struct PhaseContextConfig {
+    /// Model tier name serving this phase.
+    pub model: String,
+    /// Context window size in tokens.
+    pub context_tokens: u32,
+    /// Sampling temperature for this phase.
+    pub temperature: f32,
+}
+
+/// ORIENT-phase state: the extracted `TaskPlan` once produced.
+#[derive(Debug, Clone, Default)]
+pub struct OrientPhaseState {
+    /// Extracted TaskPlan (None until ORIENT completes).
+    pub task_plan: Option<TaskPlan>,
+    /// True while ORIENT is the active phase.
+    pub active: bool,
+}
+
+/// PLAN-phase state: the validated plan being built.
+#[derive(Debug, Clone, Default)]
+pub struct PlanPhaseState {
+    /// Validated plan (None until PLAN completes).
+    pub validated_edit_plan: Option<ValidatedEditPlan>,
+    /// Structured-call attempts made.
+    pub structured_attempts: u32,
+    /// Correction attempts consumed by the last structured call.
+    pub correction_attempts: u32,
+}
+
+/// EXECUTE-phase state: TDG progression bookkeeping.
+#[derive(Debug, Clone, Default)]
+pub struct ExecutePhaseState {
+    /// Index into `topological_order` currently being worked.
+    pub current_node_index: usize,
+    /// Nodes marked done so far.
+    pub completed_nodes: usize,
+    /// Checkpoint snapshots written so far.
+    pub checkpoint_count: u32,
+    /// True while a tool-call round is in flight.
+    pub in_tool_round: bool,
+}
+
+/// VERIFY-phase state: completion-evidence-lite (MVP) + cycle count.
+#[derive(Debug, Clone, Default)]
+pub struct VerifyPhaseState {
+    /// VERIFY→EXECUTE→VERIFY cycles used (max 2).
+    pub cycles: u8,
+    /// Model's completion summary once `task_complete` is accepted.
+    pub completion_summary: Option<String>,
+    /// Files reported edited this session (from trace, MVP gate).
+    pub edited_files: Vec<String>,
+    /// True once a passing `run_tests` result was observed.
+    pub tests_passed: bool,
+}
+
+/// The phase state machine for one session. Constructed at session
+/// start (synchronous, no I/O); `current_phase` begins at Orient.
+pub struct PhaseStateMachine {
+    /// Currently active phase (single source of truth).
+    pub current_phase: Phase,
+    /// Append-only log of every phase activation.
+    pub phase_history: Vec<PhaseRecord>,
+    /// ORIENT-specific state.
+    pub orient_state: OrientPhaseState,
+    /// PLAN-specific state.
+    pub plan_state: PlanPhaseState,
+    /// EXECUTE-specific state.
+    pub execute_state: ExecutePhaseState,
+    /// VERIFY-specific state.
+    pub verify_state: VerifyPhaseState,
+    /// Per-phase turn counters.
+    pub turn_counters: TurnCounters,
+    /// Per-phase turn limits from config.
+    pub phase_limits: PhaseLimits,
+    /// Per-phase routing (model/context/temperature), immutable.
+    pub context_configs: HashMap<Phase, PhaseContextConfig>,
+    /// Owning session.
+    pub session_id: SessionId,
+    /// Action-trace recorder.
+    pub tracer: Arc<Tracer>,
+    /// Developer's raw task text.
+    task_description: String,
+    /// Tokens accumulated per phase (for PhaseRecord accounting).
+    phase_tokens: HashMap<Phase, u32>,
+    /// Cached serialized tool schemas per phase (built once).
+    tool_schema_json: HashMap<Phase, String>,
+}
+
+impl PhaseStateMachine {
+    /// Create a machine in the Orient phase. Synchronous and fast:
+    /// no network calls, no database writes.
+    pub fn new(
+        session_id: SessionId,
+        task_description: String,
+        config: &PhasesConfig,
+        assignment: &TierAssignment,
+        tracer: Arc<Tracer>,
+    ) -> Self {
+        let context_configs: HashMap<Phase, PhaseContextConfig> = HashMap::from([
+            (
+                Phase::Orient,
+                PhaseContextConfig {
+                    model: assignment.tier1_model.clone(),
+                    context_tokens: config.orient_context_tokens,
+                    temperature: 0.7,
+                },
+            ),
+            (
+                Phase::Plan,
+                PhaseContextConfig {
+                    model: assignment.tier2_model.clone(),
+                    context_tokens: config.plan_context_tokens,
+                    temperature: 0.1,
+                },
+            ),
+            (
+                Phase::Execute,
+                PhaseContextConfig {
+                    model: assignment.tier3_model.clone(),
+                    context_tokens: config.execute_context_tokens,
+                    temperature: 0.3,
+                },
+            ),
+            (
+                Phase::Verify,
+                PhaseContextConfig {
+                    model: assignment.tier1_model.clone(),
+                    context_tokens: config.verify_context_tokens,
+                    temperature: 0.2,
+                },
+            ),
+        ]);
+        let mut tool_schema_json: HashMap<Phase, String> = HashMap::new();
+        for phase in [Phase::Orient, Phase::Plan, Phase::Execute, Phase::Verify] {
+            // PLAN is tool-free by design (structured phase): its
+            // cached schema is always the empty array, regardless
+            // of the dispatcher's read-tool listing for the phase.
+            let serialized = if phase == Phase::Plan {
+                "[]".to_string()
+            } else {
+                serde_json::to_string(&tool_definitions_for(phase))
+                    .unwrap_or_else(|_| "[]".to_string())
+            };
+            tool_schema_json.insert(phase, serialized);
+        }
+        let now = Utc::now();
+        Self {
+            current_phase: Phase::Orient,
+            phase_history: vec![PhaseRecord {
+                phase: Phase::Orient,
+                entered_at: now,
+                exited_at: None,
+                turns_used: 0,
+                tokens_used: 0,
+                transition_reason: None,
+                output_summary: String::new(),
+            }],
+            orient_state: OrientPhaseState {
+                task_plan: None,
+                active: true,
+            },
+            plan_state: PlanPhaseState::default(),
+            execute_state: ExecutePhaseState::default(),
+            verify_state: VerifyPhaseState::default(),
+            turn_counters: TurnCounters::default(),
+            phase_limits: PhaseLimits {
+                orient_max: config.orient_max_turns,
+                plan_max: config.plan_max_turns,
+                execute_max: config.execute_max_turns,
+                verify_max: config.verify_max_turns,
+            },
+            context_configs,
+            session_id,
+            tracer,
+            task_description,
+            phase_tokens: HashMap::new(),
+            tool_schema_json,
+        }
+    }
+
+    /// The developer's raw task description.
+    pub fn task_description(&self) -> &str {
+        &self.task_description
+    }
+
+    /// Model serving `phase`.
+    pub fn model_for_phase(&self, phase: Phase) -> &str {
+        self.context_configs
+            .get(&phase)
+            .map_or("", |config| config.model.as_str())
+    }
+
+    /// Context window (tokens) for `phase`; 0 when unconfigured.
+    pub fn context_tokens_for_phase(&self, phase: Phase) -> u32 {
+        self.context_configs
+            .get(&phase)
+            .map_or(0, |config| config.context_tokens)
+    }
+
+    /// Sampling temperature for `phase`.
+    pub fn temperature_for_phase(&self, phase: Phase) -> f32 {
+        self.context_configs
+            .get(&phase)
+            .map_or(0.0, |config| config.temperature)
+    }
+
+    /// Cached serialized Ollama tool schemas for `phase` (built once
+    /// at construction — byte-identical on every call).
+    pub fn tool_schema_json(&self, phase: Phase) -> &str {
+        self.tool_schema_json
+            .get(&phase)
+            .map_or("[]", String::as_str)
+    }
+
+    /// True when the active phase has used all its turns.
+    pub fn at_turn_limit(&self) -> bool {
+        self.turn_counters.turns_for(self.current_phase)
+            >= self.phase_limits.max_for(self.current_phase)
+    }
+
+    /// Accumulate token consumption against `phase`.
+    pub fn record_tokens(&mut self, phase: Phase, tokens: u32) {
+        *self.phase_tokens.entry(phase).or_insert(0) += tokens;
+    }
+
+    /// Tokens accumulated against `phase`.
+    pub fn tokens_for_phase(&self, phase: Phase) -> u32 {
+        self.phase_tokens.get(&phase).copied().unwrap_or(0)
+    }
+
+    /// One-line summary of what `phase` produced (for PhaseRecord).
+    pub fn output_summary_for(&self, phase: Phase) -> String {
+        match phase {
+            Phase::Orient => match &self.orient_state.task_plan {
+                Some(plan) => format!(
+                    "TaskPlan: {} target(s), {} dependenc(y/ies), {:?} complexity",
+                    plan.target_entities.len(),
+                    plan.dependency_entities.len(),
+                    plan.estimated_complexity
+                ),
+                None => "TaskPlan: none extracted".to_string(),
+            },
+            Phase::Plan => match &self.plan_state.validated_edit_plan {
+                Some(plan) => format!(
+                    "ValidatedEditPlan: {} node(s), {} parallel group(s)",
+                    plan.nodes.len(),
+                    plan.parallel_groups.len()
+                ),
+                None => "ValidatedEditPlan: none".to_string(),
+            },
+            Phase::Execute => format!(
+                "{}/{} nodes complete",
+                self.execute_state.completed_nodes,
+                self.plan_state
+                    .validated_edit_plan
+                    .as_ref()
+                    .map_or(0, |plan| plan.topological_order.len())
+            ),
+            Phase::Verify => match &self.verify_state.completion_summary {
+                Some(summary) => format!("Complete: {summary}"),
+                None => "Verification incomplete".to_string(),
+            },
+        }
+    }
+}

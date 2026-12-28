@@ -64,6 +64,7 @@ simple_enum!(PhaseTransitionReason {
     TurnLimitReached => "TURN_LIMIT_REACHED",
     BudgetPressure => "BUDGET_PRESSURE",
     ValidationFailed => "VALIDATION_FAILED",
+    UserInterruption => "USER_INTERRUPTION",
 });
 
 simple_enum!(CompactionTrigger {
@@ -199,6 +200,13 @@ pub enum TraceEvent {
         tokens_in_from_phase: u32,
         reason: PhaseTransitionReason,
         output_summary: String,
+    },
+    /// Recorded at the start of every phase turn (sub-phase 3.1):
+    /// the turn counter was incremented before the model call.
+    TurnStarted {
+        phase: Phase,
+        turn_number: u32,
+        phase_turn: u8,
     },
     CompactionRan {
         trigger_reason: CompactionTrigger,
@@ -356,6 +364,7 @@ impl TraceEvent {
             TraceEvent::BudgetStateChanged { .. } => "BudgetStateChanged",
             TraceEvent::CircuitBreakerFired { .. } => "CircuitBreakerFired",
             TraceEvent::PhaseTransition { .. } => "PhaseTransition",
+            TraceEvent::TurnStarted { .. } => "TurnStarted",
             TraceEvent::CompactionRan { .. } => "CompactionRan",
             TraceEvent::CheckpointSaved { .. } => "CheckpointSaved",
             TraceEvent::ImpossibilityDeclared { .. } => "ImpossibilityDeclared",

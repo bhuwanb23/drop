@@ -54,6 +54,7 @@ pub enum ActionType {
     PlanCorrectionAttempt,
     PlanPhaseCompleted,
     EmbeddingBatchCompleted,
+    TurnStarted,
 }
 
 str_enum!(ActionType {
@@ -78,6 +79,7 @@ str_enum!(ActionType {
     PlanCorrectionAttempt => "PLAN_CORRECTION_ATTEMPT",
     PlanPhaseCompleted => "PLAN_PHASE_COMPLETED",
     EmbeddingBatchCompleted => "EMBEDDING_BATCH_COMPLETED",
+    TurnStarted => "TURN_STARTED",
 });
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

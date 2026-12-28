@@ -152,6 +152,7 @@ pub fn action_type_for(event: &TraceEvent) -> ActionType {
         TraceEvent::PlanCorrectionAttempt { .. } => ActionType::PlanCorrectionAttempt,
         TraceEvent::PlanPhaseCompleted { .. } => ActionType::PlanPhaseCompleted,
         TraceEvent::EmbeddingBatchCompleted { .. } => ActionType::EmbeddingBatchCompleted,
+        TraceEvent::TurnStarted { .. } => ActionType::TurnStarted,
         TraceEvent::SessionStarted { .. } => ActionType::SessionStart,
         TraceEvent::SessionEnded { .. } => ActionType::SessionEnd,
         TraceEvent::UserOverrideRecorded { .. } => ActionType::UserOverride,
@@ -161,6 +162,9 @@ pub fn action_type_for(event: &TraceEvent) -> ActionType {
 pub fn phase_and_turn(event: &TraceEvent, current_phase: Phase, current_turn: u32) -> (Phase, u32) {
     match event {
         TraceEvent::ToolCalled {
+            phase, turn_number, ..
+        } => (*phase, *turn_number),
+        TraceEvent::TurnStarted {
             phase, turn_number, ..
         } => (*phase, *turn_number),
         TraceEvent::SessionStarted { .. } => (Phase::Orient, 0),

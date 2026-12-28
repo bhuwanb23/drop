@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS action_trace (
                         'OLLAMA_HEALTH_CHECK', 'TIER_ASSIGNMENT',
                         'MODEL_CALL_STARTED', 'MODEL_CALL_COMPLETED',
                         'PLAN_CORRECTION_ATTEMPT', 'PLAN_PHASE_COMPLETED',
-                        'EMBEDDING_BATCH_COMPLETED')),
+                        'EMBEDDING_BATCH_COMPLETED', 'TURN_STARTED')),
     tool_name         TEXT,
     tool_call_id      TEXT,
     tool_input        TEXT,

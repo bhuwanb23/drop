@@ -7,7 +7,11 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::thread;
+
+use serde_json::json;
 
 fn temp_project(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("agent-it-{tag}-{}", std::process::id()));
@@ -29,13 +33,14 @@ fn mock_ollama_host() -> String {
     }
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock ollama");
     let addr = listener.local_addr().expect("mock ollama addr");
+    let chat_index = Arc::new(AtomicUsize::new(0));
     thread::spawn(move || {
         for stream in listener.incoming() {
             let mut stream = match stream {
                 Ok(s) => s,
                 Err(_) => continue,
             };
-            let mut buffer = [0u8; 2048];
+            let mut buffer = [0u8; 8192];
             let count = stream.read(&mut buffer).unwrap_or(0);
             let request = String::from_utf8_lossy(&buffer[..count]);
             if request.contains("/api/tags") {
@@ -43,12 +48,106 @@ fn mock_ollama_host() -> String {
                     &mut stream,
                     "{\"models\":[{\"name\":\"qwen2.5-coder:14b\",\"size\":8986806656,\"details\":{\"family\":\"qwen2\",\"parameter_size\":\"14B\",\"quantization_level\":\"Q4_K_M\"}},{\"name\":\"nomic-embed-text:latest\",\"size\":274302450,\"details\":{\"family\":\"nomic\",\"parameter_size\":\"137M\",\"quantization_level\":\"F16\"}}]}",
                 );
+            } else if request.contains("/api/chat") {
+                // Sub-phase 3.1: `agent run` now drives the PHA loop,
+                // so /api/chat serves a scripted full cycle:
+                // ORIENT TaskPlan text → PLAN plan JSON → EXECUTE
+                // edit/run_tests/task_complete → VERIFY task_complete.
+                let idx = chat_index.fetch_add(1, Ordering::SeqCst);
+                respond(&mut stream, &chat_response(idx));
             } else {
                 respond(&mut stream, "{\"version\":\"0.17.3\"}");
             }
         }
     });
     format!("http://{addr}")
+}
+
+const CHAT_MODEL: &str = "qwen2.5-coder:14b";
+
+fn text_chunk(content: &str) -> String {
+    json!({
+        "model": CHAT_MODEL,
+        "message": {"role": "assistant", "content": content},
+        "done": false,
+    })
+    .to_string()
+}
+
+fn tool_chunk(name: &str, arguments: serde_json::Value) -> String {
+    json!({
+        "model": CHAT_MODEL,
+        "message": {"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": name, "arguments": arguments}}
+        ]},
+        "done": false,
+    })
+    .to_string()
+}
+
+fn finish_line() -> String {
+    json!({
+        "model": CHAT_MODEL,
+        "message": {"role": "assistant", "content": ""},
+        "done": true,
+        "done_reason": "stop",
+        "prompt_eval_count": 10,
+        "eval_count": 5,
+    })
+    .to_string()
+}
+
+/// Scripted /api/chat responses for one full PHA cycle (3.1).
+fn chat_response(index: usize) -> String {
+    let taskplan = "Analysis complete.\n\n```json\n\
+        {\"target_entities\": [\"crate::module0::entity0\"], \
+         \"dependency_entities\": [], \
+         \"test_entities\": [], \"risk_flags\": [], \
+         \"estimated_complexity\": \"Simple\"}\n```";
+    let plan = json!({
+        "nodes": [{
+            "node_id": 0, "entity_name": "entity0",
+            "qualified_name": "crate::module0::entity0",
+            "file_path": "src/module0.rs", "change_type": "Fix",
+            "change_description": "Fix entity0 to handle the new input contract",
+            "covering_tests": [], "estimated_complexity_score": 2,
+            "community_id": 1, "is_database_entity": false,
+            "is_test_entity": false, "must_edit": true,
+        }],
+        "edges": [], "parallel_groups": [[0]], "topological_order": [0],
+        "complexity": "Simple", "token_budget": 15000,
+        "multi_agent_viable": false, "estimated_turns": 4,
+    });
+    let lines: Vec<String> = match index {
+        0 => vec![text_chunk(taskplan), finish_line()],
+        1 => vec![json!({
+            "model": CHAT_MODEL,
+            "message": {"role": "assistant", "content": plan.to_string()},
+            "done": true, "prompt_eval_count": 100, "eval_count": 50,
+        })
+        .to_string()],
+        2 => vec![
+            tool_chunk(
+                "edit_file",
+                json!({"file_path": "src/module0.rs", "old_text": "a", "new_text": "b"}),
+            ),
+            finish_line(),
+        ],
+        3 => vec![
+            tool_chunk("run_tests", json!({"scope": "file"})),
+            finish_line(),
+        ],
+        4 => vec![
+            tool_chunk("task_complete", json!({"summary": "done"})),
+            finish_line(),
+        ],
+        5 => vec![
+            tool_chunk("task_complete", json!({"summary": "verified"})),
+            finish_line(),
+        ],
+        _ => vec![text_chunk("ok"), finish_line()],
+    };
+    format!("{}\n", lines.join("\n"))
 }
 
 fn run_agent(root: &Path, args: &[&str]) -> std::process::Output {

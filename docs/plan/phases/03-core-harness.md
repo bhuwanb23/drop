@@ -4,7 +4,7 @@ Goal: the agent completes a simple task end to end. All four phases run. Tools d
 
 | Sub-phase | What gets built |
 | --- | --- |
-| 3.1 | PHA phase state machine: `ORIENT → PLAN → EXECUTE → VERIFY` moves, phase-scoped tool schemas, turn counters per phase |
+| 3.1 | PHA phase state machine: `ORIENT → PLAN → EXECUTE → VERIFY` moves, phase-scoped tool schemas, turn counters per phase — **Done** ([record](../subphases/03-core-harness/3.1-pha-state-machine.md); middle scope: stub tool registry, real tools land 3.6/3.7) |
 | 3.2 | Prompt injection: all four phase system prompts as `const` strings. PinnedBuffer always sits in Layer 1. |
 | 3.3 | Tool dispatch registry: TRL Stage 0 only (tool name lookup and phase scope check). All 16 tools reachable. |
 | 3.4 | ORIENT phase: `search_code`, `get_entity`, `get_file`, `get_callers`, `get_dependencies` active. Parse the TaskPlan output. |
