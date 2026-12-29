@@ -47,9 +47,27 @@ CREATE TABLE IF NOT EXISTS sessions (
     project_root     TEXT    NOT NULL,
     created_at       INTEGER NOT NULL,
     updated_at       INTEGER NOT NULL,
-    completed_at     INTEGER
+    completed_at     INTEGER,
+    last_checkpoint_turn INTEGER,
+    resume_count     INTEGER NOT NULL DEFAULT 0,
+    interrupted_at   INTEGER,
+    interruption_reason TEXT,
+    resume_phase     TEXT,
+    resume_node_index INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status);
+
+-- Sub-phase 3.8: per-session state blobs for resume (KV store).
+CREATE TABLE IF NOT EXISTS session_state (
+    state_id        TEXT PRIMARY KEY,
+    session_id      TEXT    NOT NULL REFERENCES sessions(session_id),
+    state_key       TEXT    NOT NULL,
+    state_value     TEXT    NOT NULL,
+    written_at      INTEGER NOT NULL,
+    checkpoint_turn INTEGER NOT NULL,
+    UNIQUE (session_id, state_key)
+);
+CREATE INDEX IF NOT EXISTS idx_session_state_session ON session_state(session_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_created_at ON sessions(created_at);
 
 CREATE TABLE IF NOT EXISTS git_convention_cache (

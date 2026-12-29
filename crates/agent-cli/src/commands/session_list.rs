@@ -54,6 +54,7 @@ pub fn execute(args: ListArgs, global: &GlobalArgs, output: &Output) -> Result<(
         message: e.to_string(),
         query: None,
     })?;
+    detect_orphans(&conn, output);
 
     let mut sql = String::from("SELECT * FROM sessions");
     if !statuses.is_empty() {
@@ -108,6 +109,12 @@ pub fn execute(args: ListArgs, global: &GlobalArgs, output: &Output) -> Result<(
                 context: Some("session list json".into()),
             })?
         );
+        // Hints go to stderr in CI mode so stdout stays pure JSON.
+        if let Some(sid) = newest_halted(&conn) {
+            let short: String = sid.chars().take(8).collect();
+            eprintln!("Resume interrupted session: agent session resume {short}");
+            eprintln!("Or:                    agent session resume last");
+        }
         return Ok(());
     }
 
@@ -117,7 +124,17 @@ pub fn execute(args: ListArgs, global: &GlobalArgs, output: &Output) -> Result<(
     }
 
     let idx = |name: &str| columns.iter().position(|c| c == name);
-    print_table(&columns, &rows, idx, &conn, output, global.verbose)
+    let table_result = print_table(&columns, &rows, idx, &conn, output, global.verbose);
+    if !output.ci {
+        if let Some(sid) = newest_halted(&conn) {
+            let short: String = sid.chars().take(8).collect();
+            output.line(&format!(
+                "Resume interrupted session: agent session resume {short}"
+            ));
+            output.line("Or:                    agent session resume last");
+        }
+    }
+    table_result
 }
 
 fn normalize_statuses(raw: &[String]) -> Result<Vec<String>, AgentError> {
@@ -181,6 +198,11 @@ fn print_table(
             sid.chars().take(8).collect()
         };
         let status = get_str(values, idx("status"));
+        let status_label = if status == "HALTED" {
+            "HALTED \u{21ba}".to_string()
+        } else {
+            status.clone()
+        };
         let phase = get_str(values, idx("phase"));
         let tokens = get_i64(values, idx("tokens_used"));
         let created_at = get_i64(values, idx("created_at"));
@@ -189,7 +211,7 @@ fn print_table(
             .take(50)
             .collect();
         let created = format_relative(created_at);
-        let painted_status = output.paint(&status, status_color(&status));
+        let painted_status = output.paint(&status_label, status_color(&status));
         output.line(&format!(
             "{short_id:<8}  {painted_status:<10}  {phase:<8}  {tokens:>6}  {created:<14}  {task}"
         ));
@@ -222,5 +244,34 @@ fn format_relative(unix_seconds: i64) -> String {
         "yesterday".into()
     } else {
         format!("{} days ago", secs / 86_400)
+    }
+}
+
+fn newest_halted(conn: &Connection) -> Option<String> {
+    conn.query_row(
+        "SELECT session_id FROM sessions WHERE status = 'HALTED' \
+         ORDER BY updated_at DESC, rowid DESC LIMIT 1",
+        [],
+        |row| row.get(0),
+    )
+    .ok()
+}
+
+/// Mark sessions left RUNNING by a killed process as HALTED
+/// (sub-phase 3.8 orphan detection): stale = no update for 60s.
+pub(super) fn detect_orphans(conn: &Connection, output: &Output) {
+    let now = Utc::now().timestamp();
+    let cutoff = now - 60;
+    match conn.execute(
+        "UPDATE sessions SET status = 'HALTED', interrupted_at = ?1, \
+         interruption_reason = 'PROCESS_KILLED', updated_at = ?1 \
+         WHERE status = 'RUNNING' AND updated_at < ?2",
+        rusqlite::params![now, cutoff],
+    ) {
+        Ok(0) => {}
+        Ok(n) => output.warn(&format!(
+            "{n} interrupted session(s) detected and marked HALTED (see `agent session list`)"
+        )),
+        Err(_) => {}
     }
 }

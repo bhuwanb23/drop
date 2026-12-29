@@ -110,6 +110,7 @@ pub async fn run_verify_turn(
 
     let dde = evaluate_dde(conn, &state.session_id, &tool_ctx.project_root);
     emit_dde_check(state, &dde);
+    state.verify_state.dde_history.push(dde.clone());
     state.verify_state.last_dde = Some(dde.clone());
     let failing = failing_criteria(&dde);
     let failing_names: Vec<String> = failing.iter().map(|(name, _)| name.clone()).collect();
@@ -230,6 +231,7 @@ pub fn assess_forced_completion(
     if written || state.verify_state.evidence_written {
         state.verify_state.evidence_written = true;
     }
+    state.verify_state.dde_history.push(dde.clone());
     state.verify_state.last_dde = Some(dde);
     LoopResult::PartialComplete
 }

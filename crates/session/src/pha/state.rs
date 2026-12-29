@@ -259,6 +259,8 @@ pub struct VerifyPhaseState {
     pub last_rejection: Option<Vec<String>>,
     /// Most recent typed DDE evaluation (3.7).
     pub last_dde: Option<DdeCriteria>,
+    /// Every DDE evaluation this session (3.8 checkpoint blob).
+    pub dde_history: Vec<DdeCriteria>,
     /// `entities_modified` from the model's task_complete call (3.7).
     pub entities_modified: Vec<String>,
     /// CompletionEvidence already written this session (3.7 guard).

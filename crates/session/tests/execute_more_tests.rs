@@ -310,7 +310,9 @@ async fn t12_checkpoint_interval_persists() {
     h.script(actions).await;
     let result = h.run().await;
     assert_eq!(result, LoopResult::TaskComplete);
-    assert_eq!(h.trace_count("CHECKPOINT"), 3);
+    // 3.8: 3 interval checkpoints (turns 2/4/6) + 3 phase-transition
+    // checkpoints (ORIENT->PLAN, PLAN->EXECUTE, EXECUTE->VERIFY).
+    assert_eq!(h.trace_count("CHECKPOINT"), 6);
     let (count, checkpoint): (i64, String) = h
         .conn
         .query_row(

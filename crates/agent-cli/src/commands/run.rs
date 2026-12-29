@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU32};
+use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
 use agent_core::config;
@@ -66,6 +66,18 @@ pub struct RunArgs {
     )]
     pub resume: Option<String>,
 
+    /// Skip the changed-file confirmation prompt on resume.
+    #[arg(long)]
+    pub force: bool,
+
+    /// Token budget for a resumed session.
+    #[arg(long, value_name = "TOKENS")]
+    pub budget_override: Option<u32>,
+
+    /// Restart a resumed session from this phase.
+    #[arg(long, value_enum)]
+    pub restart_phase: Option<StartPhase>,
+
     /// Force a model tier for the whole session.
     #[arg(long, value_name = "TIER", value_parser = clap::value_parser!(u8).range(1..=3))]
     pub model_tier_override: Option<u8>,
@@ -117,80 +129,21 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
     ));
 
     // Step 4: .agent/ directories (load_project ensures them).
-    // Step 5: print the stub message.
-    if let Some(session_id) = &args.resume {
-        // Sub-phase 2.7 (adapted): resume itself is Phase 3, but when
-        // pull_on_start is set, missing required models are pulled
-        // before the stub proceeds.
-        if loaded.config.ollama.pull_on_start {
-            use session::ollama::pull::ensure::EnsureOutcome;
-            let state = session::run_health_check(
-                &loaded.config.ollama.host,
-                session::ollama::check::VERSION_TIMEOUT,
-                session::ollama::check::TAGS_TIMEOUT,
-                &loaded.config.ollama,
-            );
-            let profile = session::ollama::hardware::detect_hardware();
-            let opts = session::ollama::pull::executor::PullOptions::new(
-                loaded.config.ollama.host.clone(),
-            );
-            match session::ollama::pull::ensure::ensure_models(
-                &state,
-                None,
-                &loaded.config.ollama,
-                &profile,
-                &opts,
-                session::ollama::pull::free_space_for_models(),
-            ) {
-                EnsureOutcome::Cancelled => {
-                    return Err(AgentError::Interrupted {
-                        checkpoint_exists: false,
-                    });
-                }
-                EnsureOutcome::DiskShortfall { shortfall } => {
-                    output.line(&session::ollama::messages::disk_shortfall(&shortfall));
-                    return Err(AgentError::Ollama {
-                        message:
-                            "Insufficient disk space for required model pulls; see guidance above"
-                                .to_string(),
-                        model: None,
-                        status_code: None,
-                    });
-                }
-                EnsureOutcome::RequiredFailed {
-                    model,
-                    error,
-                    attempts,
-                } => {
-                    output.line(&session::ollama::messages::pull_failed(
-                        &model, &error, attempts, None,
-                    ));
-                    return Err(AgentError::Ollama {
-                        message: format!("Required model pull failed: {model}"),
-                        model: Some(model),
-                        status_code: None,
-                    });
-                }
-                EnsureOutcome::RecommendationOnly { recommendation } => {
-                    output.line(&session::ollama::messages::pull_recommendation(
-                        &recommendation,
-                    ));
-                    return Err(AgentError::Ollama {
-                        message: "Required models are missing; see pull recommendations above"
-                            .to_string(),
-                        model: None,
-                        status_code: None,
-                    });
-                }
-                EnsureOutcome::Ready { .. }
-                | EnsureOutcome::ReadyWithRecommendation { .. }
-                | EnsureOutcome::PulledAndReady { .. } => {}
-            }
-        }
-        output.line(&format!(
-            "Session would resume session '{session_id}'. Implementation pending Phase 3."
-        ));
-        return Ok(());
+    // Step 5: resume a HALTED session (sub-phase 3.8).
+    if let Some(session_ref) = &args.resume {
+        let request = super::resume_run::ResumeRequest {
+            session_ref: session_ref.clone(),
+            force: args.force,
+            budget_override: args.budget_override,
+            restart_phase: args
+                .restart_phase
+                .map(Phase::from)
+                .or_else(|| args.phase.map(Phase::from)),
+            dry_run: args.dry_run,
+            max_turns: args.max_turns,
+            model_tier_override: args.model_tier_override,
+        };
+        return super::resume_run::execute(request, &global, &loaded.config);
     }
 
     let task = if let Some(path) = &args.task_file {
@@ -245,6 +198,7 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         message: e.to_string(),
         query: None,
     })?;
+    super::session_list::detect_orphans(&conn, &output);
     // Sub-phase 2.1: Ollama health check, fail-fast BEFORE session
     // creation — a fatal capability leaves no session or trace row behind
     // (documented deviation; see the 2.1 sub-phase doc). The resulting
@@ -834,7 +788,7 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
             plan_max_corrections: loaded.config.phases.plan_max_correction_attempts,
             dfpep_config: knowledge::dfpep::DFPEPConfig::from_knowledge(&loaded.config.knowledge),
             checkpoint_interval_turns: loaded.config.phases.checkpoint_interval_turns,
-            cancel: Arc::new(AtomicBool::new(false)),
+            cancel: crate::signals::cancel_flag(),
         },
     );
     let loop_wall_secs = loop_started.elapsed().as_secs();
@@ -842,6 +796,10 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
     let loop_total_tokens = match budget.lock() {
         Ok(tracker) => tracker.tokens_used,
         Err(poisoned) => poisoned.into_inner().tokens_used,
+    };
+    let loop_task_budget = match budget.lock() {
+        Ok(tracker) => tracker.task_budget,
+        Err(poisoned) => poisoned.into_inner().task_budget,
     };
     let evidence = load_completion_evidence(&loop_conn, &session.session_id.to_string());
     let commits = latest_commit_hashes(&loop_conn, &session.session_id.to_string());
@@ -902,6 +860,46 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
                 "Session: {loop_total_turns} turns, {loop_total_tokens} tokens, {loop_wall_secs}s"
             ));
         }
+        session::pha::LoopResult::Interrupted => {
+            let (done_names, remaining_names) = node_progress_names(&pha_state);
+            output.line("Session interrupted. Progress saved.");
+            output.line(&format!(
+                "Completed: {}/{total} nodes ({done})",
+                done_names.len(),
+                done = done_names.join(", "),
+                total = done_names.len() + remaining_names.len()
+            ));
+            output.line(&format!("Remaining: {}", remaining_names.join(", ")));
+            output.line(&format!(
+                "Resume with: agent session resume {}",
+                session.session_id
+            ));
+            output.line("Or:          agent session resume last");
+        }
+        session::pha::LoopResult::BudgetExhausted => {
+            let (done_names, remaining_names) = node_progress_names(&pha_state);
+            output.line(&format!(
+                "Session halted: token budget exhausted ({loop_total_tokens}/{loop_task_budget} tokens)."
+            ));
+            output.line("Progress saved:");
+            output.line(&format!(
+                "  Completed: {}/{} nodes",
+                done_names.len(),
+                done_names.len() + remaining_names.len()
+            ));
+            if !pha_state.execute_state.session_edited_files.is_empty() {
+                output.line(&format!(
+                    "  Edited: {}",
+                    pha_state.execute_state.session_edited_files.join(", ")
+                ));
+            }
+            output.line("The session can be resumed with an extended budget:");
+            output.line("  config: budget.complex_task_tokens (raise, then resume)");
+            output.line(&format!(
+                "  then: agent session resume {}",
+                session.session_id
+            ));
+        }
         other => {
             output.warn(&format!(
                 "Session ended without completion ({other:?}) after {loop_total_turns} turns, {loop_total_tokens} tokens."
@@ -922,7 +920,9 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         session::pha::LoopResult::Failed => Err(AgentError::SessionFailed {
             message: "session loop failed".to_string(),
         }),
-        session::pha::LoopResult::Interrupted => Ok(()),
+        session::pha::LoopResult::Interrupted => Err(AgentError::Interrupted {
+            checkpoint_exists: true,
+        }),
     };
 
     // CI mode has no TUI. In an interactive terminal, start the TUI.
@@ -1040,4 +1040,28 @@ pub(super) fn latest_commit_hashes(conn: &Connection, session_id: &str) -> Vec<S
                 })
                 .collect()
         })
+}
+
+/// (completed, remaining) TDG node qualified names for the
+/// interruption report (sub-phase 3.8).
+pub(super) fn node_progress_names(
+    state: &session::pha::PhaseStateMachine,
+) -> (Vec<String>, Vec<String>) {
+    let Some(plan) = &state.plan_state.task_plan_full else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut done = Vec::new();
+    let mut remaining = Vec::new();
+    for node in &plan.nodes {
+        if state
+            .execute_state
+            .completed_node_ids
+            .contains(&node.node_id)
+        {
+            done.push(node.qualified_name.clone());
+        } else {
+            remaining.push(node.qualified_name.clone());
+        }
+    }
+    (done, remaining)
 }

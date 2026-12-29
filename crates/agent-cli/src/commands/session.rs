@@ -1,6 +1,6 @@
 use agent_core::config;
 use agent_core::db;
-use agent_core::types::{AgentError, CompletionEvidence};
+use agent_core::types::{AgentError, CompletionEvidence, Phase};
 use clap::{Args, Subcommand};
 use rusqlite::types::ValueRef;
 use rusqlite::Connection;
@@ -84,6 +84,18 @@ pub struct ResumeArgs {
     /// Limit the EXECUTE phase to N turns (1-100).
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u8).range(1..=100))]
     pub max_turns: Option<u8>,
+
+    /// Skip the changed-file confirmation prompt.
+    #[arg(long)]
+    pub force: bool,
+
+    /// Token budget for the resumed session.
+    #[arg(long, value_name = "TOKENS")]
+    pub budget_override: Option<u32>,
+
+    /// Restart the session from this phase instead of the checkpoint.
+    #[arg(long, value_enum)]
+    pub restart_phase: Option<StartPhase>,
 }
 
 const DELETE_ABOUT: &str = "Delete a session and all session-scoped data.\n\n\
@@ -113,15 +125,31 @@ pub fn execute(args: SessionArgs, global: GlobalArgs) -> Result<(), AgentError> 
         SessionCommand::List(list) => session_list::execute(list, &global, &output),
         SessionCommand::Show(show) => show_session(&show, &global, &output),
         SessionCommand::Resume(resume) => {
-            output.debug(&format!(
-                "resume session={} phase={:?} dry_run={}",
-                resume.session_id, resume.phase, resume.dry_run
-            ));
-            output.line(&format!(
-                "Session resume for '{}'. Implementation pending Phase 3.",
-                resume.session_id
-            ));
-            Ok(())
+            let loaded = config::load_project(
+                &global.resolved_project_root,
+                cfg!(feature = "browser"),
+                config::axe_in_path(),
+            )
+            .map_err(|e| AgentError::Config {
+                message: e.to_string(),
+                field: None,
+            })?;
+            for warning in &loaded.warnings {
+                output.warn(warning);
+            }
+            let request = super::resume_run::ResumeRequest {
+                session_ref: resume.session_id.clone(),
+                force: resume.force,
+                budget_override: resume.budget_override,
+                restart_phase: resume
+                    .restart_phase
+                    .map(Phase::from)
+                    .or_else(|| resume.phase.map(Phase::from)),
+                dry_run: resume.dry_run,
+                max_turns: resume.max_turns,
+                model_tier_override: resume.model_tier_override,
+            };
+            super::resume_run::execute(request, &global, &loaded.config)
         }
         SessionCommand::Delete(delete) => {
             output.debug(&format!(
@@ -270,6 +298,7 @@ fn show_session(show: &ShowArgs, global: &GlobalArgs, output: &Output) -> Result
         output.warn(warning);
     }
     let (conn, _path) = db::open_project(root).map_err(|e| db_err(e.to_string()))?;
+    super::session_list::detect_orphans(&conn, output);
     let (session_id, session_json) = resolve_session(&conn, &show.session_id)?;
     let phases = phase_progression(&conn, &session_id);
     let evidence: Option<CompletionEvidence> = load_completion_evidence(&conn, &session_id);

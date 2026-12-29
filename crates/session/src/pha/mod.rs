@@ -19,6 +19,7 @@ use crate::ollama::llm::LLMClient;
 use crate::toolcall::Dispatcher;
 
 pub mod accumulate;
+pub mod checkpoint;
 pub mod context;
 pub mod dde;
 pub mod detect;
@@ -27,11 +28,15 @@ pub mod execute;
 pub mod extract;
 pub mod heuristic;
 pub mod hints;
+pub mod history_replay;
 pub mod r#loop;
 pub mod orient;
 pub mod plan;
 pub mod plan_store;
 pub mod plan_turn;
+pub mod resume;
+pub mod resume_check;
+pub mod resume_rebuild;
 pub mod runners;
 pub mod state;
 pub mod tdg;
@@ -101,5 +106,34 @@ pub fn run_session_blocking(
     };
     runtime.block_on(r#loop::run_session(
         state, conn, client, dispatcher, tool_ctx, budget, params,
+    ))
+}
+
+/// Resume variant of [`run_session_blocking`]: seeds the loop's
+/// conversation histories with trace-replayed messages for the
+/// resume phase (sub-phase 3.8).
+#[allow(clippy::too_many_arguments)]
+pub fn run_session_resumed_blocking(
+    state: &mut PhaseStateMachine,
+    conn: &Connection,
+    client: &Arc<LLMClient>,
+    dispatcher: &Dispatcher,
+    tool_ctx: &ToolContext,
+    budget: &Arc<Mutex<BudgetTracker>>,
+    params: &SessionLoopParams,
+    seed: std::collections::HashMap<agent_core::types::Phase, Vec<crate::ollama::llm::ChatMessage>>,
+) -> LoopResult {
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            log::error!("failed to build tokio runtime for resumed session loop: {error}");
+            return LoopResult::Failed;
+        }
+    };
+    runtime.block_on(r#loop::run_session_seeded(
+        state, conn, client, dispatcher, tool_ctx, budget, params, seed,
     ))
 }

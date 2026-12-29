@@ -246,15 +246,22 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v21_to_v22(conn)?;
         migrate_v22_to_v23(conn)?;
         migrate_v23_to_v24(conn)?;
+        migrate_v24_to_v25(conn)?;
         return Ok(());
     }
     if from == 22 {
         migrate_v22_to_v23(conn)?;
         migrate_v23_to_v24(conn)?;
+        migrate_v24_to_v25(conn)?;
         return Ok(());
     }
     if from == 23 {
         migrate_v23_to_v24(conn)?;
+        migrate_v24_to_v25(conn)?;
+        return Ok(());
+    }
+    if from == 24 {
+        migrate_v24_to_v25(conn)?;
         return Ok(());
     }
     Err(DbError::OlderSchema {
@@ -1249,7 +1256,8 @@ fn migrate_v20_to_v21(conn: &Connection) -> Result<(), DbError> {
         tx.commit()?;
         migrate_v21_to_v22(conn)?;
         migrate_v22_to_v23(conn)?;
-        return migrate_v23_to_v24(conn);
+        migrate_v23_to_v24(conn)?;
+        return migrate_v24_to_v25(conn);
     }
     conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;")?;
     let result = (|| -> Result<(), DbError> {
@@ -1316,7 +1324,8 @@ fn migrate_v20_to_v21(conn: &Connection) -> Result<(), DbError> {
     result?;
     migrate_v21_to_v22(conn)?;
     migrate_v22_to_v23(conn)?;
-    migrate_v23_to_v24(conn)
+    migrate_v23_to_v24(conn)?;
+    migrate_v24_to_v25(conn)
 }
 
 /// Version 22 widens the `action_trace.action_type` CHECK with the
@@ -1845,6 +1854,55 @@ fn migrate_v12_to_v13(conn: &Connection) -> Result<(), DbError> {
     tx.execute(
         "UPDATE _schema_meta SET schema_version = 13 WHERE id = 1",
         [],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Version 25 adds the session-resume columns on `sessions` and
+/// the `session_state` KV table (sub-phase 3.8). Guarded column
+/// adds only — no table rebuilds. Chained at both exits of
+/// `migrate_v20_to_v21` (via the v23->v24 tails) and dispatched
+/// directly for `from == 24`.
+fn migrate_v24_to_v25(conn: &Connection) -> Result<(), DbError> {
+    let sessions_exists: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sessions')",
+        [],
+        |r| r.get(0),
+    )?;
+    let tx = conn.unchecked_transaction()?;
+    if sessions_exists {
+        let existing: Vec<String> = {
+            let mut stmt = tx.prepare("PRAGMA table_info(sessions)")?;
+            let cols = stmt.query_map([], |row| row.get::<_, String>(1))?;
+            cols.collect::<Result<_, _>>()?
+        };
+        for (name, ddl) in [
+            ("last_checkpoint_turn", "INTEGER"),
+            ("resume_count", "INTEGER NOT NULL DEFAULT 0"),
+            ("interrupted_at", "INTEGER"),
+            ("interruption_reason", "TEXT"),
+            ("resume_phase", "TEXT"),
+            ("resume_node_index", "INTEGER"),
+        ] {
+            if !existing.iter().any(|c| c == name) {
+                tx.execute(&format!("ALTER TABLE sessions ADD COLUMN {name} {ddl}"), [])?;
+            }
+        }
+    }
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS session_state (
+            state_id        TEXT PRIMARY KEY,
+            session_id      TEXT    NOT NULL REFERENCES sessions(session_id),
+            state_key       TEXT    NOT NULL,
+            state_value     TEXT    NOT NULL,
+            written_at      INTEGER NOT NULL,
+            checkpoint_turn INTEGER NOT NULL,
+            UNIQUE (session_id, state_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_session_state_session
+            ON session_state(session_id);
+        UPDATE _schema_meta SET schema_version = 25 WHERE id = 1;",
     )?;
     tx.commit()?;
     Ok(())

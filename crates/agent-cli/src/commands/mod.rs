@@ -4,6 +4,8 @@ pub mod config_init;
 pub mod config_ollama;
 pub mod config_show;
 pub mod index;
+pub mod resume_run;
+pub mod resume_setup;
 pub mod run;
 pub mod session;
 pub mod session_list;

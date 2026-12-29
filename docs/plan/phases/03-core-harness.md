@@ -11,9 +11,11 @@ Goal: the agent completes a simple task end to end. All four phases run. Tools d
 | 3.5 | PLAN phase: PLAN-A/B/C in order. Build the TDG (Task Dependency Graph) from model output. — **Done** ([record](../subphases/03-core-harness/3.5-plan-phase.md)) |
 | 3.6 | EXECUTE phase: `edit_file`, `create_file`, `run_command`, `run_tests`, `git_*` active. Turn loop runs. — **Done** ([record](../subphases/03-core-harness/3.6-execute-phase.md)) |
 | 3.7 | VERIFY phase: `task_complete` active. Basic DDE check (all four criteria). Session marked COMPLETED. — **Done** ([record](../subphases/03-core-harness/3.7-verify-phase.md)) |
-| 3.8 | Session save: `agent session resume <id>` restores an interrupted session from SQLite |
+| 3.8 | Session save: `agent session resume <id>` restores an interrupted session from SQLite — **Done** ([record](../subphases/03-core-harness/3.8-session-resume.md)) |
 | 3.9 | TUI live data: phase bar, turn counter, budget bar show real session state |
 | 3.10 | First full run: `agent run "add a function X to file Y"` completes end to end on a real repo |
+
+**Phase 3 core harness complete through 3.8** (checkpointing, interruption handling, consistency-verified resume; 3.9 TUI live data and 3.10 first full run remain).
 
 ## Phase 3 gate (MVP milestone)
 

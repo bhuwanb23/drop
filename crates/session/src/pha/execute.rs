@@ -29,49 +29,6 @@ fn find_node(plan: &TaskPlanFull, id: NodeId) -> Option<&TDGNode> {
     plan.nodes.iter().find(|n| n.node_id == id)
 }
 
-fn write_checkpoint(state: &mut PhaseStateMachine, conn: &Connection, plan: &TaskPlanFull) {
-    state.execute_state.checkpoint_count += 1;
-    let number = state.execute_state.checkpoint_count;
-    let completed: Vec<String> = state
-        .execute_state
-        .completed_node_ids
-        .iter()
-        .filter_map(|id| find_node(plan, *id).map(|n| n.qualified_name.clone()))
-        .collect();
-    let current_name = plan
-        .topological_order
-        .get(state.execute_state.current_node_index)
-        .and_then(|id| find_node(plan, *id))
-        .map_or_else(|| "(none)".to_string(), |n| n.qualified_name.clone());
-    let halted = state.execute_state.all_nodes_complete;
-    let payload = serde_json::json!({
-        "checkpoint_number": number,
-        "current_node_index": state.execute_state.current_node_index,
-        "completed_node_ids": state.execute_state.completed_node_ids
-            .iter().map(|id| id.0).collect::<Vec<_>>(),
-        "topological_order": plan.topological_order
-            .iter().map(|id| id.0).collect::<Vec<_>>(),
-        "session_commits": state.execute_state.session_commits,
-        "session_edited_files": state.execute_state.session_edited_files,
-        "all_nodes_complete": halted,
-    });
-    let _ = conn.execute(
-        "UPDATE task_plans SET checkpoint = ?1, checkpoint_count = ?2 \
-         WHERE rowid = (SELECT MAX(rowid) FROM task_plans WHERE session_id = ?3)",
-        rusqlite::params![
-            payload.to_string(),
-            i64::from(number),
-            state.session_id.to_string()
-        ],
-    );
-    let _ = state.tracer.record(TraceEvent::Checkpoint {
-        checkpoint_number: number,
-        description: format!("nodes {} complete, current {current_name}", completed.len()),
-        completed_nodes: completed,
-        last_commit: state.execute_state.session_commits.last().cloned(),
-    });
-}
-
 fn finish_execute(
     state: &mut PhaseStateMachine,
     conn: &Connection,
@@ -305,7 +262,12 @@ pub async fn run_execute_turn(
     let interval = u32::from(params.checkpoint_interval_turns);
     let execute_turns = u32::from(state.turn_counters.turns_for(Phase::Execute));
     if interval > 0 && execute_turns > 0 && execute_turns % interval == 0 {
-        write_checkpoint(state, conn, &plan);
+        super::checkpoint::write_checkpoint(
+            state,
+            conn,
+            budget,
+            super::checkpoint::CheckpointReason::Interval,
+        );
     }
     false
 }

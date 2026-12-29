@@ -15,6 +15,7 @@ use tools::ToolContext;
 use crate::ollama::llm::{ChatMessage, LLMClient};
 use crate::toolcall::Dispatcher;
 
+use super::checkpoint;
 use super::context::{assemble_with_conn, BudgetPin};
 use super::execute;
 use super::extract::{fallback_task_plan, quality_score};
@@ -40,8 +41,39 @@ pub async fn run_session(
     budget: &Arc<Mutex<BudgetTracker>>,
     params: &SessionLoopParams,
 ) -> LoopResult {
-    let mut histories: HashMap<Phase, Vec<ChatMessage>> = HashMap::new();
+    run_session_seeded(
+        state,
+        conn,
+        client,
+        dispatcher,
+        tool_ctx,
+        budget,
+        params,
+        HashMap::new(),
+    )
+    .await
+}
+
+/// Like [`run_session`] but with pre-populated conversation
+/// histories (resume, sub-phase 3.8): the replayed messages for
+/// the resume phase are seeded so the reconstructed trajectory
+/// continues seamlessly. Turn counters in `state` are already
+/// cumulative, so phase limits remain enforced across resumes.
+#[allow(clippy::too_many_arguments)]
+pub async fn run_session_seeded(
+    state: &mut PhaseStateMachine,
+    conn: &Connection,
+    client: &Arc<LLMClient>,
+    dispatcher: &Dispatcher,
+    tool_ctx: &ToolContext,
+    budget: &Arc<Mutex<BudgetTracker>>,
+    params: &SessionLoopParams,
+    seed: HashMap<Phase, Vec<ChatMessage>>,
+) -> LoopResult {
+    let mut histories: HashMap<Phase, Vec<ChatMessage>> = seed;
     let mut plan_dfpep: Option<String> = None;
+    let mut checkpoint_phase: Option<Phase> = None;
+    let mut prev_budget_state: Option<BudgetState> = None;
 
     let finish = |state: &PhaseStateMachine, status: &str| {
         let _ = set_session_status(conn, &state.session_id, status);
@@ -50,12 +82,26 @@ pub async fn run_session(
     loop {
         // Step 1: termination checks.
         if params.cancel.load(Ordering::SeqCst) {
+            checkpoint::write_checkpoint(
+                state,
+                conn,
+                budget,
+                checkpoint::CheckpointReason::Interruption,
+            );
+            checkpoint::mark_interrupted(conn, &state.session_id.to_string(), "USER_CTRL_C");
             let _ = finalize_current_phase(state, TransitionReason::UserInterruption, conn);
             finish(state, "HALTED");
             return LoopResult::Interrupted;
         }
         let turn_number_peek = state.turn_counters.total();
         if refresh_budget(budget, turn_number_peek) == BudgetState::Exhausted {
+            checkpoint::write_checkpoint(
+                state,
+                conn,
+                budget,
+                checkpoint::CheckpointReason::BudgetExhausted,
+            );
+            checkpoint::mark_interrupted(conn, &state.session_id.to_string(), "BUDGET_EXHAUSTED");
             let _ = finalize_current_phase(state, TransitionReason::BudgetPressure, conn);
             finish(state, "HALTED");
             return LoopResult::BudgetExhausted;
@@ -158,6 +204,18 @@ pub async fn run_session(
             }
         }
 
+        // Sub-phase 3.8: checkpoint on phase change (the phase
+        // settled by Step-2 / the previous arm's transition).
+        if checkpoint_phase.is_some() && checkpoint_phase != Some(state.current_phase) {
+            checkpoint::write_checkpoint(
+                state,
+                conn,
+                budget,
+                checkpoint::CheckpointReason::PhaseTransition,
+            );
+        }
+        checkpoint_phase = Some(state.current_phase);
+
         // Step 3: increment-at-start + trace.
         let phase = state.current_phase;
         state.turn_counters.increment(phase);
@@ -179,6 +237,16 @@ pub async fn run_session(
             state: refresh_budget(budget, turn_number),
             pct_used: budget_pct(budget),
         };
+        // Sub-phase 3.8: checkpoint when budget enters CRITICAL.
+        if pin.state == BudgetState::Critical && prev_budget_state != Some(BudgetState::Critical) {
+            checkpoint::write_checkpoint(
+                state,
+                conn,
+                budget,
+                checkpoint::CheckpointReason::BudgetCritical,
+            );
+        }
+        prev_budget_state = Some(pin.state);
         let history = histories.entry(phase).or_default();
         let (mut assembled, _estimate) = assemble_with_conn(
             state,
