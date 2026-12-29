@@ -1,4 +1,4 @@
-use std::fs;
+﻿use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
@@ -468,6 +468,42 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
     let session =
         create_session_with_tiers(&conn, &task, root, &loaded.config, Some(&session_tiers))?;
     log::debug!("Created session {}", session.session_id);
+    let channels = if global.ci {
+        None
+    } else {
+        Some(crate::tui::channels::TuiChannels::new())
+    };
+    let log_tx = channels.as_ref().map(|c| c.log_sender.clone());
+    let state_tx = channels.as_ref().map(|c| c.state_sender.clone());
+    let tracer = Arc::new(Tracer::new(
+        conn,
+        session.session_id,
+        log_tx,
+        state_tx,
+        Arc::new(AtomicU32::new(1)),
+    ));
+
+    // Sub-phase 3.9: publish phase maxima + active models for the
+    // live TUI meter and the CI state sink. The tracer is created
+    // before the reindex thread so its progress can be published.
+    tracer.set_phase_maxes([
+        u32::from(loaded.config.phases.orient_max_turns),
+        u32::from(loaded.config.phases.plan_max_turns),
+        u32::from(loaded.config.phases.execute_max_turns),
+        u32::from(loaded.config.phases.verify_max_turns),
+    ]);
+    tracer.send_state(agent_core::trace::StateUpdate::ActiveModelChanged {
+        tier1: tier_assignment.tier1_model.clone(),
+        tier2: tier_assignment.tier2_model.clone(),
+        tier3: tier_assignment.tier3_model.clone(),
+        embedding: tier_assignment.embedding_model.label(),
+    });
+
+    // Sub-phase 3.9: in CI mode the tracer state sink prints
+    // one-line progress (installed before any session events).
+    if global.ci {
+        crate::output::install_ci_state_sink(&tracer);
+    }
 
     // Sub-phase 1.12: session-start incremental reindex on a
     // background thread (guide: parallel to ORIENT). The thread
@@ -478,6 +514,7 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
     // BM25-only until an explicit rebuild (see 1.12 doc).
     let reindex_root = root.clone();
     let reindex_config = loaded.config.knowledge.clone();
+    let reindex_tracer = Arc::clone(&tracer);
     let _session_reindex = std::thread::spawn(move || {
         let conn = match db::open_project(&reindex_root) {
             Ok((conn, _path)) => conn,
@@ -487,7 +524,31 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
             }
         };
         let progress: Arc<dyn Fn(knowledge::coordinator::PipelineProgress) + Send + Sync> =
-            Arc::new(|_| {});
+            Arc::new(move |event| {
+                use knowledge::coordinator::PipelineProgress;
+                match event {
+                    PipelineProgress::StageProgress {
+                        items_completed,
+                        items_total,
+                        ..
+                    } => {
+                        reindex_tracer.send_state(
+                            agent_core::trace::StateUpdate::IndexingProgress {
+                                completed: items_completed,
+                                total: items_total,
+                            },
+                        );
+                    }
+                    PipelineProgress::PipelineCompleted { entities, .. } => {
+                        reindex_tracer.send_state(
+                            agent_core::trace::StateUpdate::IndexingComplete {
+                                total_entities: entities,
+                            },
+                        );
+                    }
+                    _ => {}
+                }
+            });
         match knowledge::coordinator::maybe_reindex(
             &reindex_root,
             conn,
@@ -507,21 +568,6 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
             Err(e) => log::warn!("session-start reindex failed (non-fatal): {e:?}"),
         }
     });
-
-    let channels = if global.ci {
-        None
-    } else {
-        Some(crate::tui::channels::TuiChannels::new())
-    };
-    let log_tx = channels.as_ref().map(|c| c.log_sender.clone());
-    let state_tx = channels.as_ref().map(|c| c.state_sender.clone());
-    let tracer = Arc::new(Tracer::new(
-        conn,
-        session.session_id,
-        log_tx,
-        state_tx,
-        Arc::new(AtomicU32::new(1)),
-    ));
 
     let start_event = TraceEvent::SessionStarted {
         task_description: task.clone(),
@@ -749,6 +795,19 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
             )
         }
     };
+    // Sub-phase 3.9: interactive runs confirm elevated tools via
+    // blocking TUI popups; CI keeps the config policy.
+    let dispatcher = if let Some(channels_ref) = channels.as_ref() {
+        let policy: Arc<dyn session::toolcall::ConfirmationPolicy> =
+            Arc::new(crate::tui::popup_policy::TuiConfirmationPolicy::new(
+                Arc::clone(&tracer),
+                Arc::clone(&channels_ref.control_receiver),
+                crate::signals::cancel_flag(),
+            ));
+        dispatcher.with_confirmation_policy(policy)
+    } else {
+        dispatcher
+    };
     log::debug!(
         "tool dispatcher ready: {} registered tools ({} orient / {} execute authorized), max {} tool rounds per turn",
         dispatcher.registry().len(),
@@ -760,39 +819,114 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
     // Sub-phase 3.1: run the PHA session main loop to completion.
     // (Live TUI rendering during the loop arrives in 3.9; the TUI
     // below renders the recorded session/trace as before.)
-    let mut pha_state = session::pha::PhaseStateMachine::new(
+    let pha_state = Arc::new(std::sync::Mutex::new(session::pha::PhaseStateMachine::new(
         session.session_id,
         task.clone(),
         &loaded.config.phases,
         &tier_assignment,
         Arc::clone(&tracer),
-    );
+    )));
     let loop_started = std::time::Instant::now();
-    let (loop_conn, _loop_path) = db::open_project(root).map_err(|e| AgentError::Database {
-        message: e.to_string(),
-        query: None,
-    })?;
-    let loop_result = session::pha::run_session_blocking(
-        &mut pha_state,
-        &loop_conn,
-        &llm_client,
-        &dispatcher,
-        &tool_context,
-        &budget,
-        &session::pha::SessionLoopParams {
-            max_rounds: loaded.config.phases.max_tool_calls_per_turn,
-            max_content_chars: usize::try_from(
-                loaded.config.knowledge.tool_results_slot_tokens * 3,
-            )
+    let loop_params = session::pha::SessionLoopParams {
+        max_rounds: loaded.config.phases.max_tool_calls_per_turn,
+        max_content_chars: usize::try_from(loaded.config.knowledge.tool_results_slot_tokens * 3)
             .unwrap_or(usize::MAX),
-            plan_max_corrections: loaded.config.phases.plan_max_correction_attempts,
-            dfpep_config: knowledge::dfpep::DFPEPConfig::from_knowledge(&loaded.config.knowledge),
-            checkpoint_interval_turns: loaded.config.phases.checkpoint_interval_turns,
-            cancel: crate::signals::cancel_flag(),
-        },
-    );
+        plan_max_corrections: loaded.config.phases.plan_max_correction_attempts,
+        dfpep_config: knowledge::dfpep::DFPEPConfig::from_knowledge(&loaded.config.knowledge),
+        checkpoint_interval_turns: loaded.config.phases.checkpoint_interval_turns,
+        cancel: crate::signals::cancel_flag(),
+    };
+
+    // Sub-phase 3.9: interactive runs execute the loop on a worker
+    // thread while the TUI renders on the main thread (the worker
+    // records SessionEnded exactly once); CI runs the loop inline
+    // exactly as before and records SessionEnded below.
+    let mut session_end_recorded = false;
+    let (loop_result, evidence, commits) = if let Some(channels) = channels {
+        session_end_recorded = true;
+        let worker_state = Arc::clone(&pha_state);
+        let worker_budget = Arc::clone(&budget);
+        let worker_llm = Arc::clone(&llm_client);
+        let worker_tracer = Arc::clone(&tracer);
+        let worker_root = root.to_path_buf();
+        let worker_session_id = session.session_id;
+        let worker_started = loop_started;
+        let init_state = crate::tui::state::AppState::new(
+            task.clone(),
+            Some(session.session_id.to_string()),
+            session.git_branch.clone(),
+            crate::tui::state::TierModels {
+                tier1: tier_assignment.tier1_model.clone(),
+                tier2: tier_assignment.tier2_model.clone(),
+                tier3: tier_assignment.tier3_model.clone(),
+            },
+            tier_assignment.embedding_model.label(),
+            u64::from(session.token_budget),
+            [
+                loaded.config.phases.orient_max_turns,
+                loaded.config.phases.plan_max_turns,
+                loaded.config.phases.execute_max_turns,
+                loaded.config.phases.verify_max_turns,
+            ],
+            false,
+        );
+        let outcome = crate::tui::run_live(init_state, channels, move || {
+            let (loop_conn, _loop_path) = match db::open_project(&worker_root) {
+                Ok(pair) => pair,
+                Err(err) => {
+                    log::warn!("live worker: could not open project DB: {err}");
+                    return (session::pha::LoopResult::Failed, None, Vec::new());
+                }
+            };
+            let result = {
+                let mut guard = worker_state.lock().unwrap_or_else(|p| p.into_inner());
+                let r = session::pha::run_session_blocking(
+                    &mut guard,
+                    &loop_conn,
+                    &worker_llm,
+                    &dispatcher,
+                    &tool_context,
+                    &worker_budget,
+                    &loop_params,
+                );
+                record_session_ended(
+                    &worker_tracer,
+                    &guard,
+                    &worker_budget,
+                    r,
+                    worker_started.elapsed().as_secs(),
+                );
+                r
+            };
+            let evidence = load_completion_evidence(&loop_conn, &worker_session_id.to_string());
+            let commits = latest_commit_hashes(&loop_conn, &worker_session_id.to_string());
+            (result, evidence, commits)
+        })?;
+        (outcome.0, outcome.1, outcome.2)
+    } else {
+        let (loop_conn, _loop_path) = db::open_project(root).map_err(|e| AgentError::Database {
+            message: e.to_string(),
+            query: None,
+        })?;
+        let loop_result = {
+            let mut guard = pha_state.lock().unwrap_or_else(|p| p.into_inner());
+            session::pha::run_session_blocking(
+                &mut guard,
+                &loop_conn,
+                &llm_client,
+                &dispatcher,
+                &tool_context,
+                &budget,
+                &loop_params,
+            )
+        };
+        let evidence = load_completion_evidence(&loop_conn, &session.session_id.to_string());
+        let commits = latest_commit_hashes(&loop_conn, &session.session_id.to_string());
+        (loop_result, evidence, commits)
+    };
     let loop_wall_secs = loop_started.elapsed().as_secs();
-    let loop_total_turns = pha_state.turn_counters.total();
+    let pha_guard = pha_state.lock().unwrap_or_else(|p| p.into_inner());
+    let loop_total_turns = pha_guard.turn_counters.total();
     let loop_total_tokens = match budget.lock() {
         Ok(tracker) => tracker.tokens_used,
         Err(poisoned) => poisoned.into_inner().tokens_used,
@@ -801,8 +935,7 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         Ok(tracker) => tracker.task_budget,
         Err(poisoned) => poisoned.into_inner().task_budget,
     };
-    let evidence = load_completion_evidence(&loop_conn, &session.session_id.to_string());
-    let commits = latest_commit_hashes(&loop_conn, &session.session_id.to_string());
+
     match loop_result {
         session::pha::LoopResult::TaskComplete | session::pha::LoopResult::PartialComplete => {
             let partial = matches!(loop_result, session::pha::LoopResult::PartialComplete);
@@ -837,18 +970,18 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
                     }
                 }
                 None => {
-                    if let Some(summary) = &pha_state.verify_state.completion_summary {
+                    if let Some(summary) = &pha_guard.verify_state.completion_summary {
                         output.line(&format!("Summary: {summary}"));
                     }
-                    if !pha_state.verify_state.edited_files.is_empty() {
+                    if !pha_guard.verify_state.edited_files.is_empty() {
                         output.line(&format!(
                             "Files edited: {}",
-                            pha_state.verify_state.edited_files.join(", ")
+                            pha_guard.verify_state.edited_files.join(", ")
                         ));
                     }
                     output.line(&format!(
                         "Tests: {}",
-                        if pha_state.verify_state.tests_passed {
+                        if pha_guard.verify_state.tests_passed {
                             "passing (run_tests observed)"
                         } else {
                             "no passing run_tests observed"
@@ -861,7 +994,7 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
             ));
         }
         session::pha::LoopResult::Interrupted => {
-            let (done_names, remaining_names) = node_progress_names(&pha_state);
+            let (done_names, remaining_names) = node_progress_names(&pha_guard);
             output.line("Session interrupted. Progress saved.");
             output.line(&format!(
                 "Completed: {}/{total} nodes ({done})",
@@ -877,7 +1010,7 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
             output.line("Or:          agent session resume last");
         }
         session::pha::LoopResult::BudgetExhausted => {
-            let (done_names, remaining_names) = node_progress_names(&pha_state);
+            let (done_names, remaining_names) = node_progress_names(&pha_guard);
             output.line(&format!(
                 "Session halted: token budget exhausted ({loop_total_tokens}/{loop_task_budget} tokens)."
             ));
@@ -887,10 +1020,10 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
                 done_names.len(),
                 done_names.len() + remaining_names.len()
             ));
-            if !pha_state.execute_state.session_edited_files.is_empty() {
+            if !pha_guard.execute_state.session_edited_files.is_empty() {
                 output.line(&format!(
                     "  Edited: {}",
-                    pha_state.execute_state.session_edited_files.join(", ")
+                    pha_guard.execute_state.session_edited_files.join(", ")
                 ));
             }
             output.line("The session can be resumed with an extended budget:");
@@ -925,54 +1058,16 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         }),
     };
 
-    // CI mode has no TUI. In an interactive terminal, start the TUI.
-    if let Some(channels) = channels {
-        crate::tui::run(&task, &session, channels, tracer).and(exit_result)
-    } else {
-        let (final_status, verdict) = match loop_result {
-            session::pha::LoopResult::TaskComplete => {
-                (SessionStatus::Completed, CompletionVerdict::Complete)
-            }
-            session::pha::LoopResult::PartialComplete => {
-                (SessionStatus::Completed, CompletionVerdict::PartialComplete)
-            }
-            session::pha::LoopResult::Failed => (SessionStatus::Failed, CompletionVerdict::Blocked),
-            session::pha::LoopResult::Halted | session::pha::LoopResult::BudgetExhausted => {
-                (SessionStatus::Halted, CompletionVerdict::PartialComplete)
-            }
-            session::pha::LoopResult::Interrupted => {
-                (SessionStatus::Halted, CompletionVerdict::Blocked)
-            }
-        };
-        let nodes_total = pha_state
-            .plan_state
-            .validated_edit_plan
-            .as_ref()
-            .map_or(0, |plan| plan.topological_order.len());
-        let end_event = TraceEvent::SessionEnded {
-            final_status,
-            verdict,
-            total_tokens: loop_total_tokens,
-            total_turns: loop_total_turns,
-            wall_time_seconds: loop_wall_secs,
-            nodes_completed: u32::try_from(pha_state.execute_state.completed_count())
-                .unwrap_or(u32::MAX),
-            nodes_total: u32::try_from(nodes_total).unwrap_or(u32::MAX),
-        };
-        if let Err(err) = tracer.record(end_event) {
-            output.warn(&format!("unable to write action trace: {err}"));
-        }
+    if !session_end_recorded {
+        record_session_ended(&tracer, &pha_guard, &budget, loop_result, loop_wall_secs);
         let llm_metrics = llm_client.metrics();
         log::debug!(
             "LLMClient metrics at session end: {} calls, {} retries",
             llm_metrics.total_calls,
             llm_metrics.total_retries
         );
-        if let Err(err) = tracer.flush() {
-            output.warn(&format!("unable to flush action trace: {err}"));
-        }
-        exit_result
     }
+    exit_result
 }
 
 /// Display label for one DDE criterion in completion reports.
@@ -1064,4 +1159,63 @@ pub(super) fn node_progress_names(
         }
     }
     (done, remaining)
+}
+
+/// Sub-phase 3.9: record `SessionEnded` exactly once — from the
+/// worker thread in live mode, from the main thread in CI mode.
+/// Recording emits `StateUpdate::SessionComplete` via the tracer
+/// so the final TUI frame shows the completion block.
+pub(super) fn record_session_ended(
+    tracer: &Tracer,
+    state: &session::pha::PhaseStateMachine,
+    budget: &Arc<std::sync::Mutex<BudgetTracker>>,
+    result: session::pha::LoopResult,
+    wall_secs: u64,
+) {
+    let (final_status, verdict) = match result {
+        session::pha::LoopResult::TaskComplete => {
+            (SessionStatus::Completed, CompletionVerdict::Complete)
+        }
+        session::pha::LoopResult::PartialComplete => {
+            (SessionStatus::Completed, CompletionVerdict::PartialComplete)
+        }
+        session::pha::LoopResult::Failed => (SessionStatus::Failed, CompletionVerdict::Blocked),
+        session::pha::LoopResult::Halted | session::pha::LoopResult::BudgetExhausted => {
+            (SessionStatus::Halted, CompletionVerdict::PartialComplete)
+        }
+        session::pha::LoopResult::Interrupted => {
+            (SessionStatus::Halted, CompletionVerdict::Blocked)
+        }
+    };
+    let nodes_total = state
+        .plan_state
+        .validated_edit_plan
+        .as_ref()
+        .map_or(0, |plan| plan.topological_order.len())
+        .max(
+            state
+                .plan_state
+                .task_plan_full
+                .as_ref()
+                .map_or(0, |plan| plan.topological_order.len()),
+        );
+    let total_tokens = match budget.lock() {
+        Ok(tracker) => tracker.tokens_used,
+        Err(poisoned) => poisoned.into_inner().tokens_used,
+    };
+    let end_event = TraceEvent::SessionEnded {
+        final_status,
+        verdict,
+        total_tokens,
+        total_turns: state.turn_counters.total(),
+        wall_time_seconds: wall_secs,
+        nodes_completed: u32::try_from(state.execute_state.completed_count()).unwrap_or(u32::MAX),
+        nodes_total: u32::try_from(nodes_total).unwrap_or(u32::MAX),
+    };
+    if let Err(err) = tracer.record(end_event) {
+        log::warn!("unable to write session-end trace: {err}");
+    }
+    if let Err(err) = tracer.flush() {
+        log::warn!("unable to flush action trace: {err}");
+    }
 }

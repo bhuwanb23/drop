@@ -15,7 +15,7 @@ use knowledge::readcache::ReadCache;
 use session::ollama::tiers::TierAssignment;
 use session::ollama::OllamaState;
 use session::toolcall::tools::{real_registry, ToolServices};
-use session::toolcall::{stub_registry, Dispatcher};
+use session::toolcall::{stub_registry, ConfirmationPolicy, Dispatcher};
 
 use crate::output::Output;
 
@@ -139,6 +139,7 @@ pub(super) fn build_tool_dispatcher(
     session_id: SessionId,
     config: &Config,
     tracer: &Arc<Tracer>,
+    policy: Option<Arc<dyn ConfirmationPolicy>>,
 ) -> Dispatcher {
     let root = root.to_path_buf();
     let tool_services = (|| {
@@ -200,5 +201,8 @@ pub(super) fn build_tool_dispatcher(
         }
     };
 
-    dispatcher
+    match policy {
+        Some(policy) => dispatcher.with_confirmation_policy(policy),
+        None => dispatcher,
+    }
 }

@@ -17,7 +17,7 @@ use super::event::TraceEvent;
 use super::format::format_log;
 use super::log::LogEntry;
 use super::row::{self, RowData};
-use super::state::StateUpdate;
+use super::state::{PopupKind, StateUpdate};
 
 pub const PAYLOAD_COMPRESS_THRESHOLD: usize = 1024;
 
@@ -25,6 +25,9 @@ pub const PAYLOAD_COMPRESS_THRESHOLD: usize = 1024;
 pub struct Tracer {
     inner: Arc<TracerInner>,
 }
+
+/// CI-mode sink invoked with every state update (sub-phase 3.9).
+pub type StateSink = Arc<dyn Fn(&StateUpdate) + Send + Sync>;
 
 struct TracerInner {
     conn: Mutex<Connection>,
@@ -34,6 +37,12 @@ struct TracerInner {
     turn: Arc<AtomicU32>,
     sequence: AtomicU64,
     phase: Mutex<Phase>,
+    /// Per-phase turn maxima for `Turns` state updates
+    /// (sub-phase 3.9); set once at session start.
+    phase_maxes: Mutex<[u32; 4]>,
+    /// Optional CI-mode sink receiving every state update
+    /// (sub-phase 3.9): formats updates as stdout lines.
+    state_sink: Mutex<Option<StateSink>>,
 }
 
 impl Tracer {
@@ -53,6 +62,8 @@ impl Tracer {
                 turn,
                 sequence: AtomicU64::new(0),
                 phase: Mutex::new(Phase::Orient),
+                phase_maxes: Mutex::new([0; 4]),
+                state_sink: Mutex::new(None),
             }),
         }
     }
@@ -99,6 +110,54 @@ impl Tracer {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         f(&conn)
+    }
+
+    /// Set per-phase turn maxima (ORIENT/PLAN/EXECUTE/VERIFY)
+    /// used in `Turns` state updates. Call once at session start.
+    pub fn set_phase_maxes(&self, maxes: [u32; 4]) {
+        let mut guard = self
+            .inner
+            .phase_maxes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *guard = maxes;
+    }
+
+    fn phase_maxes_snapshot(&self) -> [u32; 4] {
+        *self
+            .inner
+            .phase_maxes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Install the CI-mode sink: invoked with every state update
+    /// (channel-sent and `send_state` alike) for stdout lines.
+    pub fn set_state_sink(&self, sink: StateSink) {
+        let mut guard = self
+            .inner
+            .state_sink
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *guard = Some(sink);
+    }
+
+    /// Send a structured state update directly (producers that
+    /// know more than the trace row). Goes to the TUI channel
+    /// and the CI sink; send errors are ignored (TUI may have
+    /// exited — the agent continues regardless).
+    pub fn send_state(&self, update: StateUpdate) {
+        if let Some(tx) = &self.inner.state_tx {
+            let _ = tx.send(update.clone());
+        }
+        let guard = self
+            .inner
+            .state_sink
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(sink) = guard.as_ref() {
+            sink(&update);
+        }
     }
 
     /// Record one event. Writes the trace row and sends the TUI log entry and
@@ -209,10 +268,8 @@ impl Tracer {
             let _ = tx.send(entry);
         }
 
-        if let Some(tx) = &self.inner.state_tx {
-            if let Some(update) = state_update_for(&event) {
-                let _ = tx.send(update);
-            }
+        if let Some(update) = state_update_for(&event, &self.phase_maxes_snapshot()) {
+            self.send_state(update);
         }
 
         Ok(trace_id)
@@ -343,9 +400,58 @@ fn insert_payload(
     .map_err(db_err)
 }
 
-fn state_update_for(event: &TraceEvent) -> Option<StateUpdate> {
+fn phase_index(phase: Phase) -> usize {
+    match phase {
+        Phase::Orient => 0,
+        Phase::Plan => 1,
+        Phase::Execute => 2,
+        Phase::Verify => 3,
+    }
+}
+
+fn state_update_for(event: &TraceEvent, phase_maxes: &[u32; 4]) -> Option<StateUpdate> {
     match event {
         TraceEvent::PhaseTransition { to_phase, .. } => Some(StateUpdate::PhaseChanged(*to_phase)),
+        TraceEvent::TurnStarted {
+            phase,
+            turn_number,
+            phase_turn,
+        } => Some(StateUpdate::Turns {
+            current: u32::from(*phase_turn),
+            max: phase_maxes[phase_index(*phase)],
+            total: *turn_number,
+        }),
+        TraceEvent::ModelCallStarted {
+            model_name, phase, ..
+        } => Some(StateUpdate::ModelCallStarted {
+            model_name: model_name.clone(),
+            phase: *phase,
+        }),
+        TraceEvent::ModelCallCompleted {
+            prompt_tokens,
+            completion_tokens,
+            stream_duration_ms,
+            ..
+        } => Some(StateUpdate::ModelCallCompleted {
+            prompt_tokens: *prompt_tokens,
+            completion_tokens: *completion_tokens,
+            duration_ms: *stream_duration_ms,
+        }),
+        TraceEvent::SessionEnded {
+            final_status,
+            nodes_completed,
+            nodes_total,
+            ..
+        } => Some(StateUpdate::SessionComplete {
+            status: *final_status,
+            nodes_completed: *nodes_completed,
+            nodes_total: *nodes_total,
+        }),
+        TraceEvent::ImpossibilityDeclared { declaration, .. } => Some(StateUpdate::PopupRequest {
+            kind: PopupKind::ImpossibilityDeclared {
+                summary: declaration.specific_constraint.clone(),
+            },
+        }),
         TraceEvent::BudgetStateChanged {
             new_state,
             tokens_at_transition,
@@ -360,7 +466,12 @@ fn state_update_for(event: &TraceEvent) -> Option<StateUpdate> {
         TraceEvent::ToolCalled { tool_name, .. } => {
             Some(StateUpdate::ToolStarted(tool_name.clone()))
         }
-        TraceEvent::ToolResultReceived { .. } => Some(StateUpdate::ToolEnded),
+        TraceEvent::ToolResultReceived {
+            success, cache_hit, ..
+        } => Some(StateUpdate::ToolEnded {
+            success: *success,
+            cache_hit: *cache_hit,
+        }),
         TraceEvent::ExecuteTurnStarted {
             node_qualified_name,
             completed_nodes_count,

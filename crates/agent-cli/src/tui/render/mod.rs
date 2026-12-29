@@ -14,6 +14,7 @@ mod help_popup;
 mod info;
 pub(crate) mod log_panel;
 mod phase_bar;
+mod popup;
 mod status_bar;
 mod title;
 
@@ -37,6 +38,9 @@ pub fn draw(frame: &mut Frame, state: &AppState) {
 
     if state.show_help {
         help_popup::draw(frame, area);
+    }
+    if state.popup.is_some() {
+        popup::draw(frame, area, state);
     }
 }
 

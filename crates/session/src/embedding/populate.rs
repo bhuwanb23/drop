@@ -8,6 +8,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use agent_core::db;
+use agent_core::trace::StateUpdate;
 use knowledge::embed::{run_embedding_pass, status_snapshot, EmbeddingPassStats};
 
 use super::EmbeddingClient;
@@ -46,6 +47,7 @@ impl EmbeddingClient {
     pub fn run_population(&self, conn: &rusqlite::Connection) -> EmbeddingPassStats {
         let mut total = EmbeddingPassStats::default();
         let started = std::time::Instant::now();
+        let valid_at_start = self.valid_count();
         loop {
             let stats = match run_embedding_pass(
                 conn,
@@ -67,6 +69,13 @@ impl EmbeddingClient {
                 total.embedded,
                 stats.duration_ms
             );
+            self.tracer.send_state(StateUpdate::EmbeddingProgress {
+                completed: u32::try_from(valid_at_start + total.embedded as usize)
+                    .unwrap_or(u32::MAX),
+                total: u32::try_from(self.total_entities.load(Ordering::SeqCst))
+                    .unwrap_or(u32::MAX),
+                model_name: self.model_name().to_string(),
+            });
             if stats.embedded == 0 && stats.invalid_skipped == 0 {
                 break;
             }
@@ -82,6 +91,11 @@ impl EmbeddingClient {
                 Ordering::SeqCst,
             );
         }
+        self.tracer.send_state(StateUpdate::EmbeddingComplete {
+            total: u32::try_from(self.total_entities.load(Ordering::SeqCst)).unwrap_or(u32::MAX),
+            model_name: self.model_name().to_string(),
+            duration_seconds: u32::try_from(total.duration_ms / 1000).unwrap_or(u32::MAX),
+        });
         self.population_complete.store(true, Ordering::Release);
         total
     }

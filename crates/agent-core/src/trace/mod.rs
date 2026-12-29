@@ -23,5 +23,5 @@ pub use log::{LogEntry, LogTag};
 pub use pevg::{compute_pevg, pevg_band, pevg_formula, PevgResult};
 pub use row::{canonical_json, sha256_hex};
 pub use session::{create_session, create_session_with_tiers, SessionInfo, SessionTiers};
-pub use state::StateUpdate;
+pub use state::{PopupKind, StateUpdate};
 pub use tracer::Tracer;

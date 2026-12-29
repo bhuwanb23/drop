@@ -1,16 +1,18 @@
 //! Rendering and input tests using ratatui's in-memory TestBackend.
 
 use agent_core::trace::{LogEntry, LogTag, StateUpdate, TraceEvent, Tracer};
-use agent_core::types::{BudgetState, CompletionVerdict, SessionId, SessionStatus};
+use agent_core::types::{BudgetState, CompletionVerdict, Phase, SessionId, SessionStatus};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::style::Color;
 use ratatui::Terminal;
 
-use super::events::{handle_key, handle_mouse, KeyOutcome};
+use std::sync::mpsc;
+
+use super::events::{handle_key_with_control, handle_mouse, KeyOutcome};
 use super::render;
-use super::state::{AppState, PanelFocus};
+use super::state::{AppState, PanelFocus, StepStatus, TierModels};
 
 fn render_state(state: &AppState, width: u16, height: u16) -> Buffer {
     let backend = TestBackend::new(width, height);
@@ -32,13 +34,45 @@ fn buffer_text(buffer: &Buffer) -> String {
     text
 }
 
+fn test_state() -> AppState {
+    let mut state = AppState::new(
+        "test task",
+        Some("a3f8c2b1c2b1c2b1".to_string()),
+        "agent/fix-auth-token".to_string(),
+        TierModels {
+            tier1: "qwen2.5-coder:7b".to_string(),
+            tier2: "qwen2.5-coder:14b".to_string(),
+            tier3: "qwen2.5-coder:32b".to_string(),
+        },
+        "nomic-embed-text:latest".to_string(),
+        100_000,
+        [5, 3, 15, 2],
+        false,
+    );
+    for index in 0..20 {
+        state.append_entry(LogEntry::new(LogTag::Info, format!("log line {index}")));
+    }
+    state
+}
+
 fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
 }
 
 #[test]
 fn placeholder_renders_all_regions_and_phase_bar() {
-    let state = AppState::placeholder("test task");
+    let mut state = test_state();
+    state.phase_slots[0].status = StepStatus::Completed;
+    state.phase_slots[0].turns_used = Some(5);
+    state.phase_slots[1].status = StepStatus::Completed;
+    state.phase_slots[1].turns_used = Some(3);
+    state.phase_slots[2].status = StepStatus::Active;
+    state.phase_slots[2].turn_current = 7;
+    state.current_phase = Phase::Execute;
+    state.total_turns = 12;
+    state.tokens_used = 18_500;
+    state.clock.elapsed_secs = 222;
+    state.pevg = 0.72;
     let buffer = render_state(&state, 120, 45);
     let text = buffer_text(&buffer);
 
@@ -78,7 +112,7 @@ fn placeholder_renders_all_regions_and_phase_bar() {
 
 #[test]
 fn budget_warning_changes_gauge_color_to_yellow() {
-    let mut state = AppState::placeholder("test task");
+    let mut state = test_state();
     state.tokens_used = 24_000;
     state.budget_state = BudgetState::Warning;
     let buffer = render_state(&state, 100, 40);
@@ -108,7 +142,7 @@ fn budget_warning_changes_gauge_color_to_yellow() {
 
 #[test]
 fn minimum_size_shows_degraded_message() {
-    let state = AppState::placeholder("test task");
+    let state = test_state();
     let buffer = render_state(&state, 59, 20);
     let text = buffer_text(&buffer);
     assert!(
@@ -125,7 +159,7 @@ fn minimum_size_shows_degraded_message() {
 
 #[test]
 fn help_popup_shows_title_and_keybindings() {
-    let mut state = AppState::placeholder("test task");
+    let mut state = test_state();
     state.show_help = true;
     let buffer = render_state(&state, 100, 40);
     let text = buffer_text(&buffer);
@@ -146,59 +180,61 @@ fn help_popup_shows_title_and_keybindings() {
 
 #[test]
 fn keys_scroll_toggle_and_quit() {
-    let mut state = AppState::placeholder("test task");
+    let mut state = test_state();
+    let (control_tx, _control_rx) = mpsc::channel();
     let visible = 16;
 
     assert_eq!(
-        handle_key(&mut state, key(KeyCode::Down), visible),
+        handle_key_with_control(&mut state, key(KeyCode::Down), visible, &control_tx),
         KeyOutcome::Continue
     );
     assert_eq!(state.scroll_offset, 0);
     assert_eq!(
-        handle_key(&mut state, key(KeyCode::Up), visible),
+        handle_key_with_control(&mut state, key(KeyCode::Up), visible, &control_tx),
         KeyOutcome::Continue
     );
     assert_eq!(state.scroll_offset, 1);
     assert!(!state.auto_follow);
 
-    handle_key(&mut state, key(KeyCode::PageUp), visible);
+    handle_key_with_control(&mut state, key(KeyCode::PageUp), visible, &control_tx);
     assert_eq!(state.scroll_offset, 1 + visible / 2);
 
-    handle_key(&mut state, key(KeyCode::End), visible);
+    handle_key_with_control(&mut state, key(KeyCode::End), visible, &control_tx);
     assert_eq!(state.scroll_offset, 0);
     assert!(state.auto_follow);
 
-    handle_key(&mut state, key(KeyCode::Home), visible);
+    handle_key_with_control(&mut state, key(KeyCode::Home), visible, &control_tx);
     assert!(state.scroll_offset > 0);
-    handle_key(&mut state, key(KeyCode::Char('G')), visible);
+    handle_key_with_control(&mut state, key(KeyCode::Char('G')), visible, &control_tx);
     assert_eq!(state.scroll_offset, 0);
 
-    handle_key(&mut state, key(KeyCode::Tab), visible);
+    handle_key_with_control(&mut state, key(KeyCode::Tab), visible, &control_tx);
     assert_eq!(state.focus, PanelFocus::Info);
-    handle_key(&mut state, key(KeyCode::Char('v')), visible);
+    handle_key_with_control(&mut state, key(KeyCode::Char('v')), visible, &control_tx);
     assert!(state.verbose);
 
-    handle_key(&mut state, key(KeyCode::Char('?')), visible);
+    handle_key_with_control(&mut state, key(KeyCode::Char('?')), visible, &control_tx);
     assert!(state.show_help);
-    let outcome = handle_key(&mut state, key(KeyCode::Char('q')), visible);
+    let outcome =
+        handle_key_with_control(&mut state, key(KeyCode::Char('q')), visible, &control_tx);
     assert_eq!(outcome, KeyOutcome::Continue, "any key closes popup only");
     assert!(!state.show_help);
     assert_eq!(state.focus, PanelFocus::Info, "closing key not applied");
 
     assert_eq!(
-        handle_key(&mut state, key(KeyCode::Char('q')), visible),
+        handle_key_with_control(&mut state, key(KeyCode::Char('q')), visible, &control_tx),
         KeyOutcome::Quit
     );
     let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
     assert_eq!(
-        handle_key(&mut state, ctrl_c, visible),
+        handle_key_with_control(&mut state, ctrl_c, visible, &control_tx),
         KeyOutcome::Interrupted
     );
 }
 
 #[test]
 fn mouse_scroll_in_log_panel_moves_log() {
-    let mut state = AppState::placeholder("test task");
+    let mut state = test_state();
     let area = ratatui::layout::Rect::new(0, 0, 100, 40);
     let up = MouseEvent {
         kind: MouseEventKind::ScrollUp,
@@ -243,7 +279,7 @@ fn mouse_scroll_in_log_panel_moves_log() {
 
 #[test]
 fn tick_advances_spinner_and_clock() {
-    let mut state = AppState::placeholder("test task");
+    let mut state = test_state();
     let before = state.spinner_frame;
     state.tick("15:04:05", 10);
     assert_eq!(
@@ -256,7 +292,7 @@ fn tick_advances_spinner_and_clock() {
 
 #[test]
 fn scrolled_log_title_and_new_entries_indicator() {
-    let mut state = AppState::placeholder("test task");
+    let mut state = test_state();
     state.scroll_up(4);
     state.append_entry(LogEntry::new(LogTag::Info, "new event while scrolled"));
     assert_eq!(state.new_entries, 1);
@@ -305,7 +341,7 @@ fn session_start_and_end_banners_flow_through_tracer_channels() {
         })
         .unwrap();
 
-    let mut state = AppState::placeholder("test task");
+    let mut state = test_state();
     super::channels::drain_channels(&mut state, &channels);
     let messages: Vec<&str> = state.entries.iter().map(|e| e.message.as_str()).collect();
     assert!(
@@ -345,7 +381,7 @@ fn log_panel_tag_colors_match_theme() {
         (LogTag::Error, Color::Red),
     ];
     for (tag, expected) in cases {
-        let mut state = AppState::placeholder("test task");
+        let mut state = test_state();
         state.entries.clear();
         state.entries.push(LogEntry::new(tag, "message"));
         let buffer = render_state(&state, 100, 24);
@@ -369,7 +405,7 @@ fn t16_entity_channel_updates_progress() {
     use super::channels::{drain_channels, TuiChannels};
 
     let channels = TuiChannels::new();
-    let mut state = AppState::placeholder("t16 task");
+    let mut state = test_state();
     channels
         .state_sender
         .send(StateUpdate::Entity {

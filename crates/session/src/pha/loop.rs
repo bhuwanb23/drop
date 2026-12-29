@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
-use agent_core::trace::TraceEvent;
-use agent_core::types::{BudgetState, BudgetTracker, Phase};
+use agent_core::trace::{StateUpdate, TraceEvent};
+use agent_core::types::{BudgetState, BudgetTracker, NodeId, Phase};
 use rusqlite::Connection;
 use tools::ToolContext;
 
@@ -74,6 +74,7 @@ pub async fn run_session_seeded(
     let mut plan_dfpep: Option<String> = None;
     let mut checkpoint_phase: Option<Phase> = None;
     let mut prev_budget_state: Option<BudgetState> = None;
+    let mut budget_adopted = false;
 
     let finish = |state: &PhaseStateMachine, status: &str| {
         let _ = set_session_status(conn, &state.session_id, status);
@@ -227,6 +228,40 @@ pub async fn run_session_seeded(
         }
         let tokens_before = tracker_tokens(budget);
 
+        // Sub-phase 3.9: on the first EXECUTE iteration, adopt the
+        // plan token budget into the tracker (replacing the
+        // fresh-run u32::MAX placeholder; user-approved behavior
+        // change) and announce initial TDG progress.
+        if phase == Phase::Execute && !budget_adopted {
+            budget_adopted = true;
+            let plan_budget = state
+                .plan_state
+                .task_plan_full
+                .as_ref()
+                .map(|plan| plan.token_budget);
+            if let Some(plan_budget) = plan_budget {
+                if plan_budget > 0 {
+                    // Adopt only over the fresh-run u32::MAX
+                    // placeholder; an explicit/resumed tracker
+                    // budget (e.g. --budget-override) wins.
+                    match budget.lock() {
+                        Ok(mut tracker) => {
+                            if tracker.task_budget == u32::MAX {
+                                tracker.task_budget = plan_budget;
+                            }
+                        }
+                        Err(poisoned) => {
+                            let mut tracker = poisoned.into_inner();
+                            if tracker.task_budget == u32::MAX {
+                                tracker.task_budget = plan_budget;
+                            }
+                        }
+                    }
+                }
+            }
+            send_tdg_progress(state);
+        }
+
         // Step 4: per-turn assembly (sub-phase 3.2). Histories hold
         // within-phase turn messages only; the System message and
         // task context are rebuilt every turn by the assembler.
@@ -247,6 +282,16 @@ pub async fn run_session_seeded(
             );
         }
         prev_budget_state = Some(pin.state);
+        // Sub-phase 3.9: live token accounting (TUI gauge / CI sink).
+        let tracker_total = match budget.lock() {
+            Ok(tracker) => tracker.task_budget,
+            Err(poisoned) => poisoned.into_inner().task_budget,
+        };
+        state.tracer.send_state(StateUpdate::TokensConsumed {
+            used: tracker_tokens(budget),
+            total: tracker_total,
+            state: pin.state,
+        });
         let history = histories.entry(phase).or_default();
         let (mut assembled, _estimate) = assemble_with_conn(
             state,
@@ -379,6 +424,12 @@ pub async fn run_session_seeded(
             state.record_tokens(phase, tokens_after.saturating_sub(tokens_before));
         }
 
+        // Sub-phase 3.9: post-turn TDG progress (the completion
+        // detector ran inside the EXECUTE turn above).
+        if phase == Phase::Execute {
+            send_tdg_progress(state);
+        }
+
         if turn_failed {
             finish(state, "FAILED");
             return LoopResult::Failed;
@@ -409,4 +460,41 @@ pub async fn run_session_seeded(
         }
         // Step 9: loop.
     }
+}
+
+/// Sub-phase 3.9: publish TDG completed/current/remaining node
+/// names for the live TUI task panel. No-op without a plan.
+fn send_tdg_progress(state: &PhaseStateMachine) {
+    let Some(plan) = &state.plan_state.task_plan_full else {
+        return;
+    };
+    let exec = &state.execute_state;
+    let name_of = |id: &NodeId| -> String {
+        plan.nodes
+            .iter()
+            .find(|node| node.node_id == *id)
+            .map_or_else(|| id.0.to_string(), |node| node.entity_name.clone())
+    };
+    let completed_names: Vec<String> = plan
+        .topological_order
+        .iter()
+        .filter(|id| exec.completed_node_ids.contains(*id))
+        .map(&name_of)
+        .collect();
+    let (current, remaining_names) = match plan.topological_order.get(exec.current_node_index) {
+        Some(id) if !exec.completed_node_ids.contains(id) => {
+            let remaining = plan.topological_order[exec.current_node_index + 1..]
+                .iter()
+                .filter(|next| !exec.completed_node_ids.contains(*next))
+                .map(&name_of)
+                .collect();
+            (Some(name_of(id)), remaining)
+        }
+        _ => (None, Vec::new()),
+    };
+    state.tracer.send_state(StateUpdate::TdgProgress {
+        completed_names,
+        current,
+        remaining_names,
+    });
 }

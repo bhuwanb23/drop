@@ -1,5 +1,6 @@
 //! Event loop: 100ms polling, key/mouse/resize events, and ticks.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use agent_core::types::AgentError;
@@ -11,11 +12,11 @@ use ratatui::backend::Backend;
 use ratatui::layout::Rect;
 use ratatui::Terminal;
 
-use super::channels::{drain_channels, TuiChannels};
+use super::channels::{drain_channels, ControlMessage, TuiChannels};
 use super::layout;
 use super::render;
 use super::render::log_panel;
-use super::state::AppState;
+use super::state::{AppState, PopupState};
 
 pub const TICK_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -26,11 +27,15 @@ pub enum KeyOutcome {
     Interrupted,
 }
 
-/// Main loop. Runs until `q`, Ctrl+C, or an I/O error.
+/// Main loop. Runs until the worker signals completion via
+/// `worker_done`, or an I/O error. `q` / Ctrl+C set the shared
+/// cancel flag (the worker checkpoints + halts) but do not exit
+/// the loop early — rendering continues until the worker ends.
 pub fn run_loop<B: Backend>(
     terminal: &mut Terminal<B>,
     state: &mut AppState,
     channels: &TuiChannels,
+    worker_done: &AtomicBool,
 ) -> Result<(), AgentError> {
     let mut area = Rect::new(0, 0, 80, 24);
     let started = Instant::now();
@@ -46,19 +51,42 @@ pub fn run_loop<B: Backend>(
             })
             .map_err(io_error)?;
 
+        // Worker finished: one final drain + draw so the terminal
+        // frame includes SessionComplete, then exit.
+        if worker_done.load(Ordering::SeqCst) {
+            drain_channels(state, channels);
+            terminal
+                .draw(|frame| {
+                    render::draw(frame, state);
+                })
+                .map_err(io_error)?;
+            return Ok(());
+        }
+
         let timeout = TICK_INTERVAL.saturating_sub(last_tick.elapsed());
-        if event::poll(timeout).map_err(io_error)? {
+        let has_event = match event::poll(timeout) {
+            Ok(has) => has,
+            Err(err) => {
+                if worker_done.load(Ordering::SeqCst) {
+                    return Ok(());
+                }
+                return Err(io_error(err));
+            }
+        };
+        if has_event {
             let event = event::read().map_err(io_error)?;
             log::trace!("TUI event: {:?}", event);
             match event {
                 Event::Key(key) if is_actionable(key) => {
-                    match handle_key(state, key, visible_rows(area)) {
+                    match handle_key_with_control(
+                        state,
+                        key,
+                        visible_rows(area),
+                        &channels.control_sender,
+                    ) {
                         KeyOutcome::Continue => {}
-                        KeyOutcome::Quit => return Ok(()),
-                        KeyOutcome::Interrupted => {
-                            return Err(AgentError::Interrupted {
-                                checkpoint_exists: false,
-                            })
+                        KeyOutcome::Quit | KeyOutcome::Interrupted => {
+                            crate::signals::cancel_flag().store(true, Ordering::SeqCst);
                         }
                     }
                 }
@@ -96,10 +124,21 @@ pub fn visible_rows(area: Rect) -> usize {
         .saturating_sub(2) as usize
 }
 
-pub fn handle_key(state: &mut AppState, key: KeyEvent, visible: usize) -> KeyOutcome {
+pub fn handle_key_with_control(
+    state: &mut AppState,
+    key: KeyEvent,
+    visible: usize,
+    control: &std::sync::mpsc::Sender<ControlMessage>,
+) -> KeyOutcome {
     // Any key closes the help popup. The key is not handled by the main view.
     if state.show_help {
         state.show_help = false;
+        return KeyOutcome::Continue;
+    }
+
+    // An active popup consumes every key (sub-phase 3.9).
+    if state.popup.is_some() {
+        handle_popup_key(state, key, control);
         return KeyOutcome::Continue;
     }
 
@@ -153,6 +192,70 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent, visible: usize) -> KeyOut
             KeyOutcome::Continue
         }
         _ => KeyOutcome::Continue,
+    }
+}
+
+/// Route one key while a popup is active. Tier-2 confirmations
+/// take `y`/Enter (any other key denies); tier-3 takes typed
+/// input (`allow` + Enter confirms, Esc denies); informational
+/// popups dismiss on any key.
+fn handle_popup_key(
+    state: &mut AppState,
+    key: KeyEvent,
+    control: &std::sync::mpsc::Sender<ControlMessage>,
+) {
+    #[derive(PartialEq)]
+    enum Action {
+        Confirm,
+        Deny,
+        Dismiss,
+        Type(char),
+        Backspace,
+        None,
+    }
+    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    let action = match &state.popup {
+        Some(PopupState::ConfirmCommand { tier: 3, .. }) => match key.code {
+            KeyCode::Char('c') if ctrl => Action::Deny,
+            KeyCode::Char(c) if !ctrl => Action::Type(c),
+            KeyCode::Backspace => Action::Backspace,
+            KeyCode::Enter => {
+                if state.popup_input == "allow" {
+                    Action::Confirm
+                } else {
+                    Action::Deny
+                }
+            }
+            KeyCode::Esc => Action::Deny,
+            _ => Action::None,
+        },
+        Some(PopupState::ConfirmCommand { .. }) => match key.code {
+            KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => Action::Confirm,
+            _ => Action::Deny,
+        },
+        Some(_) => Action::Dismiss,
+        None => Action::None,
+    };
+    match action {
+        Action::Confirm => {
+            state.popup = None;
+            state.popup_input.clear();
+            let _ = control.send(ControlMessage::PopupConfirmed);
+        }
+        Action::Deny => {
+            state.popup = None;
+            state.popup_input.clear();
+            let _ = control.send(ControlMessage::PopupDenied);
+        }
+        Action::Dismiss => {
+            state.popup = None;
+            state.popup_input.clear();
+        }
+        Action::Type(c) => state.popup_input.push(c),
+        Action::Backspace => {
+            state.popup_input.pop();
+        }
+        Action::None => {}
     }
 }
 

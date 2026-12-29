@@ -7,7 +7,9 @@ use ratatui::widgets::{Paragraph, Sparkline};
 use ratatui::Frame;
 
 use crate::tui::render::info::section_block;
-use crate::tui::state::AppState;
+use agent_core::types::Phase;
+
+use crate::tui::state::{tier_for_phase, AppState};
 use crate::tui::theme;
 
 pub fn draw(frame: &mut Frame, area: Rect, state: &AppState, focused: bool) {
@@ -25,7 +27,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &AppState, focused: bool) {
     ];
     let tier_lines: Vec<Line> = tiers
         .iter()
-        .map(|(tier, model)| tier_line(*tier, model, state.active_tier))
+        .map(|(tier, model)| tier_line(*tier, model, tier_for_phase(state.current_phase)))
         .collect();
     let tier_rows = (inner.height as usize).min(tier_lines.len()) as u16;
     frame.render_widget(
@@ -48,18 +50,32 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &AppState, focused: bool) {
     if inner.height <= used + 1 {
         return;
     }
+    let avg = state.avg_tokens_per_turn();
+    let estimate = if matches!(state.current_phase, Phase::Execute | Phase::Verify) && avg > 0 {
+        format!("~{}", state.estimated_remaining_turns)
+    } else {
+        "—".to_string()
+    };
+    let semantic = match state.embedding_coverage {
+        Some((done, total)) => {
+            let pct = if total > 0 { done * 100 / total } else { 0 };
+            format!("Semantic: ⟳ {done}/{total} ({pct}%)")
+        }
+        None => format!(
+            "Semantic ({}): ✓ current",
+            theme::truncate_chars(&state.embedding_model, 12)
+        ),
+    };
     let stats = vec![
         Line::from(Span::styled(
-            format!(
-                "Tokens/turn: {} avg",
-                theme::thousands(state.tokens_per_turn)
-            ),
+            format!("Tokens/turn: {} avg", theme::thousands(avg)),
             Style::default().fg(Color::Gray),
         )),
         Line::from(Span::styled(
-            format!("Est. turns remaining: ~{}", state.estimated_remaining_turns),
+            format!("Est. turns remaining: {estimate}"),
             Style::default().fg(Color::Gray),
         )),
+        Line::from(Span::styled(semantic, Style::default().fg(Color::Gray))),
     ];
     let stats_area = Rect::new(
         inner.x,

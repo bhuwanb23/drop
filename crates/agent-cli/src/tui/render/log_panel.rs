@@ -8,6 +8,8 @@ use ratatui::Frame;
 
 use agent_core::trace::LogEntry;
 
+use std::time::Duration;
+
 use crate::tui::state::{AppState, PanelFocus};
 use crate::tui::theme;
 
@@ -17,7 +19,18 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &AppState) {
     let inner_height = area.height.saturating_sub(2) as usize;
     let start = total_lines.saturating_sub(inner_height.saturating_add(state.scroll_offset));
     let end = start.saturating_add(inner_height).min(total_lines);
-    let visible: Vec<Line> = all_lines[start..end].to_vec();
+    let mut visible: Vec<Line> = all_lines[start..end].to_vec();
+    // Highlight the newest line briefly after an append (3.9).
+    let fresh = state
+        .last_append_at
+        .is_some_and(|t| t.elapsed() < Duration::from_millis(100));
+    if fresh && state.auto_follow {
+        if let Some(last) = visible.last_mut() {
+            for span in &mut last.spans {
+                span.style = span.style.bg(theme::SELECTED_BG);
+            }
+        }
+    }
 
     let focused = state.focus == PanelFocus::Log;
     let mut title = " Session Log ".to_string();

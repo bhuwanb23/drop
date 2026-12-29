@@ -1,12 +1,17 @@
 //! Application state for the TUI.
 //!
-//! Every field is visible on screen or drives something visible. The skeleton
-//! fills the state with static placeholder values. Phase 3 will replace only
-//! the values, not the structure.
+//! Every field is visible on screen or drives something visible.
+//! Sub-phase 3.9: values arrive live from the session worker via
+//! `StateUpdate`s (see `channels`); `AppState::new` zeroes the
+//! meters and `seed_from_resumed` restores checkpoint counters.
 
-use agent_core::trace::{LogEntry, LogTag};
-use agent_core::types::{BudgetState, Phase, TaskComplexity};
-use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
+use std::collections::VecDeque;
+use std::time::Instant;
+
+use agent_core::trace::LogEntry;
+use agent_core::types::{BudgetState, BudgetTracker, Phase, SessionStatus, TaskComplexity};
+
+pub use super::state_types::{tier_for_phase, PopupState, TdgProgressState, TierModels};
 
 pub const SPINNER_FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
@@ -27,6 +32,10 @@ pub struct PhaseSlot {
     pub turn_current: u32,
     /// Maximum turns for the active phase.
     pub turn_max: u32,
+    /// Entered-at instant for duration display (live data, 3.9).
+    pub entered_at: Option<Instant>,
+    /// Wall seconds spent in this phase (stamped on completion).
+    pub duration_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,13 +51,6 @@ impl PanelFocus {
             PanelFocus::Info => PanelFocus::Log,
         }
     }
-}
-
-#[derive(Debug, Clone)]
-pub struct TierModels {
-    pub tier1: String,
-    pub tier2: String,
-    pub tier3: String,
 }
 
 #[derive(Debug, Clone)]
@@ -80,7 +82,6 @@ pub struct AppState {
 
     pub current_model: String,
     pub tier_models: TierModels,
-    pub active_tier: u8,
 
     pub entries: Vec<LogEntry>,
     /// Scroll offset in lines from the bottom. 0 means auto-follow.
@@ -97,6 +98,28 @@ pub struct AppState {
     pub tokens_per_turn: u64,
     pub estimated_remaining_turns: u32,
 
+    // Live-data fields (sub-phase 3.9).
+    pub model_call_in_progress: bool,
+    /// Set when a tool call ends in failure; red flash ~300ms.
+    pub tool_fail_flash: Option<Instant>,
+    pub embedding_model: String,
+    /// `(embedded, total)` while the population pass runs.
+    pub embedding_coverage: Option<(u32, u32)>,
+    pub indexing_active: bool,
+    pub tdg_progress: Option<TdgProgressState>,
+    pub is_resumed: bool,
+    pub popup: Option<PopupState>,
+    /// Tier-3 typed-confirmation input buffer.
+    pub popup_input: String,
+    pub session_complete: Option<SessionStatus>,
+    /// Per-turn token deltas (last 5) for averages/estimates.
+    pub tokens_per_turn_history: VecDeque<u64>,
+    /// Token snapshot at the last observed turn increment.
+    pub tokens_at_last_turn: u64,
+    pub last_append_at: Option<Instant>,
+    /// `(completed_phase, instant)` flash on phase transition.
+    pub phase_transition_flash: Option<(Phase, Instant)>,
+
     pub task: String,
     pub community: String,
     pub community_number: u32,
@@ -112,88 +135,177 @@ pub struct AppState {
 
 impl AppState {
     /// Static placeholder state for the skeleton. `task` comes from the CLI.
-    pub fn placeholder(task: impl Into<String>) -> Self {
-        let task = task.into();
-        let task = if task.trim().is_empty() {
-            "Fix authentication token expiry to use UTC timestamps instead of local time"
-                .to_string()
-        } else {
-            task
-        };
-
-        Self {
-            session_id: "a3f8c2b1".to_string(),
-            branch: "agent/fix-auth-token".to_string(),
-            current_phase: Phase::Execute,
-            phase_slots: [
-                PhaseSlot {
-                    phase: Phase::Orient,
-                    status: StepStatus::Completed,
-                    turns_used: Some(5),
-                    turn_current: 0,
-                    turn_max: 0,
-                },
-                PhaseSlot {
-                    phase: Phase::Plan,
-                    status: StepStatus::Completed,
-                    turns_used: Some(3),
-                    turn_current: 0,
-                    turn_max: 0,
-                },
-                PhaseSlot {
-                    phase: Phase::Execute,
-                    status: StepStatus::Active,
-                    turns_used: None,
-                    turn_current: 7,
-                    turn_max: 15,
-                },
-                PhaseSlot {
-                    phase: Phase::Verify,
-                    status: StepStatus::Pending,
-                    turns_used: None,
-                    turn_current: 0,
-                    turn_max: 0,
-                },
-            ],
-            turn_current: 7,
-            turn_max: 15,
-            total_turns: 12,
-            tokens_used: 18_500,
-            token_budget: 35_000,
-            budget_state: BudgetState::Nominal,
-            current_entity: "auth::token::validate".to_string(),
-            tdg_done: 3,
-            tdg_total: 8,
-            current_model: "qwen2.5-coder:14b".to_string(),
-            tier_models: TierModels {
-                tier1: "qwen2.5-coder:3b".to_string(),
-                tier2: "qwen2.5-coder:14b".to_string(),
-                tier3: "qwen2.5-coder:32b".to_string(),
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        task: impl Into<String>,
+        session_id: Option<String>,
+        branch: String,
+        tier_models: TierModels,
+        embedding_model: String,
+        token_budget: u64,
+        phase_maxes: [u8; 4],
+        is_resumed: bool,
+    ) -> Self {
+        let slot = |phase: Phase, status: StepStatus, max: u8| PhaseSlot {
+            phase,
+            status,
+            turns_used: None,
+            turn_current: 0,
+            turn_max: u32::from(max),
+            entered_at: if status == StepStatus::Active {
+                Some(Instant::now())
+            } else {
+                None
             },
-            active_tier: 2,
-            entries: placeholder_entries(),
+            duration_secs: None,
+        };
+        let current_model = tier_models.tier1.clone();
+        Self {
+            session_id: session_id.unwrap_or_default(),
+            branch,
+            current_phase: Phase::Orient,
+            phase_slots: [
+                slot(Phase::Orient, StepStatus::Active, phase_maxes[0]),
+                slot(Phase::Plan, StepStatus::Pending, phase_maxes[1]),
+                slot(Phase::Execute, StepStatus::Pending, phase_maxes[2]),
+                slot(Phase::Verify, StepStatus::Pending, phase_maxes[3]),
+            ],
+            turn_current: 0,
+            turn_max: u32::from(phase_maxes[0]),
+            total_turns: 0,
+            tokens_used: 0,
+            token_budget,
+            budget_state: BudgetState::Nominal,
+            current_entity: String::new(),
+            tdg_done: 0,
+            tdg_total: 0,
+            current_model,
+            tier_models,
+            entries: Vec::new(),
             scroll_offset: 0,
             auto_follow: true,
             new_entries: 0,
             verbose: false,
             selected_entry: None,
-            active_tool: Some("run_tests".to_string()),
-            pevg: 0.72,
-            pevg_history: vec![45, 52, 61, 68, 70, 65, 72, 72, 71, 72],
-            tokens_per_turn: 2_642,
-            estimated_remaining_turns: 4,
-            task,
-            community: "auth-layer".to_string(),
-            community_number: 2,
-            complexity: TaskComplexity::Moderate,
+            active_tool: None,
+            pevg: 0.0,
+            pevg_history: Vec::new(),
+            tokens_per_turn: 0,
+            estimated_remaining_turns: 0,
+            model_call_in_progress: false,
+            tool_fail_flash: None,
+            embedding_model,
+            embedding_coverage: None,
+            indexing_active: false,
+            tdg_progress: None,
+            is_resumed,
+            popup: None,
+            popup_input: String::new(),
+            session_complete: None,
+            tokens_per_turn_history: VecDeque::new(),
+            tokens_at_last_turn: 0,
+            last_append_at: None,
+            phase_transition_flash: None,
+            task: task.into(),
+            community: String::new(),
+            community_number: 0,
+            complexity: TaskComplexity::Simple,
             error: None,
             show_help: false,
             focus: PanelFocus::Log,
-            spinner_frame: 3,
+            spinner_frame: 0,
             clock: ClockState {
-                time: "14:32:07".to_string(),
-                elapsed_secs: 3 * 60 + 42,
+                time: String::new(),
+                elapsed_secs: 0,
             },
+        }
+    }
+
+    /// Seed display state from a resumed session's restored
+    /// machine (sub-phase 3.9): prior phases completed with
+    /// their turn counts, current counters/tokens/TDG filled.
+    pub fn seed_from_resumed(
+        &mut self,
+        state: &session::pha::PhaseStateMachine,
+        budget: &BudgetTracker,
+    ) {
+        self.is_resumed = true;
+        self.current_phase = state.current_phase;
+        let rank = super::channels::phase_rank(state.current_phase);
+        for slot in &mut self.phase_slots {
+            slot.turn_max = u32::from(state.phase_limits.max_for(slot.phase));
+            slot.turn_current = u32::from(state.turn_counters.turns_for(slot.phase));
+            let slot_rank = super::channels::phase_rank(slot.phase);
+            slot.status = if slot.phase == state.current_phase {
+                StepStatus::Active
+            } else if slot_rank < rank {
+                StepStatus::Completed
+            } else {
+                StepStatus::Pending
+            };
+            if slot.status == StepStatus::Completed {
+                slot.turns_used = Some(slot.turn_current);
+            }
+            if slot.status == StepStatus::Active && slot.entered_at.is_none() {
+                slot.entered_at = Some(Instant::now());
+            }
+        }
+        self.turn_current = u32::from(state.turn_counters.turns_for(state.current_phase));
+        self.turn_max = u32::from(state.phase_limits.max_for(state.current_phase));
+        self.total_turns = state.turn_counters.total();
+        self.tokens_used = u64::from(budget.tokens_used);
+        self.token_budget = u64::from(budget.task_budget);
+        self.budget_state = budget.current_state;
+        self.tokens_at_last_turn = self.tokens_used;
+        if let Some(plan) = &state.plan_state.task_plan_full {
+            let name_of = |id: agent_core::types::NodeId| {
+                plan.nodes
+                    .iter()
+                    .find(|n| n.node_id == id)
+                    .map_or_else(String::new, |n| n.qualified_name.clone())
+            };
+            let completed_names: Vec<String> = plan
+                .topological_order
+                .iter()
+                .filter(|id| state.execute_state.completed_node_ids.contains(id))
+                .map(|id| name_of(*id))
+                .collect();
+            let current = plan
+                .topological_order
+                .get(state.execute_state.current_node_index)
+                .map(|id| name_of(*id));
+            let remaining_names: Vec<String> = plan
+                .topological_order
+                .iter()
+                .enumerate()
+                .filter(|(pos, id)| {
+                    *pos > state.execute_state.current_node_index
+                        && !state.execute_state.completed_node_ids.contains(id)
+                })
+                .map(|(_, id)| name_of(*id))
+                .collect();
+            self.tdg_done = u32::try_from(completed_names.len()).unwrap_or(u32::MAX);
+            self.tdg_total = u32::try_from(plan.topological_order.len()).unwrap_or(u32::MAX);
+            if let Some(current_name) = &current {
+                self.current_entity = current_name.clone();
+            }
+            self.tdg_progress = Some(TdgProgressState {
+                total_nodes: plan.topological_order.len(),
+                completed_nodes: completed_names.len(),
+                completed_node_names: completed_names,
+                current_node_name: current.unwrap_or_default(),
+                remaining_node_names: remaining_names,
+            });
+        }
+    }
+
+    /// Average tokens per turn over the last 5 recorded turns.
+    pub fn avg_tokens_per_turn(&self) -> u64 {
+        if self.tokens_per_turn_history.is_empty() {
+            0
+        } else {
+            self.tokens_per_turn_history.iter().sum::<u64>()
+                / self.tokens_per_turn_history.len() as u64
         }
     }
 
@@ -259,7 +371,13 @@ impl AppState {
         if !self.auto_follow || self.scroll_offset > 0 {
             self.new_entries += 1;
         }
+        self.last_append_at = Some(Instant::now());
         self.entries.push(entry);
+        // Cap the log at 1,000 entries (evict oldest).
+        if self.entries.len() > 1000 {
+            let excess = self.entries.len() - 1000;
+            self.entries.drain(0..excess);
+        }
     }
 
     pub fn toggle_verbose(&mut self) {
@@ -273,93 +391,4 @@ impl AppState {
     pub fn cycle_focus(&mut self) {
         self.focus = self.focus.next();
     }
-}
-
-fn placeholder_time(hms: &str) -> DateTime<Utc> {
-    let time = NaiveTime::parse_from_str(hms, "%H:%M:%S").unwrap_or(NaiveTime::MIN);
-    let date = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap_or(NaiveDate::MIN);
-    DateTime::<Utc>::from_naive_utc_and_offset(date.and_time(time), Utc)
-}
-
-fn pe(hms: &str, tag: LogTag, message: &str) -> LogEntry {
-    LogEntry::new(tag, message).with_timestamp(placeholder_time(hms))
-}
-
-fn placeholder_entries() -> Vec<LogEntry> {
-    use LogTag::*;
-    vec![
-        pe(
-            "14:31:00",
-            Phase,
-            "ORIENT complete — TaskPlan produced (8 entities identified)",
-        ),
-        pe(
-            "14:31:00",
-            Phase,
-            "PLAN starting — Tier-2 model: qwen2.5-coder:14b",
-        ),
-        pe("14:31:02", Tool, "get_entity auth::token::validate")
-            .with_full_content("params: entity=auth::token::validate, include_body=false"),
-        pe(
-            "14:31:02",
-            Result,
-            "Entity retrieved: fn validate(token: &str) -> Result<Claims>",
-        ),
-        pe("14:31:03", Tool, "get_callers auth::token::validate")
-            .with_full_content("params: entity=auth::token::validate, limit=20"),
-        pe(
-            "14:31:03",
-            Result,
-            "3 callers found: api::auth_middleware, api::refresh, tests::test_token",
-        ),
-        pe(
-            "14:31:05",
-            Phase,
-            "PLAN complete — TDG: 8 nodes, 3 parallel groups, Moderate complexity",
-        ),
-        pe(
-            "14:31:05",
-            Phase,
-            "EXECUTE starting — budget: 35,000 tokens, max 15 turns",
-        ),
-        pe("14:31:06", Tool, "get_entity auth::token::validate (body)")
-            .with_full_content("params: entity=auth::token::validate, include_body=true"),
-        pe("14:31:07", Tool, "edit_file src/auth/token.rs")
-            .with_full_content("params: path=src/auth/token.rs, stage=apply_edit"),
-        pe("14:31:08", Eil, "Stage 2: exact match applied"),
-        pe(
-            "14:31:08",
-            Eil,
-            "Stage 3: rustfmt applied to modified lines",
-        ),
-        pe("14:31:08", Eil, "Stage 4: no placeholder code detected"),
-        pe("14:31:08", Result, "edit_file success — 23 lines changed"),
-        pe(
-            "14:31:09",
-            Tool,
-            "run_tests auth::tests::test_token_validate",
-        )
-        .with_full_content("params: filter=auth::tests::test_token_validate"),
-        pe(
-            "14:31:12",
-            Bard,
-            "test_token_validate: PASS (was PASS in baseline)",
-        ),
-        pe(
-            "14:31:12",
-            Bard,
-            "test_refresh_token: PASS (was PASS in baseline)",
-        ),
-        pe("14:31:12", Result, "run_tests: 2/2 PASS, 0 NEW_FAILURE"),
-        pe(
-            "14:31:12",
-            Sim,
-            "Layer 6: CHECKPOINT — solution looks correct, saving",
-        ),
-        pe(
-            "14:31:13",
-            Info,
-            "PEVG: 0.72 — progress healthy, continuing to next node",
-        ),
-    ]
 }

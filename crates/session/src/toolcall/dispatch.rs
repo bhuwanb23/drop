@@ -296,6 +296,13 @@ impl Dispatcher {
         &self.registry
     }
 
+    /// Replace the confirmation policy (sub-phase 3.9: the TUI
+    /// popup policy in interactive mode).
+    pub fn with_confirmation_policy(mut self, policy: Arc<dyn ConfirmationPolicy>) -> Self {
+        self.policy = policy;
+        self
+    }
+
     /// Route one parsed tool call. Always emits both trace events;
     /// never panics on model-supplied input.
     pub fn dispatch(

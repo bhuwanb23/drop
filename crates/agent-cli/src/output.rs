@@ -111,3 +111,66 @@ impl Output {
         Ok(line.trim().to_string())
     }
 }
+
+/// One-line CI/piped progress line for a live state update
+/// (sub-phase 3.9). `None` for updates with no useful one-liner.
+pub fn ci_state_line(update: &agent_core::trace::StateUpdate) -> Option<String> {
+    use agent_core::trace::StateUpdate;
+    match update {
+        StateUpdate::PhaseChanged(phase) => Some(format!("agent: phase → {phase}")),
+        StateUpdate::Turns {
+            current,
+            max,
+            total,
+        } => Some(format!("agent: turn {current}/{max} (total: {total})")),
+        StateUpdate::TokensConsumed { used, total, state }
+        | StateUpdate::BudgetUpdated { used, total, state } => {
+            let pct = if *total > 0 {
+                f64::from(*used) * 100.0 / f64::from(*total)
+            } else {
+                0.0
+            };
+            Some(format!("agent: tokens {used}/{total} ({pct:.1}%) {state}"))
+        }
+        StateUpdate::ToolStarted(name) => Some(format!("agent: tool → {name}")),
+        StateUpdate::Entity { name, done, total } if *done > 0 => {
+            Some(format!("agent: node complete — {name} ({done}/{total})"))
+        }
+        StateUpdate::TdgProgress {
+            completed_names,
+            current: None,
+            ..
+        } => completed_names
+            .last()
+            .map(|name| format!("agent: node complete — {name}")),
+        StateUpdate::SessionComplete {
+            status,
+            nodes_completed,
+            nodes_total,
+        } => Some(format!(
+            "agent: session {status} ({nodes_completed}/{nodes_total} nodes)"
+        )),
+        _ => None,
+    }
+}
+
+/// Install the CI state sink on a tracer (sub-phase 3.9):
+/// prints `ci_state_line` output to stdout as updates arrive.
+/// Consecutive identical node-complete lines (the TDG producer
+/// fires per EXECUTE turn) are printed once.
+pub fn install_ci_state_sink(tracer: &agent_core::trace::Tracer) {
+    let last_node_line = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    tracer.set_state_sink(std::sync::Arc::new(move |update| {
+        let Some(line) = ci_state_line(update) else {
+            return;
+        };
+        if matches!(update, agent_core::trace::StateUpdate::TdgProgress { .. }) {
+            let mut last = last_node_line.lock().unwrap_or_else(|p| p.into_inner());
+            if *last == line {
+                return;
+            }
+            *last = line.clone();
+        }
+        println!("{line}");
+    }));
+}
