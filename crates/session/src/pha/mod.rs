@@ -20,8 +20,11 @@ use crate::toolcall::Dispatcher;
 
 pub mod accumulate;
 pub mod context;
+pub mod detect;
+pub mod execute;
 pub mod extract;
 pub mod heuristic;
+pub mod hints;
 pub mod r#loop;
 pub mod orient;
 pub mod plan;

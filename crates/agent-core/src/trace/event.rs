@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::types::{
     BudgetState, CircuitTripState, CompletionVerdict, EosbRerunResult, EosbTriggerType,
     EsceConfidence, EsceLayer, ExtractionStrategy, FailureClass, GdesFinding,
-    ImpossibilityDeclaration, Phase, SessionStatus, Severity, TaskComplexity, TaskPlan,
+    ImpossibilityDeclaration, NodeId, Phase, SessionStatus, Severity, TaskComplexity, TaskPlan,
     TaskPlanFull, TestStatus, TigFinding, TigOverallVerdict,
 };
 
@@ -271,6 +271,50 @@ pub enum TraceEvent {
         total_tokens: u32,
         plan_quality_score: f32,
     },
+    /// EXECUTE turn starting on a TDG node (3.6).
+    ExecuteTurnStarted {
+        turn_number: u8,
+        node_index: u32,
+        node_qualified_name: String,
+        completed_nodes_count: u32,
+        nodes_total: u32,
+        budget_state: BudgetState,
+    },
+    /// Completion detector fired for a TDG node (3.6).
+    NodeCompletionDetected {
+        node_id: NodeId,
+        node_qualified_name: String,
+        detection_criterion: Vec<String>,
+        turn_number: u8,
+        tests_passed: u32,
+        completed_nodes_count: u32,
+        nodes_total: u32,
+    },
+    /// Progression advanced to the next TDG node (3.6).
+    NodeAdvanced {
+        from_node_id: NodeId,
+        to_node_id: NodeId,
+        remaining_nodes: u32,
+    },
+    /// EXECUTE checkpoint persisted (3.6).
+    Checkpoint {
+        checkpoint_number: u32,
+        description: String,
+        completed_nodes: Vec<String>,
+        last_commit: Option<String>,
+    },
+    /// EXECUTE phase ended (3.6). `transition_reason` carries the
+    /// session-side `TransitionReason` debug name (that enum lives
+    /// in the session crate; the trace layer stays agent-core only).
+    ExecuteComplete {
+        transition_reason: String,
+        nodes_completed: u32,
+        nodes_total: u32,
+        edited_files: Vec<String>,
+        commits: Vec<String>,
+        total_turns: u8,
+        total_tokens: u32,
+    },
     CompactionRan {
         trigger_reason: CompactionTrigger,
         tokens_before: u32,
@@ -436,6 +480,11 @@ impl TraceEvent {
             TraceEvent::PlanBValidationResult { .. } => "PlanBValidationResult",
             TraceEvent::PlanCStructuredOutputResult { .. } => "PlanCStructuredOutputResult",
             TraceEvent::PlanComplete { .. } => "PlanComplete",
+            TraceEvent::ExecuteTurnStarted { .. } => "ExecuteTurnStarted",
+            TraceEvent::NodeCompletionDetected { .. } => "NodeCompletionDetected",
+            TraceEvent::NodeAdvanced { .. } => "NodeAdvanced",
+            TraceEvent::Checkpoint { .. } => "Checkpoint",
+            TraceEvent::ExecuteComplete { .. } => "ExecuteComplete",
             TraceEvent::CompactionRan { .. } => "CompactionRan",
             TraceEvent::CheckpointSaved { .. } => "CheckpointSaved",
             TraceEvent::ImpossibilityDeclared { .. } => "ImpossibilityDeclared",

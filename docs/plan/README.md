@@ -72,6 +72,7 @@ Detailed guides and status for each sub-phase live under `subphases/<phase-folde
 | 3.3 | `subphases/03-core-harness/3.3-tool-dispatch-registry.md` | Done |
 | 3.4 | `subphases/03-core-harness/3.4-orient-phase.md` | Done |
 | 3.5 | `subphases/03-core-harness/3.5-plan-phase.md` | Done |
+| 3.6 | `subphases/03-core-harness/3.6-execute-phase.md` | Done |
 
 ## Milestones
 

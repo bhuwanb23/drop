@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use agent_core::types::AgentError;
+use agent_core::types::{AgentError, TestOutcome, TestRunResult};
 use knowledge::dfpep::{dfpep_walk, DFPEPConfig};
 use rusqlite::Connection;
 
@@ -116,6 +116,172 @@ pub fn scan_new_messages(messages: &[ChatMessage]) -> HistoryScan {
             {
                 scan.tests_passed = true;
             }
+        }
+    }
+    scan
+}
+
+/// One `edit_file`/`create_file` call paired with its result.
+#[derive(Debug, Clone, Default)]
+pub struct EditCapture {
+    pub path: String,
+    pub success: bool,
+    pub stage: Option<String>,
+    pub message: String,
+}
+
+/// Tool-output accumulation for one EXECUTE turn (3.6): calls paired
+/// with their results in appended order.
+#[derive(Debug, Default)]
+pub struct ExecuteScan {
+    pub edits: Vec<EditCapture>,
+    pub test_results: Vec<TestRunResult>,
+    pub commits: Vec<String>,
+    pub task_complete_attempted: bool,
+    pub task_complete_rejection: Option<Vec<String>>,
+}
+
+fn find_key<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a serde_json::Value> {
+    match value {
+        serde_json::Value::Object(map) => {
+            if let Some(found) = map.get(key) {
+                return Some(found);
+            }
+            map.values().find_map(|v| find_key(v, key))
+        }
+        serde_json::Value::Array(items) => items.iter().find_map(|v| find_key(v, key)),
+        _ => None,
+    }
+}
+
+fn str_field<'a>(value: &'a serde_json::Value, keys: &[&str]) -> Option<&'a str> {
+    keys.iter()
+        .find_map(|k| find_key(value, k).and_then(serde_json::Value::as_str))
+}
+
+/// Scan one EXECUTE turn's new messages, pairing each tool result
+/// with its originating call in order.
+pub fn scan_execute_messages(messages: &[ChatMessage]) -> ExecuteScan {
+    use serde_json::Value;
+    let mut scan = ExecuteScan::default();
+    let mut pending: std::collections::VecDeque<(String, Value)> =
+        std::collections::VecDeque::new();
+    for message in messages {
+        for call in &message.tool_calls {
+            pending.push_back((call.tool_name.clone(), call.arguments.clone()));
+        }
+        if message.role != Role::Tool {
+            continue;
+        }
+        let Some((tool, args)) = pending.pop_front() else {
+            continue;
+        };
+        let Ok(output) = serde_json::from_str::<Value>(&message.content) else {
+            continue;
+        };
+        match tool.as_str() {
+            "edit_file" | "create_file" => {
+                let path = args
+                    .get("file_path")
+                    .or_else(|| args.get("path"))
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let success = matches!(find_key(&output, "success"), Some(Value::Bool(true)));
+                scan.edits.push(EditCapture {
+                    path,
+                    success,
+                    stage: str_field(&output, &["applied_stage"]).map(str::to_string),
+                    message: str_field(&output, &["message", "error"])
+                        .unwrap_or_default()
+                        .to_string(),
+                });
+            }
+            "run_tests" => {
+                let mut targets = Vec::new();
+                if let Some(arr) = args.get("targets").and_then(Value::as_array) {
+                    targets = arr
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(ToString::to_string)
+                        .collect();
+                }
+                let count_of = |k: &str| {
+                    find_key(&output, k)
+                        .and_then(Value::as_u64)
+                        .map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX))
+                };
+                let mut results = Vec::new();
+                if let Some(arr) = find_key(&output, "results").and_then(Value::as_array) {
+                    for item in arr {
+                        let name = str_field(item, &["name", "test", "test_name"])
+                            .unwrap_or_default()
+                            .to_string();
+                        let passed =
+                            if let Some(p) = find_key(item, "passed").and_then(Value::as_bool) {
+                                p
+                            } else {
+                                matches!(
+                                    str_field(item, &["status"])
+                                        .map(str::to_ascii_lowercase)
+                                        .as_deref(),
+                                    Some("passed" | "pass" | "ok")
+                                )
+                            };
+                        let detail = str_field(item, &["detail", "message", "output", "error"])
+                            .unwrap_or_default()
+                            .to_string();
+                        results.push(TestOutcome {
+                            name,
+                            passed,
+                            detail,
+                        });
+                    }
+                }
+                scan.test_results.push(TestRunResult {
+                    targets,
+                    pass_count: count_of("pass_count"),
+                    fail_count: count_of("fail_count"),
+                    skip_count: count_of("skip_count"),
+                    results,
+                    captured_turn: 0,
+                });
+            }
+            "git_commit" => {
+                if let Some(hash) = str_field(&output, &["commit_hash"]) {
+                    scan.commits.push(hash.to_string());
+                }
+            }
+            "task_complete" => {
+                scan.task_complete_attempted = true;
+                let accepted = matches!(find_key(&output, "accepted"), Some(Value::Bool(true)));
+                if !accepted {
+                    let mut criteria: Vec<String> = find_key(&output, "missing_criteria")
+                        .and_then(Value::as_array)
+                        .map_or_else(Vec::new, |a| {
+                            a.iter()
+                                .filter_map(Value::as_str)
+                                .map(str::to_string)
+                                .collect()
+                        });
+                    if criteria.is_empty() {
+                        // Dispatcher gate rejection shape (inject.rs).
+                        criteria = find_key(&output, "unmet_criteria")
+                            .and_then(Value::as_array)
+                            .map_or_else(Vec::new, |a| {
+                                a.iter()
+                                    .filter_map(|item| {
+                                        find_key(item, "criterion")
+                                            .and_then(Value::as_str)
+                                            .map(str::to_string)
+                                    })
+                                    .collect()
+                            });
+                    }
+                    scan.task_complete_rejection = Some(criteria);
+                }
+            }
+            _ => {}
         }
     }
     scan

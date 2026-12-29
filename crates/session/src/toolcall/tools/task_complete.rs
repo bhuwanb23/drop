@@ -42,6 +42,29 @@ pub(crate) fn missing_criteria(conn: &Connection, session_id: &SessionId) -> Vec
     if !tests_pass {
         missing.push("TESTS_PASS");
     }
+    let completed_nodes: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM action_trace \
+             WHERE session_id = ?1 AND action_type = 'NODE_COMPLETION_DETECTED'",
+            rusqlite::params![session_id.to_string()],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    let nodes_json: Option<String> = conn
+        .query_row(
+            "SELECT nodes FROM task_plans WHERE session_id = ?1 ORDER BY rowid DESC LIMIT 1",
+            rusqlite::params![session_id.to_string()],
+            |row| row.get(0),
+        )
+        .unwrap_or(None);
+    let total_nodes = nodes_json
+        .as_deref()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+        .and_then(|v| v.as_array().map(Vec::len))
+        .unwrap_or(0);
+    if total_nodes > 0 && completed_nodes < i64::try_from(total_nodes).unwrap_or(i64::MAX) {
+        missing.push("ALL_NODES_COMPLETE");
+    }
     missing
 }
 

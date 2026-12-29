@@ -45,7 +45,7 @@ pub use plan_output::{
 pub use planning::{
     Constraint, ConstraintCategory, ConstraintDocument, ConstraintRef, ConstraintViolation,
     ExtractionStrategy, RiskFlag, RiskFlagType, TDGEdge, TDGNode, TaskPlan, TaskPlanFull,
-    ValidationResult,
+    TestOutcome, TestRunResult, ValidationResult,
 };
 pub use primitives::{
     BudgetState, ChangeType, EdgeType, EntityType, EsceLayer, FailureClass, Language, Phase,

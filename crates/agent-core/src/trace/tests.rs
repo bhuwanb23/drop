@@ -253,3 +253,37 @@ fn pevg_matches_hand_calculation() {
     assert_eq!(result.tokens_used, 10_000);
     assert!((pevg_formula(4, 5, 10_000, 20_000, 8) - expected).abs() < 1e-4);
 }
+
+/// Sub-phase 3.6 T16 (format half): NodeCompletionDetected renders
+/// the checkmark log line for the TUI/trace log.
+#[test]
+fn t16_node_completion_format_line() {
+    use crate::trace::format::format_log;
+    use crate::types::NodeId;
+
+    let event = TraceEvent::NodeCompletionDetected {
+        node_id: NodeId(0),
+        node_qualified_name: "crate::module0::alpha".to_string(),
+        detection_criterion: vec!["ENTITY_EDITED".to_string(), "TESTS_PASS".to_string()],
+        turn_number: 3,
+        tests_passed: 1,
+        completed_nodes_count: 1,
+        nodes_total: 2,
+    };
+    let formatted = format_log(&event);
+    assert!(
+        formatted.message.contains("\u{2713} Node complete"),
+        "checkmark line: {}",
+        formatted.message
+    );
+    assert!(formatted.message.contains("crate::module0::alpha"));
+    assert!(
+        formatted.message.contains("1 tests passing"),
+        "{}",
+        formatted.message
+    );
+    assert!(
+        !formatted.verbose_only,
+        "node completions always show in the log"
+    );
+}

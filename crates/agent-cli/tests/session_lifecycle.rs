@@ -149,7 +149,7 @@ fn chat_response(index: usize) -> String {
         2 => vec![
             tool_chunk(
                 "edit_file",
-                json!({"file_path": "src/module0.rs", "old_text": "a", "new_text": "b"}),
+                json!({"path": "src/module0.rs", "old_text": "a", "new_text": "b"}),
             ),
             finish_line(),
         ],
@@ -157,10 +157,11 @@ fn chat_response(index: usize) -> String {
             tool_chunk("run_tests", json!({"scope": "file"})),
             finish_line(),
         ],
-        4 => vec![
-            tool_chunk("task_complete", json!({"summary": "done"})),
-            finish_line(),
-        ],
+        // Sub-phase 3.6: the EXECUTE turn ends with text; the
+        // detector completes the node post-turn and transitions to
+        // VERIFY, where the scripted task_complete (index 5) is the
+        // accepting one.
+        4 => vec![text_chunk("edit and tests done"), finish_line()],
         5 => vec![
             tool_chunk("task_complete", json!({"summary": "verified"})),
             finish_line(),
@@ -256,6 +257,10 @@ fn session_lifecycle_trace_has_start_and_end_rows() {
 fn session_list_shows_two_runs_newest_first() {
     let root = temp_project("list");
     for task in ["first task", "second task"] {
+        // Sub-phase 3.6: the scripted edit (a -> b) must apply on
+        // every run for the detector to complete the node, so reset
+        // the fixture file between runs.
+        fs::write(root.join("src/module0.rs"), "a\n").expect("reset fixture file");
         let out = run_agent(&root, &["run", task]);
         assert!(
             out.status.success(),

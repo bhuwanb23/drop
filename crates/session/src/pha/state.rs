@@ -3,15 +3,15 @@
 //! persistence lives in `transitions.rs`, request assembly in
 //! `context.rs`, execution in `runners.rs`/`loop.rs`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use agent_core::config::PhasesConfig;
 use agent_core::trace::Tracer;
 use agent_core::types::{
-    ConstraintDocument, Phase, SessionId, TaskPlan, TaskPlanFull, ValidatedEditPlan,
-    ValidationResult,
+    ConstraintDocument, NodeId, Phase, SessionId, TaskPlan, TaskPlanFull, TestRunResult,
+    ValidatedEditPlan, ValidationResult,
 };
 use chrono::{DateTime, Utc};
 
@@ -210,12 +210,38 @@ pub struct PlanPhaseState {
 pub struct ExecutePhaseState {
     /// Index into `topological_order` currently being worked.
     pub current_node_index: usize,
-    /// Nodes marked done so far.
-    pub completed_nodes: usize,
+    /// Nodes the completion detector has confirmed (3.6).
+    pub completed_node_ids: HashSet<NodeId>,
+    /// Turns spent per node (stuck-node signal).
+    pub node_attempts: HashMap<NodeId, u8>,
+    /// Latest `run_tests` result attributed per node (3.6).
+    pub last_test_results: HashMap<NodeId, TestRunResult>,
+    /// Nodes whose latest test run postdates their last edit
+    /// (detector mid-chain guard, 3.6).
+    pub test_after_edit: HashSet<NodeId>,
+    /// Every successfully edited/created file this session.
+    pub session_edited_files: Vec<String>,
+    /// `git_commit` hashes recorded this session.
+    pub session_commits: Vec<String>,
+    /// The `task_complete` gate accepted at least once.
+    pub task_complete_accepted: bool,
+    /// All TDG nodes (or groups) confirmed complete.
+    pub all_nodes_complete: bool,
+    /// Most recent edit failure, surfaced in EXECUTE hints.
+    pub last_edit_failure: Option<String>,
+    /// Most recent `task_complete` rejection criteria.
+    pub last_task_complete_rejection: Option<Vec<String>>,
     /// Checkpoint snapshots written so far.
     pub checkpoint_count: u32,
     /// True while a tool-call round is in flight.
     pub in_tool_round: bool,
+}
+
+impl ExecutePhaseState {
+    /// Count of detector-confirmed nodes.
+    pub fn completed_count(&self) -> usize {
+        self.completed_node_ids.len()
+    }
 }
 
 /// VERIFY-phase state: completion-evidence-lite (MVP) + cycle count.
@@ -429,7 +455,7 @@ impl PhaseStateMachine {
             },
             Phase::Execute => format!(
                 "{}/{} nodes complete",
-                self.execute_state.completed_nodes,
+                self.execute_state.completed_count(),
                 self.plan_state
                     .validated_edit_plan
                     .as_ref()

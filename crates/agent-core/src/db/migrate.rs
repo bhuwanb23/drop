@@ -244,6 +244,11 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
     }
     if from == 21 {
         migrate_v21_to_v22(conn)?;
+        migrate_v22_to_v23(conn)?;
+        return Ok(());
+    }
+    if from == 22 {
+        migrate_v22_to_v23(conn)?;
         return Ok(());
     }
     Err(DbError::OlderSchema {
@@ -1236,7 +1241,8 @@ fn migrate_v20_to_v21(conn: &Connection) -> Result<(), DbError> {
         let tx = conn.unchecked_transaction()?;
         tx.execute_batch("UPDATE _schema_meta SET schema_version = 21 WHERE id = 1;")?;
         tx.commit()?;
-        return migrate_v21_to_v22(conn);
+        migrate_v21_to_v22(conn)?;
+        return migrate_v22_to_v23(conn);
     }
     conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;")?;
     let result = (|| -> Result<(), DbError> {
@@ -1301,7 +1307,8 @@ fn migrate_v20_to_v21(conn: &Connection) -> Result<(), DbError> {
     })();
     let _ = conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF;");
     result?;
-    migrate_v21_to_v22(conn)
+    migrate_v21_to_v22(conn)?;
+    migrate_v22_to_v23(conn)
 }
 
 /// Version 22 widens the `action_trace.action_type` CHECK with the
@@ -1409,6 +1416,128 @@ fn migrate_v21_to_v22(conn: &Connection) -> Result<(), DbError> {
              CREATE INDEX IF NOT EXISTS idx_action_trace_tool_dedup ON action_trace(session_id, tool_name, evidence_hash);
              CREATE INDEX IF NOT EXISTS idx_action_trace_sequence ON action_trace(session_id, turn_number, sequence_number);
              UPDATE _schema_meta SET schema_version = 22 WHERE id = 1;",
+        )?;
+        tx.commit()?;
+        Ok(())
+    })();
+    let _ = conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF;");
+    result
+}
+
+/// Version 23 widens the `action_trace.action_type` CHECK with the
+/// four EXECUTE events and adds `task_plans.checkpoint` /
+/// `checkpoint_count` (sub-phase 3.6; the CHECKPOINT action type
+/// already exists via CheckpointSaved). Same rebuild recipe as
+/// v22, plus guarded column adds. Chained at both exits of
+/// `migrate_v21_to_v22` and dispatched directly for `from == 22`.
+fn migrate_v22_to_v23(conn: &Connection) -> Result<(), DbError> {
+    let trace_exists: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'action_trace')",
+        [],
+        |r| r.get(0),
+    )?;
+    let plans_exists: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'task_plans')",
+        [],
+        |r| r.get(0),
+    )?;
+    let (has_checkpoint, has_count) = if plans_exists {
+        let mut stmt = conn.prepare("PRAGMA table_info(task_plans)")?;
+        let cols: Vec<String> = stmt
+            .query_map([], |row| row.get::<_, String>(1))?
+            .collect::<Result<_, _>>()?;
+        (
+            cols.iter().any(|c| c == "checkpoint"),
+            cols.iter().any(|c| c == "checkpoint_count"),
+        )
+    } else {
+        (false, false)
+    };
+    if !trace_exists {
+        let tx = conn.unchecked_transaction()?;
+        if plans_exists && !has_checkpoint {
+            tx.execute("ALTER TABLE task_plans ADD COLUMN checkpoint TEXT", [])?;
+        }
+        if plans_exists && !has_count {
+            tx.execute(
+                "ALTER TABLE task_plans ADD COLUMN checkpoint_count INTEGER NOT NULL DEFAULT 0",
+                [],
+            )?;
+        }
+        tx.execute_batch("UPDATE _schema_meta SET schema_version = 23 WHERE id = 1;")?;
+        tx.commit()?;
+        return Ok(());
+    }
+    conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;")?;
+    let result = (|| -> Result<(), DbError> {
+        let tx = conn.unchecked_transaction()?;
+        if plans_exists && !has_checkpoint {
+            tx.execute("ALTER TABLE task_plans ADD COLUMN checkpoint TEXT", [])?;
+        }
+        if plans_exists && !has_count {
+            tx.execute(
+                "ALTER TABLE task_plans ADD COLUMN checkpoint_count INTEGER NOT NULL DEFAULT 0",
+                [],
+            )?;
+        }
+        tx.execute_batch(
+            "ALTER TABLE action_trace RENAME TO action_trace_v22;
+             CREATE TABLE action_trace (
+                trace_id          TEXT PRIMARY KEY,
+                session_id        TEXT    NOT NULL REFERENCES sessions(session_id),
+                turn_number       INTEGER NOT NULL,
+                sequence_number   INTEGER NOT NULL DEFAULT 0,
+                phase             TEXT    NOT NULL,
+                action_type       TEXT    NOT NULL CHECK (action_type IN (
+                                    'TOOL_CALL', 'TOOL_RESULT', 'MODEL_RESPONSE', 'SIM_CHECK',
+                                    'EIL_FINDING', 'VIS_FINDING', 'BUDGET_EVENT', 'PHASE_TRANSITION',
+                                    'COMPACTION', 'CHECKPOINT', 'IMPOSSIBILITY_DECLARATION',
+                                    'USER_OVERRIDE', 'SESSION_START', 'SESSION_END',
+                                    'OLLAMA_HEALTH_CHECK', 'TIER_ASSIGNMENT',
+                                    'MODEL_CALL_STARTED', 'MODEL_CALL_COMPLETED',
+                                    'PLAN_CORRECTION_ATTEMPT', 'PLAN_PHASE_COMPLETED',
+                                    'EMBEDDING_BATCH_COMPLETED', 'TURN_STARTED',
+                                    'ORIENT_TURN_STARTED', 'ORIENT_EXTRACTION_ATTEMPTED', 'ORIENT_COMPLETE',
+                                    'PLAN_STEP_STARTED', 'PLAN_A_CONSTRAINTS_EXTRACTED',
+                                    'PLAN_B_VALIDATION_RESULT', 'PLAN_C_STRUCTURED_OUTPUT_RESULT',
+                                    'PLAN_COMPLETE', 'EXECUTE_TURN_STARTED', 'NODE_COMPLETION_DETECTED',
+                                    'NODE_ADVANCED', 'EXECUTE_COMPLETE')),
+                tool_name         TEXT,
+                tool_call_id      TEXT,
+                tool_input        TEXT,
+                tool_output       TEXT,
+                payload           TEXT,
+                evidence_hash     TEXT,
+                esce_layer        TEXT    CHECK (esce_layer IN ('C', 'D', 'E', 'N')),
+                sim_check         TEXT,
+                sim_verdict       TEXT    CHECK (sim_verdict IN ('PASS', 'WARN', 'BLOCK', 'CHECKPOINT')),
+                pevg_score        REAL,
+                forward_signals   INTEGER,
+                backward_signals  INTEGER,
+                tokens_this_turn  INTEGER,
+                duration_ms       INTEGER,
+                created_at        INTEGER NOT NULL,
+                notes             TEXT
+             );
+             INSERT INTO action_trace (
+                trace_id, session_id, turn_number, sequence_number, phase, action_type,
+                tool_name, tool_call_id, tool_input, tool_output, payload, evidence_hash,
+                esce_layer, sim_check, sim_verdict, pevg_score, forward_signals,
+                backward_signals, tokens_this_turn, duration_ms, created_at, notes
+             )
+             SELECT trace_id, session_id, turn_number, sequence_number, phase, action_type,
+                tool_name, tool_call_id, tool_input, tool_output, payload, evidence_hash,
+                esce_layer, sim_check, sim_verdict, pevg_score, forward_signals,
+                backward_signals, tokens_this_turn, duration_ms, created_at, notes
+             FROM action_trace_v22;
+             DROP TABLE action_trace_v22;
+             CREATE INDEX IF NOT EXISTS idx_action_trace_session_turn ON action_trace(session_id, turn_number);
+             CREATE INDEX IF NOT EXISTS idx_action_trace_session_type ON action_trace(session_id, action_type);
+             CREATE INDEX IF NOT EXISTS idx_action_trace_session_tool ON action_trace(session_id, tool_name);
+             CREATE INDEX IF NOT EXISTS idx_action_trace_session_pevg ON action_trace(session_id, turn_number, action_type, forward_signals, backward_signals);
+             CREATE INDEX IF NOT EXISTS idx_action_trace_tool_dedup ON action_trace(session_id, tool_name, evidence_hash);
+             CREATE INDEX IF NOT EXISTS idx_action_trace_sequence ON action_trace(session_id, turn_number, sequence_number);
+             UPDATE _schema_meta SET schema_version = 23 WHERE id = 1;",
         )?;
         tx.commit()?;
         Ok(())

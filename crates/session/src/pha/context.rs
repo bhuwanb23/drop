@@ -18,6 +18,7 @@ use agent_core::prompts::{
     PINNED_BUFFER_TEMPLATE, PLAN_TASK_CONTEXT_TEMPLATE, VERIFY_TASK_CONTEXT_TEMPLATE,
 };
 use agent_core::types::{BudgetState, Phase};
+use rusqlite::Connection;
 
 use crate::ollama::llm::{ChatMessage, ModelRequest};
 
@@ -76,6 +77,8 @@ pub fn build_task_context(
     state: &PhaseStateMachine,
     phase: Phase,
     dfpep_json: Option<&str>,
+    conn: Option<&Connection>,
+    pin: &BudgetPin,
 ) -> String {
     match phase {
         Phase::Orient => {
@@ -108,7 +111,7 @@ pub fn build_task_context(
                 .replace("{TASK_PLAN_JSON}", &task_plan_json)
                 .replace("{DFPEP_RESULT_JSON}", dfpep)
         }
-        Phase::Execute => execute_task_context(state),
+        Phase::Execute => execute_task_context(state, conn, pin),
         Phase::Verify => verify_task_context(state),
     }
 }
@@ -146,125 +149,31 @@ fn transition_header(state: &PhaseStateMachine) -> String {
     )
 }
 
-fn execute_task_context(state: &PhaseStateMachine) -> String {
-    let (summary, order_list, current_desc, current_file, current_change, current_tests) = match (
-        &state.plan_state.task_plan_full,
-        &state.plan_state.validated_edit_plan,
-    ) {
-        (Some(full), _) => {
-            let mut summary = String::new();
-            for node_id in &full.topological_order {
-                if let Some(node) = full.nodes.iter().find(|n| n.node_id == *node_id) {
-                    summary.push_str(&format!(
-                        "{}: {} ({:?}) — {}\n",
-                        node.node_id.0,
-                        node.qualified_name,
-                        node.change_type,
-                        node.change_description
-                    ));
-                }
-            }
-            let order_list = full
-                .parallel_groups
-                .iter()
-                .map(|group| {
-                    if group.len() == 1 {
-                        group
-                            .first()
-                            .map_or_else(String::new, |id| id.0.to_string())
-                    } else {
-                        format!(
-                            "[{}]",
-                            group
-                                .iter()
-                                .map(|id| id.0.to_string())
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        )
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join(" → ");
-            let current = full
-                .topological_order
-                .get(state.execute_state.current_node_index)
-                .and_then(|id| full.nodes.iter().find(|n| n.node_id == *id));
-            let (desc, file, change, tests) = match current {
-                Some(node) => (
-                    node.qualified_name.clone(),
-                    node.file_path.display().to_string(),
-                    node.change_description.clone(),
-                    if node.covering_tests.is_empty() {
-                        "(none listed)".to_string()
-                    } else {
-                        node.covering_tests.join(", ")
-                    },
-                ),
-                None => (
-                    "(none)".to_string(),
-                    "-".to_string(),
-                    "-".to_string(),
-                    "(none listed)".to_string(),
-                ),
-            };
-            (summary, order_list, desc, file, change, tests)
-        }
-        (None, Some(plan)) => {
-            let mut summary = String::new();
-            for node_id in &plan.topological_order {
-                if let Some(node) = plan.nodes.iter().find(|n| n.node_id == *node_id) {
-                    summary.push_str(&format!(
-                        "- {} — {}\n",
-                        node.qualified_name, node.change_description
-                    ));
-                }
-            }
-            let order_list = plan
-                .topological_order
-                .iter()
-                .map(u32::to_string)
-                .collect::<Vec<_>>()
-                .join(", ");
-            let current = plan
-                .topological_order
-                .get(state.execute_state.current_node_index)
-                .and_then(|id| plan.nodes.iter().find(|n| n.node_id == *id));
-            let (desc, file, change, tests) = match current {
-                Some(node) => (
-                    node.qualified_name.clone(),
-                    node.file_path.clone(),
-                    node.change_description.clone(),
-                    if node.covering_tests.is_empty() {
-                        "(none listed)".to_string()
-                    } else {
-                        node.covering_tests.join(", ")
-                    },
-                ),
-                None => (
-                    "(none)".to_string(),
-                    "-".to_string(),
-                    "-".to_string(),
-                    "(none listed)".to_string(),
-                ),
-            };
-            (summary, order_list, desc, file, change, tests)
-        }
-        (None, None) => (
-            "(no ValidatedEditPlan stored)".to_string(),
-            "(empty)".to_string(),
-            "(none)".to_string(),
-            "-".to_string(),
-            "-".to_string(),
-            "(none listed)".to_string(),
-        ),
-    };
+fn execute_task_context(
+    state: &PhaseStateMachine,
+    conn: Option<&Connection>,
+    pin: &BudgetPin,
+) -> String {
+    let hints = super::hints::build_execute_hints(state, conn, pin);
     let body = EXECUTE_TASK_CONTEXT_TEMPLATE
-        .replace("{VALIDATED_EDIT_PLAN_SUMMARY}", &summary)
-        .replace("{NODE_ORDER_LIST}", &order_list)
-        .replace("{CURRENT_NODE_DESCRIPTION}", &current_desc)
-        .replace("{CURRENT_NODE_FILE}", &current_file)
-        .replace("{CURRENT_NODE_CHANGE_DESC}", &current_change)
-        .replace("{CURRENT_NODE_TESTS}", &current_tests);
+        .replace(
+            "{CURRENT_NODE_INDEX}",
+            &(hints.current_node_index + 1).to_string(),
+        )
+        .replace("{NODES_TOTAL}", &hints.nodes_total.to_string())
+        .replace("{CURRENT_NODE_ENTITY}", &hints.entity)
+        .replace("{CURRENT_NODE_FILE}", &hints.file)
+        .replace("{CURRENT_NODE_CHANGE_DESC}", &hints.change)
+        .replace("{CURRENT_NODE_TESTS}", &hints.tests)
+        .replace("{ENTITY_SIGNATURE_LINE}", &hints.signature_line)
+        .replace("{TEST_STATUS_LINES}", &hints.test_status_lines)
+        .replace("{BUDGET_NOTE}", &hints.budget_note)
+        .replace("{EDIT_FAILURE_LINE}", &hints.edit_failure_line)
+        .replace("{TASK_COMPLETE_REJECTION_LINE}", &hints.rejection_line)
+        .replace("{CYCLIC_GROUP_NOTE}", &hints.cyclic_note)
+        .replace("{CREATE_FILE_NOTE}", &hints.create_file_note)
+        .replace("{COMPLETED_NODES}", &hints.completed_lines)
+        .replace("{REMAINING_NODES}", &hints.remaining_lines);
     // The loop increments turn counters before assembling, so the
     // first EXECUTE turn reads as turn 1.
     let mut out = if state.turn_counters.turns_for(Phase::Execute) <= 1 {
@@ -285,7 +194,6 @@ fn execute_task_context(state: &PhaseStateMachine) -> String {
     }
     out
 }
-
 fn verify_task_context(state: &PhaseStateMachine) -> String {
     let total = state
         .plan_state
@@ -300,7 +208,7 @@ fn verify_task_context(state: &PhaseStateMachine) -> String {
     VERIFY_TASK_CONTEXT_TEMPLATE
         .replace(
             "{NODES_COMPLETED}",
-            &state.execute_state.completed_nodes.to_string(),
+            &state.execute_state.completed_count().to_string(),
         )
         .replace("{NODES_TOTAL}", &total.to_string())
         .replace("{CHANGED_FILES_LIST}", &files)
@@ -336,6 +244,36 @@ pub fn assemble(
     dfpep_json: Option<&str>,
     project_memory: Option<&str>,
 ) -> (Vec<ChatMessage>, u32) {
+    assemble_inner(state, None, history, budget, dfpep_json, project_memory)
+}
+
+/// [`assemble`] with a database handle for EXECUTE signature reads (3.6).
+pub fn assemble_with_conn(
+    state: &PhaseStateMachine,
+    conn: &Connection,
+    history: &[ChatMessage],
+    budget: &BudgetPin,
+    dfpep_json: Option<&str>,
+    project_memory: Option<&str>,
+) -> (Vec<ChatMessage>, u32) {
+    assemble_inner(
+        state,
+        Some(conn),
+        history,
+        budget,
+        dfpep_json,
+        project_memory,
+    )
+}
+
+fn assemble_inner(
+    state: &PhaseStateMachine,
+    conn: Option<&Connection>,
+    history: &[ChatMessage],
+    budget: &BudgetPin,
+    dfpep_json: Option<&str>,
+    project_memory: Option<&str>,
+) -> (Vec<ChatMessage>, u32) {
     let phase = state.current_phase;
     let mut system = String::from(BASE_SYSTEM);
     system.push_str("\n\n");
@@ -348,7 +286,7 @@ pub fn assemble(
             system.push_str(memory);
         }
     }
-    let mut task_ctx = build_task_context(state, phase, dfpep_json);
+    let mut task_ctx = build_task_context(state, phase, dfpep_json, conn, budget);
     let mut hist: Vec<ChatMessage> = history.to_vec();
     let mut estimate = estimate_messages(&system, &task_ctx, &hist);
 

@@ -26,7 +26,7 @@ use crate::types::Phase;
 /// Prompt-set version, stored on each session row at creation.
 /// Increment whenever any prompt constant changes; resumed sessions
 /// (Phase 4) must keep the prompt set they were created with.
-pub const CURRENT_PROMPT_VERSION: i64 = 3;
+pub const CURRENT_PROMPT_VERSION: i64 = 4;
 
 /// The Layer-2 phase system prompt for `phase`.
 pub fn phase_system_prompt(phase: Phase) -> &'static str {

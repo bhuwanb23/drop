@@ -269,6 +269,27 @@ impl ValidationResult {
     }
 }
 
+/// One executed test's outcome (EXECUTE accumulation, 3.6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TestOutcome {
+    pub name: String,
+    pub passed: bool,
+    #[serde(default)]
+    pub detail: String,
+}
+
+/// Latest `run_tests` result attributed to one TDG node (3.6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TestRunResult {
+    pub targets: Vec<String>,
+    pub pass_count: u32,
+    pub fail_count: u32,
+    pub skip_count: u32,
+    #[serde(default)]
+    pub results: Vec<TestOutcome>,
+    pub captured_turn: u32,
+}
+
 fn parse_constraint_category(text: &str) -> ConstraintCategory {
     match text.trim().to_ascii_lowercase().as_str() {
         "scope" => ConstraintCategory::Scope,

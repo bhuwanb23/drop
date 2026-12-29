@@ -9,7 +9,7 @@ Goal: the agent completes a simple task end to end. All four phases run. Tools d
 | 3.3 | Tool dispatch registry: TRL Stage 0 only (tool name lookup and phase scope check). All 16 tools reachable. — **Done** ([record](../subphases/03-core-harness/3.3-tool-dispatch-registry.md)) |
 | 3.4 | ORIENT phase: `search_code`, `get_entity`, `get_file`, `get_callers`, `get_dependencies` active. Parse the TaskPlan output. — **Done** ([record](../subphases/03-core-harness/3.4-orient-phase.md)) |
 | 3.5 | PLAN phase: PLAN-A/B/C in order. Build the TDG (Task Dependency Graph) from model output. — **Done** ([record](../subphases/03-core-harness/3.5-plan-phase.md)) |
-| 3.6 | EXECUTE phase: `edit_file`, `create_file`, `run_command`, `run_tests`, `git_*` active. Turn loop runs. |
+| 3.6 | EXECUTE phase: `edit_file`, `create_file`, `run_command`, `run_tests`, `git_*` active. Turn loop runs. — **Done** ([record](../subphases/03-core-harness/3.6-execute-phase.md)) |
 | 3.7 | VERIFY phase: `task_complete` active. Basic DDE check (all four criteria). Session marked COMPLETED. |
 | 3.8 | Session save: `agent session resume <id>` restores an interrupted session from SQLite |
 | 3.9 | TUI live data: phase bar, turn counter, budget bar show real session state |

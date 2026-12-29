@@ -419,6 +419,73 @@ pub fn format_log(event: &TraceEvent) -> FormattedLog {
             severity: Severity::Info,
             verbose_only: false,
         },
+        TraceEvent::ExecuteTurnStarted {
+            node_index,
+            node_qualified_name,
+            completed_nodes_count,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!(
+                "EXECUTE node {} — {node_qualified_name} ({completed_nodes_count} done)",
+                node_index + 1
+            ),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: true,
+        },
+        TraceEvent::NodeCompletionDetected {
+            node_qualified_name,
+            tests_passed,
+            nodes_total,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!(
+                "\u{2713} Node complete — {node_qualified_name} ({tests_passed} tests passing, {nodes_total} total)"
+            ),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: false,
+        },
+        TraceEvent::NodeAdvanced {
+            to_node_id,
+            remaining_nodes,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!(
+                "EXECUTE advanced to node {to_node_id} ({remaining_nodes} remaining)"
+            ),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: true,
+        },
+        TraceEvent::Checkpoint {
+            checkpoint_number,
+            description,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!("Checkpoint {checkpoint_number}: {description}"),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: false,
+        },
+        TraceEvent::ExecuteComplete {
+            transition_reason,
+            nodes_completed,
+            nodes_total,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!(
+                "EXECUTE complete — {nodes_completed}/{nodes_total} nodes ({transition_reason})"
+            ),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: false,
+        },
         TraceEvent::CompactionRan { .. } => compaction_log(event),
         TraceEvent::CheckpointSaved { .. } => checkpoint_log(event),
         TraceEvent::ImpossibilityDeclared { .. } => impossibility_log(event),

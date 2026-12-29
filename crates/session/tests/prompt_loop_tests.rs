@@ -371,7 +371,7 @@ async fn t15_full_session_prompt_sequence() {
             Segment::Execute => {
                 assert!(body.get("tools").is_some());
                 let users = all_user_content(body);
-                assert!(users.contains("ValidatedEditPlan:"));
+                assert!(users.contains("CURRENT NODE (1 of"));
                 assert!(users.contains("crate::module0::entity0"));
             }
             Segment::Verify => {

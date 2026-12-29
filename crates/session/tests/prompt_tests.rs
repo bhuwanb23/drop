@@ -329,12 +329,12 @@ fn t11_execute_template_markers_replaced() {
     assert!(ctx.contains("crate::module0::entity0"), "{ctx}");
     assert!(ctx.contains("src/module0.rs"), "{ctx}");
     assert!(ctx.contains("crate::module0::tests::entity0_ok"), "{ctx}");
-    assert!(ctx.contains("Topological order: 0"), "{ctx}");
+    assert!(ctx.contains("CURRENT NODE (1 of 1)"), "{ctx}");
     assert!(
         ctx.contains("ORIENT complete"),
         "transition header missing: {ctx}"
     );
-    assert!(ctx.contains("ValidatedEditPlan ready, 1 nodes"), "{ctx}");
+    assert!(ctx.contains("COMPLETED:"), "{ctx}");
 }
 
 /// T13 — message-array structure: System, one User task context,
@@ -356,7 +356,7 @@ fn t13_message_array_structure() {
     assert_eq!(messages[0].role, Role::System);
     assert!(messages[0].content.starts_with(BASE_SYSTEM));
     assert_eq!(messages[1].role, Role::User);
-    assert!(messages[1].content.contains("ValidatedEditPlan:"));
+    assert!(messages[1].content.contains("CURRENT NODE (1 of"));
     assert_eq!(messages[2].role, Role::Assistant);
     assert_eq!(messages[2].content, "first answer");
     assert_eq!(messages[3].role, Role::Tool);

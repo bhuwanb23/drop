@@ -900,7 +900,7 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
             total_tokens: loop_total_tokens,
             total_turns: loop_total_turns,
             wall_time_seconds: loop_wall_secs,
-            nodes_completed: u32::try_from(pha_state.execute_state.completed_nodes)
+            nodes_completed: u32::try_from(pha_state.execute_state.completed_count())
                 .unwrap_or(u32::MAX),
             nodes_total: u32::try_from(nodes_total).unwrap_or(u32::MAX),
         };

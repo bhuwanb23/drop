@@ -63,6 +63,10 @@ pub enum ActionType {
     PlanBValidationResult,
     PlanCStructuredOutputResult,
     PlanComplete,
+    ExecuteTurnStarted,
+    NodeCompletionDetected,
+    NodeAdvanced,
+    ExecuteComplete,
 }
 
 str_enum!(ActionType {
@@ -96,6 +100,10 @@ str_enum!(ActionType {
     PlanBValidationResult => "PLAN_B_VALIDATION_RESULT",
     PlanCStructuredOutputResult => "PLAN_C_STRUCTURED_OUTPUT_RESULT",
     PlanComplete => "PLAN_COMPLETE",
+    ExecuteTurnStarted => "EXECUTE_TURN_STARTED",
+    NodeCompletionDetected => "NODE_COMPLETION_DETECTED",
+    NodeAdvanced => "NODE_ADVANCED",
+    ExecuteComplete => "EXECUTE_COMPLETE",
 });
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

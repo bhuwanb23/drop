@@ -112,6 +112,30 @@ impl ConfirmationPolicy for ConfigConfirmationPolicy {
 /// Tools that require confirmation before execution (stub SCCAG set).
 pub const ELEVATED_TOOLS: [&str; 3] = ["run_command", "install_package", "git_commit"];
 
+/// Pure read-only tools whose results may be cached by (name, args).
+/// Everything else (mutating or workspace-state-dependent tools such as
+/// `run_tests`/`git_diff`) is never cached: after an edit, a repeated
+/// `run_tests` must re-execute against the new source.
+const READ_ONLY_TOOLS: [&str; 7] = [
+    "search_code",
+    "get_entity",
+    "get_file",
+    "get_callers",
+    "get_dependencies",
+    "get_schema",
+    "list_files",
+];
+
+/// Tools that mutate the workspace; a successful call invalidates every
+/// cached read (e.g. `get_file` must not serve pre-edit content).
+const MUTATING_TOOLS: [&str; 5] = [
+    "edit_file",
+    "create_file",
+    "git_commit",
+    "run_command",
+    "install_package",
+];
+
 /// What the dispatcher decided for one tool call.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ToolCallOutcome {
@@ -354,7 +378,7 @@ impl Dispatcher {
                 schema_reminder: reminder,
             };
         }
-        let cacheable = tool_name != "task_complete";
+        let cacheable = READ_ONLY_TOOLS.contains(&tool_name);
         let cache_key = (tool_name.to_string(), call.arguments.to_string());
         if cacheable {
             if let Ok(cache) = self.cache.lock() {
@@ -380,7 +404,11 @@ impl Dispatcher {
             Ok(mut output) => {
                 output.call_id = call.call_id;
                 output.evidence_hash = evidence_hash_for(&output);
-                if cacheable {
+                if MUTATING_TOOLS.contains(&tool_name) {
+                    if let Ok(mut cache) = self.cache.lock() {
+                        cache.clear();
+                    }
+                } else if cacheable {
                     if let Ok(mut cache) = self.cache.lock() {
                         cache.insert(cache_key, output.clone());
                     }

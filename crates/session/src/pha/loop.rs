@@ -15,10 +15,11 @@ use tools::ToolContext;
 use crate::ollama::llm::{ChatMessage, LLMClient};
 use crate::toolcall::{run_turn, Dispatcher};
 
-use super::context::{assemble, BudgetPin};
+use super::context::{assemble_with_conn, BudgetPin};
+use super::execute;
 use super::extract::{fallback_task_plan, quality_score};
 use super::orient;
-use super::plan_store::{compute_dfpep, maybe_checkpoint};
+use super::plan_store::compute_dfpep;
 use super::plan_turn;
 use super::runners::scan_new_messages;
 use super::state::{PhaseStateMachine, TransitionReason};
@@ -158,7 +159,7 @@ pub async fn run_session(
         };
         let history = histories.entry(phase).or_default();
         let (mut assembled, _estimate) =
-            assemble(state, history, &pin, plan_dfpep.as_deref(), None);
+            assemble_with_conn(state, conn, history, &pin, plan_dfpep.as_deref(), None);
         let scan_start = assembled.len() - 2;
 
         // Steps 5-7: execute the turn and check transitions.
@@ -194,60 +195,21 @@ pub async fn run_session(
                 .await
             }
             Phase::Execute => {
-                match run_turn(
+                execute::run_execute_turn(
+                    state,
+                    conn,
                     client,
                     dispatcher,
                     tool_ctx,
                     &mut assembled,
-                    phase,
+                    scan_start,
+                    history,
                     turn_number,
-                    params.max_rounds,
-                    params.max_content_chars,
+                    &pin,
+                    budget,
+                    params,
                 )
                 .await
-                {
-                    Ok(outcome) => {
-                        *history = assembled[2..].to_vec();
-                        let scan = scan_new_messages(&history[scan_start..]);
-                        for file in &scan.edited_files {
-                            if !state.verify_state.edited_files.contains(file) {
-                                state.verify_state.edited_files.push(file.clone());
-                            }
-                        }
-                        if scan.tests_passed {
-                            state.verify_state.tests_passed = true;
-                        }
-                        // Node progression (MVP): an edit this turn
-                        // with passing tests completes the node.
-                        let order_len = state
-                            .plan_state
-                            .validated_edit_plan
-                            .as_ref()
-                            .map_or(0, |plan| plan.topological_order.len());
-                        if !scan.edited_files.is_empty()
-                            && state.verify_state.tests_passed
-                            && state.execute_state.current_node_index < order_len
-                        {
-                            state.execute_state.current_node_index += 1;
-                            state.execute_state.completed_nodes += 1;
-                        }
-                        maybe_checkpoint(state, params.checkpoint_interval_turns);
-                        if outcome.task_complete
-                            || (order_len > 0 && state.execute_state.completed_nodes >= order_len)
-                        {
-                            execute_transition(
-                                state,
-                                Phase::Verify,
-                                TransitionReason::NaturalCompletion,
-                                conn,
-                            )
-                            .is_err()
-                        } else {
-                            false
-                        }
-                    }
-                    Err(_error) => true,
-                }
             }
             Phase::Verify => {
                 match run_turn(

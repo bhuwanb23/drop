@@ -26,14 +26,19 @@ Rules:
 
 /// Layer 5 for EXECUTE. Markers filled by the assembler with the
 /// plan summary, execution order, and current-node details.
-pub const EXECUTE_TASK_CONTEXT_TEMPLATE: &str = r"ValidatedEditPlan:
-{VALIDATED_EDIT_PLAN_SUMMARY}
-
-Topological order: {NODE_ORDER_LIST}
-
-Current node: {CURRENT_NODE_DESCRIPTION}
+pub const EXECUTE_TASK_CONTEXT_TEMPLATE: &str = r"CURRENT NODE ({CURRENT_NODE_INDEX} of {NODES_TOTAL}):
+  Entity: {CURRENT_NODE_ENTITY}
   File: {CURRENT_NODE_FILE}
   Change: {CURRENT_NODE_CHANGE_DESC}
   Tests: {CURRENT_NODE_TESTS}
-
-Execute the plan in the given order.";
+{ENTITY_SIGNATURE_LINE}
+{TEST_STATUS_LINES}
+{BUDGET_NOTE}
+{EDIT_FAILURE_LINE}
+{TASK_COMPLETE_REJECTION_LINE}
+{CYCLIC_GROUP_NOTE}
+{CREATE_FILE_NOTE}
+COMPLETED:
+{COMPLETED_NODES}
+REMAINING AFTER THIS:
+{REMAINING_NODES}";

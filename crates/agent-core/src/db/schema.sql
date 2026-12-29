@@ -82,7 +82,9 @@ CREATE TABLE IF NOT EXISTS action_trace (
                         'ORIENT_TURN_STARTED', 'ORIENT_EXTRACTION_ATTEMPTED', 'ORIENT_COMPLETE',
                         'PLAN_STEP_STARTED', 'PLAN_A_CONSTRAINTS_EXTRACTED',
                         'PLAN_B_VALIDATION_RESULT', 'PLAN_C_STRUCTURED_OUTPUT_RESULT',
-                        'PLAN_COMPLETE')),
+                        'PLAN_COMPLETE',
+                        'EXECUTE_TURN_STARTED', 'NODE_COMPLETION_DETECTED',
+                        'NODE_ADVANCED', 'EXECUTE_COMPLETE')),
     tool_name         TEXT,
     tool_call_id      TEXT,
     tool_input        TEXT,
@@ -267,6 +269,8 @@ CREATE TABLE IF NOT EXISTS task_plans (
     estimated_turns     INTEGER,
     schema_version      INTEGER NOT NULL DEFAULT 1,
     constraint_document TEXT,
+    checkpoint          TEXT,
+    checkpoint_count    INTEGER NOT NULL DEFAULT 0,
     created_at          INTEGER NOT NULL
 );
 

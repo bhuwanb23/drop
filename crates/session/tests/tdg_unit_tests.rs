@@ -380,12 +380,12 @@ fn t15_execute_context_rendering() {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(
-        content.contains(&format!("0: {alpha} (Fix)")),
-        "summary line: {content}"
+        content.contains("CURRENT NODE (1 of 4)"),
+        "current node header (prompt v4): {content}"
     );
     assert!(
-        content.contains("[0, 2] → 1 → 3"),
-        "bracket order: {content}"
+        content.contains("COMPLETED:"),
+        "completed section: {content}"
     );
     assert!(content.contains(&alpha), "current node is topo[0]");
     assert!(content.contains("Constraints (1):"), "constraints section");

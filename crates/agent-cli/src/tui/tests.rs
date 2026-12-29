@@ -1,6 +1,6 @@
 //! Rendering and input tests using ratatui's in-memory TestBackend.
 
-use agent_core::trace::{LogEntry, LogTag, TraceEvent, Tracer};
+use agent_core::trace::{LogEntry, LogTag, StateUpdate, TraceEvent, Tracer};
 use agent_core::types::{BudgetState, CompletionVerdict, SessionId, SessionStatus};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::backend::TestBackend;
@@ -360,4 +360,27 @@ fn log_panel_tag_colors_match_theme() {
         let cell = buffer.get(col as u16, row as u16);
         assert_eq!(cell.fg, expected, "wrong color for {tag:?}");
     }
+}
+
+/// Sub-phase 3.6 T16 (channel half): an Entity state update from the
+/// EXECUTE detector lands in current_entity/tdg_done/tdg_total.
+#[test]
+fn t16_entity_channel_updates_progress() {
+    use super::channels::{drain_channels, TuiChannels};
+
+    let channels = TuiChannels::new();
+    let mut state = AppState::placeholder("t16 task");
+    channels
+        .state_sender
+        .send(StateUpdate::Entity {
+            name: "crate::module0::alpha".to_string(),
+            done: 2,
+            total: 5,
+        })
+        .expect("send entity update");
+    let changed = drain_channels(&mut state, &channels);
+    assert!(changed, "drain reports a change");
+    assert_eq!(state.current_entity, "crate::module0::alpha");
+    assert_eq!(state.tdg_done, 2);
+    assert_eq!(state.tdg_total, 5);
 }

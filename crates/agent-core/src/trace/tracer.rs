@@ -361,6 +361,26 @@ fn state_update_for(event: &TraceEvent) -> Option<StateUpdate> {
             Some(StateUpdate::ToolStarted(tool_name.clone()))
         }
         TraceEvent::ToolResultReceived { .. } => Some(StateUpdate::ToolEnded),
+        TraceEvent::ExecuteTurnStarted {
+            node_qualified_name,
+            completed_nodes_count,
+            nodes_total,
+            ..
+        } => Some(StateUpdate::Entity {
+            name: node_qualified_name.clone(),
+            done: *completed_nodes_count,
+            total: *nodes_total,
+        }),
+        TraceEvent::NodeCompletionDetected {
+            node_qualified_name,
+            completed_nodes_count,
+            nodes_total,
+            ..
+        } => Some(StateUpdate::Entity {
+            name: node_qualified_name.clone(),
+            done: *completed_nodes_count,
+            total: *nodes_total,
+        }),
         _ => None,
     }
 }

@@ -89,11 +89,47 @@ pub async fn setup_files(
     orient_max: Option<u8>,
     files: &[(&str, &str)],
 ) -> Harness {
+    setup_impl(tag, task, orient_max, None, None, files).await
+}
+
+/// EXECUTE-focused setup with phase-config overrides (3.6).
+pub async fn setup_execute(
+    tag: &str,
+    task: &str,
+    files: &[(&str, &str)],
+    execute_max: u8,
+    checkpoint_interval: u8,
+) -> Harness {
+    setup_impl(
+        tag,
+        task,
+        None,
+        Some(execute_max),
+        Some(checkpoint_interval),
+        files,
+    )
+    .await
+}
+
+async fn setup_impl(
+    tag: &str,
+    task: &str,
+    orient_max: Option<u8>,
+    execute_max: Option<u8>,
+    checkpoint_interval: Option<u8>,
+    files: &[(&str, &str)],
+) -> Harness {
     let fx = fixture(tag, true, files);
     let conn = db::open(&fx.db_path).unwrap();
     let mut config = test_config();
     if let Some(max) = orient_max {
         config.phases.orient_max_turns = max;
+    }
+    if let Some(max) = execute_max {
+        config.phases.execute_max_turns = max;
+    }
+    if let Some(interval) = checkpoint_interval {
+        config.phases.checkpoint_interval_turns = interval;
     }
     let assignment = test_assignment();
     let dispatcher = fx.dispatcher();
