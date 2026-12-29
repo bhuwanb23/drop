@@ -70,6 +70,12 @@ pub enum AgentError {
         message: String,
         context: Option<String>,
     },
+    Halted {
+        message: String,
+    },
+    SessionFailed {
+        message: String,
+    },
 }
 
 impl fmt::Display for AgentError {
@@ -154,6 +160,10 @@ impl fmt::Display for AgentError {
                 Some(ctx) => write!(f, "internal error: {message} ({ctx})"),
                 None => write!(f, "internal error: {message}"),
             },
+            AgentError::Halted { message } => write!(f, "session halted: {message}"),
+            AgentError::SessionFailed { message } => {
+                write!(f, "session failed: {message}")
+            }
         }
     }
 }

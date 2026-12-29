@@ -80,6 +80,7 @@ pub enum TigOverallVerdict {
     WeakeningFound,
     MutationFailed,
     Blocked,
+    NotChecked,
 }
 
 str_enum!(TigOverallVerdict {
@@ -87,6 +88,7 @@ str_enum!(TigOverallVerdict {
     WeakeningFound => "WEAKENING_FOUND",
     MutationFailed => "MUTATION_FAILED",
     Blocked => "BLOCKED",
+    NotChecked => "NOT_CHECKED",
 });
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

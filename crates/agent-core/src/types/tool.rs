@@ -67,6 +67,10 @@ pub enum ActionType {
     NodeCompletionDetected,
     NodeAdvanced,
     ExecuteComplete,
+    VerifyTurnStarted,
+    DdeCheckCompleted,
+    TaskCompleteAccepted,
+    TaskCompleteRejected,
 }
 
 str_enum!(ActionType {
@@ -104,6 +108,10 @@ str_enum!(ActionType {
     NodeCompletionDetected => "NODE_COMPLETION_DETECTED",
     NodeAdvanced => "NODE_ADVANCED",
     ExecuteComplete => "EXECUTE_COMPLETE",
+    VerifyTurnStarted => "VERIFY_TURN_STARTED",
+    DdeCheckCompleted => "DDE_CHECK_COMPLETED",
+    TaskCompleteAccepted => "TASK_COMPLETE_ACCEPTED",
+    TaskCompleteRejected => "TASK_COMPLETE_REJECTED",
 });
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

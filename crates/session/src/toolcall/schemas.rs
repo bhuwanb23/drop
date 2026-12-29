@@ -38,12 +38,13 @@ const READ_ONLY_TOOLS: [&str; 7] = [
     "list_files",
 ];
 
-const VERIFY_TOOLS: [&str; 6] = [
+const VERIFY_TOOLS: [&str; 7] = [
     "get_entity",
     "get_file",
     "git_status",
     "git_diff",
     "run_tests",
+    "run_command",
     "task_complete",
 ];
 
@@ -203,7 +204,14 @@ fn all_definitions() -> Vec<ToolDefinition> {
         definition(
             "task_complete",
             "Mark the task complete (VERIFY gate applies).",
-            vec![param("summary", ParamType::String, "Completion summary.")],
+            vec![
+                param("summary", ParamType::String, "Completion summary."),
+                param(
+                    "entities_modified",
+                    ParamType::Array,
+                    "Qualified entity names modified this session (optional).",
+                ),
+            ],
             &["summary"],
         ),
     ]

@@ -20,7 +20,9 @@ use crate::toolcall::Dispatcher;
 
 pub mod accumulate;
 pub mod context;
+pub mod dde;
 pub mod detect;
+pub mod evidence;
 pub mod execute;
 pub mod extract;
 pub mod heuristic;
@@ -35,6 +37,7 @@ pub mod state;
 pub mod tdg;
 pub mod tdg_topo;
 pub mod transitions;
+pub mod verify;
 
 pub use state::{PhaseRecord, PhaseStateMachine, TransitionReason};
 
@@ -43,6 +46,9 @@ pub use state::{PhaseRecord, PhaseStateMachine, TransitionReason};
 pub enum LoopResult {
     /// `task_complete` accepted in VERIFY.
     TaskComplete,
+    /// VERIFY turn limit reached with fraction >= 0.75 and < 3
+    /// failing tests: completed with caveats (3.7).
+    PartialComplete,
     /// Phases exhausted without accepted completion.
     Halted,
     /// Token budget reached Exhausted.

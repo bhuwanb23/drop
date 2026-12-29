@@ -84,6 +84,7 @@ fn evidence_verification_env_and_git_types_serialize() {
             lint_pass: CriteriaResult::Fail {
                 reason: "warning".into(),
             },
+            all_nodes_complete: CriteriaResult::Pass,
         },
         vfep_results,
         verification_integrity,

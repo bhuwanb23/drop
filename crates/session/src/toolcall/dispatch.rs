@@ -19,9 +19,9 @@ use tools::{ToolContext, ToolError, ToolErrorKind, ToolOutput};
 use super::inject::serialize_outcome_value;
 use super::registry::{Stage0Result, ToolRegistry};
 use super::schemas::{authorized_tools, tool_definition};
-use super::tools::task_complete::missing_criteria;
 use super::validate::{schema_reminder, validate_args, ValidationFailure};
 use crate::ollama::llm::ParsedToolCall;
+use crate::pha::dde::unmet_criteria;
 
 /// One unmet Definition-of-Done criterion (Phase 5 fills real checks).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,21 +73,30 @@ pub struct DdeGate {
 }
 
 impl TaskCompleteGate for DdeGate {
-    fn check(&self, _call: &ParsedToolCall, ctx: &ToolContext) -> Result<(), Vec<UnmetCriterion>> {
+    fn check(&self, call: &ParsedToolCall, ctx: &ToolContext) -> Result<(), Vec<UnmetCriterion>> {
+        let summary = call
+            .arguments
+            .get("summary")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        if summary.trim().is_empty() {
+            return Err(vec![UnmetCriterion {
+                criterion: "SUMMARY_REQUIRED".to_string(),
+                detail: "task_complete rejected: summary is empty.                          Provide a one-paragraph description of what was accomplished."
+                    .to_string(),
+            }]);
+        }
         let conn = match self.conn.lock() {
             Ok(conn) => conn,
             Err(poisoned) => poisoned.into_inner(),
         };
-        let missing = missing_criteria(&conn, &ctx.session_id);
-        if missing.is_empty() {
+        let unmet = unmet_criteria(&conn, &ctx.session_id, &ctx.project_root);
+        if unmet.is_empty() {
             Ok(())
         } else {
-            Err(missing
+            Err(unmet
                 .into_iter()
-                .map(|criterion| UnmetCriterion {
-                    criterion: criterion.to_string(),
-                    detail: format!("{criterion} not satisfied (see task_complete verdict)"),
-                })
+                .map(|(criterion, detail)| UnmetCriterion { criterion, detail })
                 .collect())
         }
     }
@@ -393,6 +402,25 @@ impl Dispatcher {
         if tool_name == "task_complete" {
             if let Err(unmet) = self.gate.check(call, ctx) {
                 return ToolCallOutcome::Rejected { unmet };
+            }
+        }
+        if phase == Phase::Verify && tool_name == "run_command" {
+            let command = call
+                .arguments
+                .get("command")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            if !crate::pha::dde::is_lint_command(command) {
+                return ToolCallOutcome::ExecutionError {
+                    error: ToolError {
+                        kind: ToolErrorKind::Permission,
+                        message: format!(
+                            "run_command is lint-only in VERIFY; allowed prefixes: {}; got: {command}",
+                            crate::pha::dde::LINT_COMMAND_PREFIXES.join(", ")
+                        ),
+                        esce_layer: None,
+                    },
+                };
             }
         }
         if ELEVATED_TOOLS.contains(&tool_name) && !self.policy.confirm(tool_name, &call.arguments) {

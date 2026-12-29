@@ -7,12 +7,13 @@ use agent_core::config;
 use agent_core::db;
 use agent_core::trace::{create_session_with_tiers, SessionTiers, TraceEvent, Tracer};
 use agent_core::types::{
-    AgentError, BudgetState, BudgetTracker, CompletionVerdict, Phase, SessionStatus,
+    AgentError, BudgetState, BudgetTracker, CompletionVerdict, CriteriaResult, Phase, SessionStatus,
 };
 use clap::{Args, ValueEnum};
 use knowledge::gcd::{GcdBudgets, GcdLayer};
 use knowledge::hybrid::HybridSearcher;
 use knowledge::readcache::ReadCache;
+use rusqlite::Connection;
 use session::ollama::llm::{LLMClient, TokenSinks};
 use session::toolcall::tools::{real_registry, ToolServices};
 use session::toolcall::{stub_registry, Dispatcher};
@@ -842,26 +843,61 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         Ok(tracker) => tracker.tokens_used,
         Err(poisoned) => poisoned.into_inner().tokens_used,
     };
+    let evidence = load_completion_evidence(&loop_conn, &session.session_id.to_string());
+    let commits = latest_commit_hashes(&loop_conn, &session.session_id.to_string());
     match loop_result {
-        session::pha::LoopResult::TaskComplete => {
-            output.line("Task Complete (Phase 3 MVP)");
-            if let Some(summary) = &pha_state.verify_state.completion_summary {
-                output.line(&format!("Summary: {summary}"));
+        session::pha::LoopResult::TaskComplete | session::pha::LoopResult::PartialComplete => {
+            let partial = matches!(loop_result, session::pha::LoopResult::PartialComplete);
+            if partial {
+                output.line("Task Partially Complete (forced completion at VERIFY turn limit)");
+            } else {
+                output.line("Task Complete (Phase 3 MVP)");
             }
-            if !pha_state.verify_state.edited_files.is_empty() {
-                output.line(&format!(
-                    "Files edited: {}",
-                    pha_state.verify_state.edited_files.join(", ")
-                ));
-            }
-            output.line(&format!(
-                "Tests: {}",
-                if pha_state.verify_state.tests_passed {
-                    "passing (run_tests observed)"
-                } else {
-                    "no passing run_tests observed"
+            match &evidence {
+                Some(ev) => {
+                    output.line(&format!("Summary: {}", ev.summary));
+                    if !ev.files_modified.is_empty() {
+                        output.line(&format!(
+                            "Files modified: {}",
+                            ev.files_modified
+                                .iter()
+                                .map(|p| p.display().to_string())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ));
+                    }
+                    output.line(&format!(
+                        "Tests: {}",
+                        criteria_label(&ev.dde_criteria.tests_pass)
+                    ));
+                    output.line(&format!(
+                        "Lint: {}",
+                        criteria_label(&ev.dde_criteria.lint_pass)
+                    ));
+                    if !commits.is_empty() {
+                        output.line(&format!("Commits: {}", commits.join(", ")));
+                    }
                 }
-            ));
+                None => {
+                    if let Some(summary) = &pha_state.verify_state.completion_summary {
+                        output.line(&format!("Summary: {summary}"));
+                    }
+                    if !pha_state.verify_state.edited_files.is_empty() {
+                        output.line(&format!(
+                            "Files edited: {}",
+                            pha_state.verify_state.edited_files.join(", ")
+                        ));
+                    }
+                    output.line(&format!(
+                        "Tests: {}",
+                        if pha_state.verify_state.tests_passed {
+                            "passing (run_tests observed)"
+                        } else {
+                            "no passing run_tests observed"
+                        }
+                    ));
+                }
+            }
             output.line(&format!(
                 "Session: {loop_total_turns} turns, {loop_total_tokens} tokens, {loop_wall_secs}s"
             ));
@@ -872,14 +908,33 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
             ));
         }
     }
+    let exit_result: Result<(), AgentError> = match loop_result {
+        session::pha::LoopResult::TaskComplete | session::pha::LoopResult::PartialComplete => {
+            Ok(())
+        }
+        session::pha::LoopResult::Halted | session::pha::LoopResult::BudgetExhausted => {
+            Err(AgentError::Halted {
+                message: format!(
+                    "session halted after {loop_total_turns} turns ({loop_total_tokens} tokens)"
+                ),
+            })
+        }
+        session::pha::LoopResult::Failed => Err(AgentError::SessionFailed {
+            message: "session loop failed".to_string(),
+        }),
+        session::pha::LoopResult::Interrupted => Ok(()),
+    };
 
     // CI mode has no TUI. In an interactive terminal, start the TUI.
     if let Some(channels) = channels {
-        crate::tui::run(&task, &session, channels, tracer)
+        crate::tui::run(&task, &session, channels, tracer).and(exit_result)
     } else {
         let (final_status, verdict) = match loop_result {
             session::pha::LoopResult::TaskComplete => {
                 (SessionStatus::Completed, CompletionVerdict::Complete)
+            }
+            session::pha::LoopResult::PartialComplete => {
+                (SessionStatus::Completed, CompletionVerdict::PartialComplete)
             }
             session::pha::LoopResult::Failed => (SessionStatus::Failed, CompletionVerdict::Blocked),
             session::pha::LoopResult::Halted | session::pha::LoopResult::BudgetExhausted => {
@@ -916,6 +971,73 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         if let Err(err) = tracer.flush() {
             output.warn(&format!("unable to flush action trace: {err}"));
         }
-        Ok(())
+        exit_result
     }
+}
+
+/// Display label for one DDE criterion in completion reports.
+pub(super) fn criteria_label(result: &CriteriaResult) -> String {
+    match result {
+        CriteriaResult::Pass => "PASS".to_string(),
+        CriteriaResult::NotRequired { .. } => "NOT_REQUIRED".to_string(),
+        CriteriaResult::Partial { .. } => "PARTIAL".to_string(),
+        CriteriaResult::Fail { reason } => format!("FAIL ({reason})"),
+    }
+}
+
+/// Latest completion evidence recorded for a session, if any.
+pub(super) fn load_completion_evidence(
+    conn: &Connection,
+    session_id: &str,
+) -> Option<agent_core::types::CompletionEvidence> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT completion_evidence FROM task_plans \
+             WHERE session_id = ?1 AND completion_evidence IS NOT NULL \
+             ORDER BY rowid DESC LIMIT 1",
+        )
+        .ok()?;
+    let json: Option<String> = stmt
+        .query_row(rusqlite::params![session_id], |row| row.get(0))
+        .ok()?;
+    serde_json::from_str(json?.as_str()).ok()
+}
+
+/// Commit hashes from the latest EXECUTE_COMPLETE trace payload.
+pub(super) fn latest_commit_hashes(conn: &Connection, session_id: &str) -> Vec<String> {
+    let payload: Option<String> = conn
+        .query_row(
+            "SELECT payload FROM action_trace \
+             WHERE session_id = ?1 AND action_type = 'EXECUTE_COMPLETE' \
+             ORDER BY rowid DESC LIMIT 1",
+            rusqlite::params![session_id],
+            |row| row.get(0),
+        )
+        .ok()
+        .flatten();
+    let Some(payload) = payload else {
+        return Vec::new();
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&payload) else {
+        return Vec::new();
+    };
+    value
+        .get("commits")
+        .and_then(serde_json::Value::as_array)
+        .map_or_else(Vec::new, |items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    item.as_str().map_or_else(
+                        || {
+                            item.get("hash")
+                                .or_else(|| item.get("commit"))
+                                .and_then(serde_json::Value::as_str)
+                                .map(str::to_string)
+                        },
+                        |s| Some(s.to_string()),
+                    )
+                })
+                .collect()
+        })
 }

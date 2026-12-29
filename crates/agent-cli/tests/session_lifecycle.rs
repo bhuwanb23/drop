@@ -288,3 +288,78 @@ fn session_list_shows_two_runs_newest_first() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+/// Sub-phase 3.7 (T14): a completed run records completion
+/// evidence on the task_plans row with verdict COMPLETE.
+#[test]
+fn completed_run_writes_completion_evidence() {
+    let root = temp_project("evidence");
+    let out = run_agent(&root, &["run", "evidence task"]);
+    assert!(
+        out.status.success(),
+        "agent run failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let conn = rusqlite::Connection::open(root.join(".agent").join("agent.db")).expect("open db");
+    let evidence: Option<String> = conn
+        .query_row(
+            "SELECT completion_evidence FROM task_plans \
+             WHERE completion_evidence IS NOT NULL ORDER BY rowid DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .expect("evidence row");
+    let evidence = evidence.expect("completion_evidence present");
+    let parsed: serde_json::Value = serde_json::from_str(&evidence).expect("evidence JSON");
+    assert_eq!(parsed["verdict"], "COMPLETE", "{evidence}");
+    assert_eq!(parsed["dde_criteria"]["tests_pass"], "PASS", "{evidence}");
+    assert!(
+        parsed["files_modified"].as_array().is_some_and(|a| a
+            .iter()
+            .any(|f| f.as_str().is_some_and(|s| s.contains("module0")))),
+        "{evidence}"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Sub-phase 3.7 (T15): `session show` renders phase progression
+/// and the DDE section; `--json` emits session/phases/evidence;
+/// an unknown id fails.
+#[test]
+fn session_show_renders_evidence_and_json() {
+    let root = temp_project("show");
+    let out = run_agent(&root, &["run", "show task"]);
+    assert!(
+        out.status.success(),
+        "agent run failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let conn = rusqlite::Connection::open(root.join(".agent").join("agent.db")).expect("open db");
+    let session_id: String = conn
+        .query_row("SELECT session_id FROM sessions LIMIT 1", [], |r| r.get(0))
+        .expect("session id");
+
+    let out = run_agent(&root, &["session", "show", &session_id]);
+    assert!(
+        out.status.success(),
+        "session show failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("DDE verification:"), "stdout:\n{stdout}");
+    assert!(stdout.contains("TESTS_PASS:"), "stdout:\n{stdout}");
+    assert!(stdout.contains("Phase progression:"), "stdout:\n{stdout}");
+    assert!(stdout.contains("ORIENT"), "stdout:\n{stdout}");
+
+    let out = run_agent(&root, &["session", "show", &session_id, "--json"]);
+    assert!(out.status.success(), "session show --json failed");
+    let parsed: serde_json::Value = serde_json::from_slice(&out.stdout).expect("show JSON output");
+    assert_eq!(parsed["session"]["session_id"], session_id);
+    assert!(parsed["phases"].is_array(), "{parsed}");
+    assert_eq!(parsed["evidence"]["verdict"], "COMPLETE", "{parsed}");
+
+    let out = run_agent(&root, &["session", "show", "no-such-session-id"]);
+    assert!(!out.status.success(), "unknown session must fail");
+
+    let _ = fs::remove_dir_all(&root);
+}

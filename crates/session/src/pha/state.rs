@@ -10,8 +10,8 @@ use std::sync::Arc;
 use agent_core::config::PhasesConfig;
 use agent_core::trace::Tracer;
 use agent_core::types::{
-    ConstraintDocument, NodeId, Phase, SessionId, TaskPlan, TaskPlanFull, TestRunResult,
-    ValidatedEditPlan, ValidationResult,
+    ConstraintDocument, DdeCriteria, NodeId, Phase, SessionId, TaskPlan, TaskPlanFull,
+    TestRunResult, ValidatedEditPlan, ValidationResult,
 };
 use chrono::{DateTime, Utc};
 
@@ -255,6 +255,14 @@ pub struct VerifyPhaseState {
     pub edited_files: Vec<String>,
     /// True once a passing `run_tests` result was observed.
     pub tests_passed: bool,
+    /// Criterion names from the most recent VERIFY rejection (3.7).
+    pub last_rejection: Option<Vec<String>>,
+    /// Most recent typed DDE evaluation (3.7).
+    pub last_dde: Option<DdeCriteria>,
+    /// `entities_modified` from the model's task_complete call (3.7).
+    pub entities_modified: Vec<String>,
+    /// CompletionEvidence already written this session (3.7 guard).
+    pub evidence_written: bool,
 }
 
 /// The phase state machine for one session. Constructed at session

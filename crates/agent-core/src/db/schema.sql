@@ -84,7 +84,9 @@ CREATE TABLE IF NOT EXISTS action_trace (
                         'PLAN_B_VALIDATION_RESULT', 'PLAN_C_STRUCTURED_OUTPUT_RESULT',
                         'PLAN_COMPLETE',
                         'EXECUTE_TURN_STARTED', 'NODE_COMPLETION_DETECTED',
-                        'NODE_ADVANCED', 'EXECUTE_COMPLETE')),
+                        'NODE_ADVANCED', 'EXECUTE_COMPLETE',
+                        'VERIFY_TURN_STARTED', 'DDE_CHECK_COMPLETED',
+                        'TASK_COMPLETE_ACCEPTED', 'TASK_COMPLETE_REJECTED')),
     tool_name         TEXT,
     tool_call_id      TEXT,
     tool_input        TEXT,
@@ -271,6 +273,7 @@ CREATE TABLE IF NOT EXISTS task_plans (
     constraint_document TEXT,
     checkpoint          TEXT,
     checkpoint_count    INTEGER NOT NULL DEFAULT 0,
+    completion_evidence TEXT,
     created_at          INTEGER NOT NULL
 );
 

@@ -66,7 +66,9 @@ fn wants_verbose_version(args: &[String]) -> bool {
 
 fn exit_code(err: &AgentError) -> ExitCode {
     match err {
-        AgentError::Budget { .. } | AgentError::Infeasible { .. } => ExitCode::from(3),
+        AgentError::Budget { .. } | AgentError::Infeasible { .. } | AgentError::Halted { .. } => {
+            ExitCode::from(3)
+        }
         AgentError::Interrupted { .. } => ExitCode::from(4),
         AgentError::Internal { .. } => ExitCode::from(5),
         _ => ExitCode::from(1),

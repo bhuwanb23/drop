@@ -286,3 +286,38 @@ pub fn scan_execute_messages(messages: &[ChatMessage]) -> ExecuteScan {
     }
     scan
 }
+
+/// VERIFY-turn scan (3.7): the model's task_complete attempt details
+/// (summary + entities_modified from the call arguments).
+#[derive(Debug, Default)]
+pub struct VerifyScan {
+    pub task_complete_attempted: bool,
+    pub summary: String,
+    pub entities_modified: Vec<String>,
+}
+
+pub fn scan_verify_messages(messages: &[ChatMessage]) -> VerifyScan {
+    let mut scan = VerifyScan::default();
+    for message in messages {
+        for call in &message.tool_calls {
+            if call.tool_name != "task_complete" {
+                continue;
+            }
+            scan.task_complete_attempted = true;
+            if let Some(summary) = call.arguments.get("summary").and_then(|v| v.as_str()) {
+                scan.summary = summary.to_string();
+            }
+            if let Some(list) = call
+                .arguments
+                .get("entities_modified")
+                .and_then(|v| v.as_array())
+            {
+                scan.entities_modified = list
+                    .iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect();
+            }
+        }
+    }
+    scan
+}

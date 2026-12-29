@@ -14,8 +14,8 @@ use uuid::Uuid;
 use crate::types::{
     BudgetState, CircuitTripState, CompletionVerdict, EosbRerunResult, EosbTriggerType,
     EsceConfidence, EsceLayer, ExtractionStrategy, FailureClass, GdesFinding,
-    ImpossibilityDeclaration, NodeId, Phase, SessionStatus, Severity, TaskComplexity, TaskPlan,
-    TaskPlanFull, TestStatus, TigFinding, TigOverallVerdict,
+    ImpossibilityDeclaration, NodeId, Phase, SessionId, SessionStatus, Severity, TaskComplexity,
+    TaskPlan, TaskPlanFull, TestStatus, TigFinding, TigOverallVerdict,
 };
 
 macro_rules! simple_enum {
@@ -315,6 +315,37 @@ pub enum TraceEvent {
         total_turns: u8,
         total_tokens: u32,
     },
+    /// VERIFY turn started (3.7).
+    VerifyTurnStarted {
+        turn_number: u8,
+        re_entry_number: u8,
+        criteria_to_check: Vec<String>,
+    },
+    /// DDE criteria evaluated (3.7); string fields carry
+    /// CriteriaResult variant names ("Pass"/"Fail"/"NotRequired"/"Partial").
+    DdeCheckCompleted {
+        entity_edited: String,
+        caller_updated: String,
+        tests_pass: String,
+        lint_pass: String,
+        all_nodes_complete: String,
+        overall_verdict: String,
+    },
+    /// task_complete accepted by the VERIFY gate (3.7).
+    TaskCompleteAccepted {
+        session_id: SessionId,
+        summary: String,
+        entities_modified: Vec<String>,
+        total_tokens: u32,
+        total_turns: u32,
+        dde_verdict: String,
+    },
+    /// task_complete rejected by the VERIFY gate (3.7).
+    TaskCompleteRejected {
+        failing_criteria: Vec<String>,
+        re_entry_planned: bool,
+        re_entry_number: u8,
+    },
     CompactionRan {
         trigger_reason: CompactionTrigger,
         tokens_before: u32,
@@ -485,6 +516,10 @@ impl TraceEvent {
             TraceEvent::NodeAdvanced { .. } => "NodeAdvanced",
             TraceEvent::Checkpoint { .. } => "Checkpoint",
             TraceEvent::ExecuteComplete { .. } => "ExecuteComplete",
+            TraceEvent::VerifyTurnStarted { .. } => "VerifyTurnStarted",
+            TraceEvent::DdeCheckCompleted { .. } => "DdeCheckCompleted",
+            TraceEvent::TaskCompleteAccepted { .. } => "TaskCompleteAccepted",
+            TraceEvent::TaskCompleteRejected { .. } => "TaskCompleteRejected",
             TraceEvent::CompactionRan { .. } => "CompactionRan",
             TraceEvent::CheckpointSaved { .. } => "CheckpointSaved",
             TraceEvent::ImpossibilityDeclared { .. } => "ImpossibilityDeclared",

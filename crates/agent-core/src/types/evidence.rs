@@ -38,6 +38,8 @@ pub struct DdeCriteria {
     pub caller_updated: CriteriaResult,
     pub tests_pass: CriteriaResult,
     pub lint_pass: CriteriaResult,
+    /// 3.6 criterion retained in 3.7 as a fifth DDE field.
+    pub all_nodes_complete: CriteriaResult,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,6 +86,7 @@ pub enum VfepStatus {
     Fail,
     Skipped,
     NotApplicable,
+    NotChecked,
 }
 
 str_enum!(VfepStatus {
@@ -91,6 +94,7 @@ str_enum!(VfepStatus {
     Fail => "FAIL",
     Skipped => "SKIPPED",
     NotApplicable => "NOT_APPLICABLE",
+    NotChecked => "NOT_CHECKED",
 });
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

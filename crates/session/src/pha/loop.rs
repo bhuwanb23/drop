@@ -13,7 +13,7 @@ use rusqlite::Connection;
 use tools::ToolContext;
 
 use crate::ollama::llm::{ChatMessage, LLMClient};
-use crate::toolcall::{run_turn, Dispatcher};
+use crate::toolcall::Dispatcher;
 
 use super::context::{assemble_with_conn, BudgetPin};
 use super::execute;
@@ -21,12 +21,12 @@ use super::extract::{fallback_task_plan, quality_score};
 use super::orient;
 use super::plan_store::compute_dfpep;
 use super::plan_turn;
-use super::runners::scan_new_messages;
 use super::state::{PhaseStateMachine, TransitionReason};
 use super::transitions::{
     budget_pct, execute_transition, finalize_current_phase, persist_turn_counters,
     record_turn_started, refresh_budget, set_session_status, tracker_tokens,
 };
+use super::verify;
 use super::{LoopResult, SessionLoopParams};
 
 /// Run the session to a terminal `LoopResult`, mutating `state`
@@ -129,9 +129,31 @@ pub async fn run_session(
                     continue;
                 }
                 Phase::Verify => {
-                    let _ = finalize_current_phase(state, TransitionReason::TurnLimitReached, conn);
-                    finish(state, "HALTED");
-                    return LoopResult::Halted;
+                    return match verify::assess_forced_completion(
+                        state,
+                        conn,
+                        budget,
+                        &tool_ctx.project_root,
+                    ) {
+                        LoopResult::PartialComplete => {
+                            let _ = finalize_current_phase(
+                                state,
+                                TransitionReason::TurnLimitReached,
+                                conn,
+                            );
+                            finish(state, "COMPLETED");
+                            LoopResult::PartialComplete
+                        }
+                        _ => {
+                            let _ = finalize_current_phase(
+                                state,
+                                TransitionReason::TurnLimitReached,
+                                conn,
+                            );
+                            finish(state, "HALTED");
+                            LoopResult::Halted
+                        }
+                    };
                 }
             }
         }
@@ -158,8 +180,15 @@ pub async fn run_session(
             pct_used: budget_pct(budget),
         };
         let history = histories.entry(phase).or_default();
-        let (mut assembled, _estimate) =
-            assemble_with_conn(state, conn, history, &pin, plan_dfpep.as_deref(), None);
+        let (mut assembled, _estimate) = assemble_with_conn(
+            state,
+            conn,
+            history,
+            &pin,
+            plan_dfpep.as_deref(),
+            None,
+            Some(&tool_ctx.project_root),
+        );
         let scan_start = assembled.len() - 2;
 
         // Steps 5-7: execute the turn and check transitions.
@@ -212,70 +241,64 @@ pub async fn run_session(
                 .await
             }
             Phase::Verify => {
-                match run_turn(
+                match verify::run_verify_turn(
+                    state,
+                    conn,
                     client,
                     dispatcher,
                     tool_ctx,
                     &mut assembled,
-                    phase,
+                    scan_start,
+                    history,
                     turn_number,
-                    params.max_rounds,
-                    params.max_content_chars,
+                    &pin,
+                    budget,
+                    params,
                 )
                 .await
                 {
-                    Ok(outcome) => {
-                        if outcome.task_complete {
-                            let summary = if outcome.text.trim().is_empty() {
-                                "task_complete accepted".to_string()
-                            } else {
-                                outcome.text.clone()
-                            };
-                            state.verify_state.completion_summary = Some(summary);
-                            if finalize_current_phase(
-                                state,
-                                TransitionReason::NaturalCompletion,
-                                conn,
-                            )
+                    verify::VerifyOutcome::Accepted => {
+                        if finalize_current_phase(state, TransitionReason::NaturalCompletion, conn)
                             .is_err()
-                            {
-                                true
-                            } else {
-                                let _ = persist_turn_counters(
-                                    conn,
-                                    &state.session_id,
-                                    state.turn_counters.total(),
-                                    tracker_tokens(budget),
-                                );
-                                finish(state, "COMPLETED");
-                                return LoopResult::TaskComplete;
-                            }
+                        {
+                            true
                         } else {
-                            *history = assembled[2..].to_vec();
-                            let scan = scan_new_messages(&history[scan_start..]);
-                            if scan.task_complete_attempted && state.verify_state.cycles < 2 {
-                                state.verify_state.cycles += 1;
-                                if let Some(exec_history) = histories.get_mut(&Phase::Execute) {
-                                    exec_history.push(ChatMessage::user(
-                                        "task_complete was rejected in VERIFY: unmet criteria. \
-                                         Fix the remaining issues, run the tests again, and \
-                                         call task_complete when they pass."
-                                            .to_string(),
-                                    ));
-                                }
-                                execute_transition(
-                                    state,
-                                    Phase::Execute,
-                                    TransitionReason::ValidationFailure,
-                                    conn,
-                                )
-                                .is_err()
-                            } else {
-                                false
-                            }
+                            let _ = persist_turn_counters(
+                                conn,
+                                &state.session_id,
+                                state.turn_counters.total(),
+                                tracker_tokens(budget),
+                            );
+                            finish(state, "COMPLETED");
+                            return LoopResult::TaskComplete;
                         }
                     }
-                    Err(_error) => true,
+                    verify::VerifyOutcome::Rejected {
+                        re_entry_planned: true,
+                        failing,
+                    } => {
+                        state.verify_state.cycles = state.verify_state.cycles.saturating_add(1);
+                        state.execute_state.last_task_complete_rejection = Some(failing.clone());
+                        if let Some(exec_history) = histories.get_mut(&Phase::Execute) {
+                            exec_history.push(ChatMessage::user(format!(
+                                "VERIFY rejected task_complete: {}. Fix the failing \
+                                 criteria, keep working on the current node, and \
+                                 complete it.",
+                                failing.join(", ")
+                            )));
+                        }
+                        execute_transition(
+                            state,
+                            Phase::Execute,
+                            TransitionReason::ValidationFailure,
+                            conn,
+                        )
+                        .is_err()
+                    }
+                    verify::VerifyOutcome::Rejected { .. } | verify::VerifyOutcome::Continue => {
+                        false
+                    }
+                    verify::VerifyOutcome::Failed => true,
                 }
             }
         };

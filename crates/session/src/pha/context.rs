@@ -17,6 +17,8 @@ use agent_core::prompts::{
     phase_system_prompt, BASE_SYSTEM, EXECUTE_TASK_CONTEXT_TEMPLATE, ORIENT_TASK_CONTEXT_TEMPLATE,
     PINNED_BUFFER_TEMPLATE, PLAN_TASK_CONTEXT_TEMPLATE, VERIFY_TASK_CONTEXT_TEMPLATE,
 };
+use std::path::Path;
+
 use agent_core::types::{BudgetState, Phase};
 use rusqlite::Connection;
 
@@ -79,6 +81,7 @@ pub fn build_task_context(
     dfpep_json: Option<&str>,
     conn: Option<&Connection>,
     pin: &BudgetPin,
+    project_root: Option<&Path>,
 ) -> String {
     match phase {
         Phase::Orient => {
@@ -112,7 +115,7 @@ pub fn build_task_context(
                 .replace("{DFPEP_RESULT_JSON}", dfpep)
         }
         Phase::Execute => execute_task_context(state, conn, pin),
-        Phase::Verify => verify_task_context(state),
+        Phase::Verify => verify_task_context(state, project_root),
     }
 }
 
@@ -194,17 +197,30 @@ fn execute_task_context(
     }
     out
 }
-fn verify_task_context(state: &PhaseStateMachine) -> String {
-    let total = state
-        .plan_state
-        .validated_edit_plan
-        .as_ref()
-        .map_or(0, |plan| plan.topological_order.len());
-    let files = if state.verify_state.edited_files.is_empty() {
+fn verify_task_context(state: &PhaseStateMachine, project_root: Option<&Path>) -> String {
+    let total = state.plan_state.task_plan_full.as_ref().map_or_else(
+        || {
+            state
+                .plan_state
+                .validated_edit_plan
+                .as_ref()
+                .map_or(0, |plan| plan.topological_order.len())
+        },
+        |full| full.nodes.len(),
+    );
+    let files_source = if state.execute_state.session_edited_files.is_empty() {
+        &state.verify_state.edited_files
+    } else {
+        &state.execute_state.session_edited_files
+    };
+    let files = if files_source.is_empty() {
         "(none recorded)".to_string()
     } else {
-        state.verify_state.edited_files.join("\n")
+        files_source.join("\n")
     };
+    let lint = project_root
+        .and_then(super::verify::lint_command_for)
+        .unwrap_or_else(|| "no linter configured for this project".to_string());
     VERIFY_TASK_CONTEXT_TEMPLATE
         .replace(
             "{NODES_COMPLETED}",
@@ -212,6 +228,37 @@ fn verify_task_context(state: &PhaseStateMachine) -> String {
         )
         .replace("{NODES_TOTAL}", &total.to_string())
         .replace("{CHANGED_FILES_LIST}", &files)
+        .replace("{LINT_COMMAND}", &lint)
+        .replace("{REJECTION_LINES}", &rejection_lines(state))
+}
+
+/// Detail lines for criteria that failed the last task_complete
+/// attempt, so a re-entered VERIFY turn names exactly what to
+/// re-check. Empty on the first VERIFY entry.
+fn rejection_lines(state: &PhaseStateMachine) -> String {
+    let Some(names) = &state.verify_state.last_rejection else {
+        return String::new();
+    };
+    let reasons: std::collections::HashMap<String, String> = state
+        .verify_state
+        .last_dde
+        .as_ref()
+        .map_or_else(std::collections::HashMap::new, |dde| {
+            super::dde::failing_criteria(dde)
+                .into_iter()
+                .collect::<std::collections::HashMap<_, _>>()
+        });
+    let lines: Vec<String> = names
+        .iter()
+        .map(|name| match reasons.get(name) {
+            Some(reason) => format!("- {name}: {reason}"),
+            None => format!("- {name}"),
+        })
+        .collect();
+    format!(
+        "\nPrevious task_complete was rejected — failing criteria:\n{}",
+        lines.join("\n")
+    )
 }
 
 /// Conservative token estimate: character count / 3.
@@ -244,7 +291,15 @@ pub fn assemble(
     dfpep_json: Option<&str>,
     project_memory: Option<&str>,
 ) -> (Vec<ChatMessage>, u32) {
-    assemble_inner(state, None, history, budget, dfpep_json, project_memory)
+    assemble_inner(
+        state,
+        None,
+        None,
+        history,
+        budget,
+        dfpep_json,
+        project_memory,
+    )
 }
 
 /// [`assemble`] with a database handle for EXECUTE signature reads (3.6).
@@ -255,10 +310,12 @@ pub fn assemble_with_conn(
     budget: &BudgetPin,
     dfpep_json: Option<&str>,
     project_memory: Option<&str>,
+    project_root: Option<&Path>,
 ) -> (Vec<ChatMessage>, u32) {
     assemble_inner(
         state,
         Some(conn),
+        project_root,
         history,
         budget,
         dfpep_json,
@@ -269,6 +326,7 @@ pub fn assemble_with_conn(
 fn assemble_inner(
     state: &PhaseStateMachine,
     conn: Option<&Connection>,
+    project_root: Option<&Path>,
     history: &[ChatMessage],
     budget: &BudgetPin,
     dfpep_json: Option<&str>,
@@ -286,7 +344,7 @@ fn assemble_inner(
             system.push_str(memory);
         }
     }
-    let mut task_ctx = build_task_context(state, phase, dfpep_json, conn, budget);
+    let mut task_ctx = build_task_context(state, phase, dfpep_json, conn, budget, project_root);
     let mut hist: Vec<ChatMessage> = history.to_vec();
     let mut estimate = estimate_messages(&system, &task_ctx, &hist);
 

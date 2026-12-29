@@ -486,6 +486,49 @@ pub fn format_log(event: &TraceEvent) -> FormattedLog {
             severity: Severity::Info,
             verbose_only: false,
         },
+        TraceEvent::VerifyTurnStarted {
+            turn_number,
+            re_entry_number,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!("VERIFY turn {turn_number} (re-entry {re_entry_number})"),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: true,
+        },
+        TraceEvent::DdeCheckCompleted {
+            entity_edited,
+            caller_updated,
+            tests_pass,
+            lint_pass,
+            all_nodes_complete,
+            overall_verdict,
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!(
+                "DDE {overall_verdict} \u{2014} ENTITY_EDITED {entity_edited}, CALLER_UPDATED {caller_updated}, TESTS_PASS {tests_pass}, LINT_PASS {lint_pass}, ALL_NODES_COMPLETE {all_nodes_complete}"
+            ),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: false,
+        },
+        TraceEvent::TaskCompleteAccepted { summary, .. } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!("\u{2713} Task complete accepted \u{2014} {}", truncate_chars(summary, 80)),
+            full_content: None,
+            severity: Severity::Info,
+            verbose_only: false,
+        },
+        TraceEvent::TaskCompleteRejected {
+            failing_criteria, ..
+        } => FormattedLog {
+            tag: LogTag::Phase,
+            message: format!("task_complete rejected: {}", failing_criteria.join(", ")),
+            full_content: None,
+            severity: Severity::Warning,
+            verbose_only: false,
+        },
         TraceEvent::CompactionRan { .. } => compaction_log(event),
         TraceEvent::CheckpointSaved { .. } => checkpoint_log(event),
         TraceEvent::ImpossibilityDeclared { .. } => impossibility_log(event),
