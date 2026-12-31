@@ -17,6 +17,8 @@ Goal: the agent completes a simple task end to end. All four phases run. Tools d
 
 **Phase 3 core harness complete** (PHA loop, checkpointing, interruption handling, consistency-verified resume, live TUI, and the first full run validated end-to-end on a local model).
 
+Phase 3 complete checklist sign-off (live-verified 2026-12-31; 215 pass / 19 fail-or-deferred / 19 visual-pending of 253 enumerated boxes, deviation register D1–D15): [record](../subphases/03-core-harness/phase3-complete-checklist.md)
+
 ## Phase 3 gate (MVP milestone)
 
 The agent takes a simple task, makes a plan, makes edits, runs tests, and declares completion. Quality layers are small, but the core loop works. This is the first runnable agent.
