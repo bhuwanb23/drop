@@ -134,6 +134,28 @@ fn session_state_blobs(
             serde_json::to_string(&exec.session_edited_files).unwrap_or_default(),
         ),
         (
+            "execute_consecutive_no_progress_turns".to_string(),
+            exec.consecutive_no_progress_turns.to_string(),
+        ),
+        (
+            "execute_last_pevg_score".to_string(),
+            exec.last_pevg_score
+                .map(|s| s.to_string())
+                .unwrap_or_default(),
+        ),
+        (
+            "execute_last_pevg_state".to_string(),
+            exec.last_pevg_state
+                .map(|s| s.as_str().to_string())
+                .unwrap_or_default(),
+        ),
+        (
+            "execute_last_attribution".to_string(),
+            exec.last_attribution
+                .map(|l| l.as_str().to_string())
+                .unwrap_or_default(),
+        ),
+        (
             "verify_dde_check_history".to_string(),
             serde_json::to_string(&state.verify_state.dde_history).unwrap_or_default(),
         ),

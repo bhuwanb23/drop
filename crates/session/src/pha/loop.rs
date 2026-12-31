@@ -227,6 +227,9 @@ pub async fn run_session_seeded(
         state.turn_counters.increment(phase);
         let turn_number = state.turn_counters.total();
         tool_ctx.turn.store(turn_number, Ordering::SeqCst);
+        // 4.2: keep the tracer's row turn in sync (its Arc is
+        // separate from the tool context's at several call sites).
+        state.tracer.set_turn(turn_number);
         if record_turn_started(state).is_err() {
             finish(state, "FAILED");
             return LoopResult::Failed;
@@ -307,8 +310,38 @@ pub async fn run_session_seeded(
                         last_checkpoint_turn: params.sim_runner.last_checkpoint_turn(),
                         checkpoint_interval: params.sim_runner.checkpoint_interval(),
                         orient_task_plan: orient_plan,
+                        last_pevg_result: match (
+                            state.execute_state.last_pevg_score,
+                            state.execute_state.last_pevg_state,
+                        ) {
+                            (Some(score), Some(pevg_state)) => Some(
+                                crate::pha::sim::pevg::PevgEstimate::restored(score, pevg_state),
+                            ),
+                            _ => None,
+                        },
+                        consecutive_no_progress_turns: state
+                            .execute_state
+                            .consecutive_no_progress_turns,
+                        session_edited_files: &state.execute_state.session_edited_files,
                     };
                     let verdict = params.sim_runner.run(&ctx);
+                    // 4.2: persist the PEVG streak/score/state and the
+                    // failure attribution for the next turn's ctx and
+                    // for checkpoint/resume round-trips.
+                    if let Some(pevg) = &verdict.pevg {
+                        state.execute_state.consecutive_no_progress_turns =
+                            if pevg.forward_this_turn {
+                                0
+                            } else {
+                                state
+                                    .execute_state
+                                    .consecutive_no_progress_turns
+                                    .saturating_add(1)
+                            };
+                        state.execute_state.last_pevg_score = Some(pevg.score);
+                        state.execute_state.last_pevg_state = Some(pevg.state);
+                    }
+                    state.execute_state.last_attribution = verdict.attribution;
                     match verdict.overall {
                         SimOutcome::BlockThisTurn => {
                             if let Some(instruction) = verdict.blocked_instruction() {

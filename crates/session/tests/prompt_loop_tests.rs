@@ -179,6 +179,7 @@ async fn setup(tag: &str, actions: Vec<MockAction>, budget_tokens: u32) -> Harne
             Arc::clone(&state.tracer),
             config.phases.sim_budget_ms,
             config.phases.checkpoint_interval_turns,
+            session::pha::sim::pevg::PevgConfig::from_phases(&config.phases),
         )),
         cancel: Arc::new(AtomicBool::new(false)),
     };

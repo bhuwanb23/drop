@@ -14,6 +14,14 @@ pub struct PhasesConfig {
     pub checkpoint_interval_turns: u8,
     /// Time budget (ms) for the per-turn SIM pipeline (4.1).
     pub sim_budget_ms: u32,
+    /// PEVG lookback window in turns (4.2).
+    pub pevg_window_turns: u32,
+    /// PEVG score at/above which state is HEALTHY (4.2).
+    pub pevg_healthy_threshold: f32,
+    /// PEVG score at/above which state is NOMINAL (4.2).
+    pub pevg_nominal_threshold: f32,
+    /// PEVG score at/above which state is DEGRADED (below: STALLED) (4.2).
+    pub pevg_degraded_threshold: f32,
     /// Max tool-call rounds per turn before tools are withheld (2.4).
     pub max_tool_calls_per_turn: u32,
     /// Max structured-output correction attempts per PLAN call (2.5);
@@ -34,6 +42,10 @@ impl Default for PhasesConfig {
             verify_context_tokens: 4000,
             checkpoint_interval_turns: 3,
             sim_budget_ms: 100,
+            pevg_window_turns: 5,
+            pevg_healthy_threshold: 0.70,
+            pevg_nominal_threshold: 0.45,
+            pevg_degraded_threshold: 0.20,
             max_tool_calls_per_turn: 10,
             plan_max_correction_attempts: 3,
         }

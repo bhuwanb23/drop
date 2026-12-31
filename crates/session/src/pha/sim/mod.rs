@@ -7,13 +7,16 @@
 //! real checks land in 4.2–4.9 without runner changes.
 
 pub mod context;
+pub mod flae;
+pub mod pevg;
 pub mod runner;
+pub mod signals;
 pub mod stub;
 pub mod types;
 
 pub use runner::SIMRunner;
 pub use stub::StubCheck;
 pub use types::{
-    CheckResult, ContextModification, SIMAction, SIMCheck, SIMContext, SimOutcome, SimRunVerdict,
-    SkipReason, TraceRecent,
+    CheckOutcome, CheckResult, ContextModification, FailureLayer, SIMAction, SIMCheck, SIMContext,
+    SimOutcome, SimRunVerdict, SkipReason, TraceRecent,
 };

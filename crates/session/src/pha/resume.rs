@@ -256,6 +256,23 @@ pub fn load_resume_state(
             exec.session_edited_files = v;
         }
     }
+    // 4.2: PEVG streak/score/state + last FLAE attribution.
+    if let Some(text) = blob(conn, session_id, "execute_consecutive_no_progress_turns") {
+        if let Ok(v) = text.parse::<u32>() {
+            exec.consecutive_no_progress_turns = v;
+        }
+    }
+    if let Some(text) = blob(conn, session_id, "execute_last_pevg_score") {
+        if let Ok(v) = text.parse::<f32>() {
+            exec.last_pevg_score = Some(v);
+        }
+    }
+    if let Some(text) = blob(conn, session_id, "execute_last_pevg_state") {
+        exec.last_pevg_state = crate::pha::sim::pevg::PevgState::from_label(&text);
+    }
+    if let Some(text) = blob(conn, session_id, "execute_last_attribution") {
+        exec.last_attribution = crate::pha::sim::types::FailureLayer::from_label(&text);
+    }
     // Post-edit guard: a node's stored result counts only when
     // it postdates the last edit of that node's file.
     let edit_turns = last_edit_turns(conn, session_id);

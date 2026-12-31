@@ -3,18 +3,20 @@
 //! and a minimal owned `SIMContext` fixture.
 
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use agent_core::trace::{LogEntry, Tracer};
 use agent_core::types::{
-    BudgetState, BudgetTracker, NodeId, Phase, SessionId, TaskComplexity, TaskPlan, TaskPlanFull,
-    TestRunResult,
+    BudgetState, BudgetTracker, ChangeType, NodeId, Phase, SessionId, TDGNode, TaskComplexity,
+    TaskPlan, TaskPlanFull, TestRunResult,
 };
 use knowledge::readcache::ReadCache;
-use serde_json::Value;
+use serde_json::{json, Value};
 use session::ollama::llm::ChatMessage;
+use session::pha::sim::pevg::PevgEstimate;
 use session::pha::sim::stub::STUB_NAMES;
 use session::pha::sim::types::{CheckResult, SIMCheck, SIMContext, TraceRecent};
 use session::pha::sim::SIMRunner;
@@ -100,7 +102,14 @@ pub fn make_runner(
             fired: Arc::new(AtomicBool::new(false)),
         }));
     }
-    let runner = SIMRunner::with_checks(checks, tracer, budget_ms, 3).unwrap();
+    let runner = SIMRunner::with_checks(
+        checks,
+        tracer,
+        budget_ms,
+        3,
+        session::pha::sim::pevg::PevgConfig::default(),
+    )
+    .unwrap();
     (runner, calls)
 }
 
@@ -114,6 +123,92 @@ pub fn drain_logs(rx: &mpsc::Receiver<LogEntry>) -> Vec<LogEntry> {
         out.push(entry);
     }
     out
+}
+
+/// Pass check that records the PEVG score visible in its ctx
+/// (outer `None` until called; inner is `last_pevg_result`'s
+/// score). Used to prove the runner's Layer-2 → 3–7 rebind (T14).
+pub struct CaptureCheck {
+    pub layer: u8,
+    pub seen: Arc<Mutex<Option<Option<f32>>>>,
+}
+
+impl CaptureCheck {
+    pub fn new(layer: u8, seen: Arc<Mutex<Option<Option<f32>>>>) -> Self {
+        Self { layer, seen }
+    }
+}
+
+impl SIMCheck for CaptureCheck {
+    fn check(&self, ctx: &SIMContext<'_>) -> CheckResult {
+        *self.seen.lock().unwrap() = Some(ctx.last_pevg_result.as_ref().map(|p| p.score));
+        CheckResult::Pass
+    }
+
+    fn layer_number(&self) -> u8 {
+        self.layer
+    }
+
+    fn name(&self) -> &str {
+        "Capture"
+    }
+}
+
+fn base_row(action_type: &str, turn: u32) -> TraceRecent {
+    TraceRecent {
+        action_type: action_type.to_string(),
+        phase: "EXECUTE".to_string(),
+        tool_name: None,
+        turn,
+        success: None,
+        output: None,
+        tool_input: None,
+        sim_check: None,
+        sim_verdict: None,
+    }
+}
+
+/// Generic trace row (e.g. `NODE_COMPLETION_DETECTED`).
+pub fn plain_row(action_type: &str, turn: u32) -> TraceRecent {
+    base_row(action_type, turn)
+}
+
+/// `TOOL_RESULT` row for `tool` with the given success flag.
+pub fn tool_result(tool: &str, turn: u32, success: bool) -> TraceRecent {
+    let mut row = base_row("TOOL_RESULT", turn);
+    row.tool_name = Some(tool.to_string());
+    row.success = Some(success);
+    row
+}
+
+/// `edit_file` result row carrying the JSON input the signal
+/// extractor reads (`path`/`old_text`/`new_text`).
+pub fn edit_result(
+    turn: u32,
+    path: &str,
+    success: bool,
+    old_text: &str,
+    new_text: &str,
+) -> TraceRecent {
+    let mut row = tool_result("edit_file", turn, success);
+    row.tool_input =
+        Some(json!({"path": path, "old_text": old_text, "new_text": new_text}).to_string());
+    row
+}
+
+/// `run_tests` result row whose output preview carries counts.
+pub fn run_tests_result(turn: u32, pass: u32, fail: u32) -> TraceRecent {
+    let mut row = tool_result("run_tests", turn, fail == 0);
+    row.output = Some(json!({"pass_count": pass, "fail_count": fail}).to_string());
+    row
+}
+
+/// `SIM_CHECK` row as written for a non-Pass layer outcome.
+pub fn sim_check_row(check: &str, verdict: &str, turn: u32) -> TraceRecent {
+    let mut row = base_row("SIM_CHECK", turn);
+    row.sim_check = Some(check.to_string());
+    row.sim_verdict = Some(verdict.to_string());
+    row
 }
 
 fn dummy_orient_plan(session: SessionId) -> TaskPlan {
@@ -146,6 +241,10 @@ pub struct CtxFixture {
     pub test_results: HashMap<NodeId, TestRunResult>,
     pub readcache: Arc<ReadCache>,
     pub recent: Vec<TraceRecent>,
+    pub edited_files: Vec<String>,
+    pub streak: u32,
+    pub last_pevg: Option<PevgEstimate>,
+    pub last_response: Option<String>,
 }
 
 impl CtxFixture {
@@ -190,7 +289,46 @@ impl CtxFixture {
             test_results: HashMap::new(),
             readcache,
             recent: Vec::new(),
+            edited_files: Vec::new(),
+            streak: 0,
+            last_pevg: None,
+            last_response: None,
         }
+    }
+
+    /// Append a node (file + qualified name) and rebuild the
+    /// topological order so `current_node_index == 0` resolves to
+    /// the first node added.
+    pub fn with_node(&mut self, file_path: &str, qualified_name: &str) {
+        let id = NodeId(self.full.nodes.len() as u32);
+        self.full.nodes.push(TDGNode {
+            node_id: id,
+            entity_name: qualified_name
+                .rsplit("::")
+                .next()
+                .unwrap_or(qualified_name)
+                .to_string(),
+            qualified_name: qualified_name.to_string(),
+            file_path: PathBuf::from(file_path),
+            change_type: ChangeType::Fix,
+            change_description: String::new(),
+            covering_tests: Vec::new(),
+            constraints: Vec::new(),
+            community_id: 0,
+            estimated_complexity_score: 0,
+            is_database_entity: false,
+            is_test_entity: false,
+            is_derived_entity: false,
+            must_edit: false,
+            done: false,
+            line_start: None,
+            line_end: None,
+            language: None,
+            body_hash: None,
+            is_public: false,
+            knowledge_graph_missing: false,
+        });
+        self.full.topological_order = self.full.nodes.iter().map(|n| n.node_id).collect();
     }
 
     pub fn ctx(&self) -> SIMContext<'_> {
@@ -204,7 +342,7 @@ impl CtxFixture {
             completed_node_ids: &self.completed,
             conversation_history: &self.history,
             last_tool_calls: &self.tool_calls,
-            last_model_response: None,
+            last_model_response: self.last_response.as_deref(),
             budget_tracker: &self.budget,
             last_test_results: &self.test_results,
             readcache: &self.readcache,
@@ -212,6 +350,9 @@ impl CtxFixture {
             last_checkpoint_turn: 0,
             checkpoint_interval: 3,
             orient_task_plan: &self.orient,
+            last_pevg_result: self.last_pevg.clone(),
+            consecutive_no_progress_turns: self.streak,
+            session_edited_files: &self.edited_files,
         }
     }
 }

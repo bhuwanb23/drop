@@ -2,6 +2,8 @@
 //! sub-phases 4.2–4.9; until then every layer reports `Pass` so behavior
 //! is unchanged while the runner/trace/budget machinery is proven.
 
+use super::flae::AttributionCheck;
+use super::pevg::PevgConfig;
 use super::types::{CheckResult, SIMCheck, SIMContext};
 
 /// The seven guide layer names, in pipeline order (layers 1–7).
@@ -33,6 +35,14 @@ impl StubCheck {
             .enumerate()
             .map(|(i, name)| Box::new(StubCheck::new((i + 1) as u8, name)) as Box<dyn SIMCheck>)
             .collect()
+    }
+
+    /// Production pipeline (4.2): real [`AttributionCheck`] at layer 2,
+    /// Pass stubs elsewhere.
+    pub fn pipeline(cfg: PevgConfig) -> Vec<Box<dyn SIMCheck>> {
+        let mut checks = Self::seven();
+        checks[1] = Box::new(AttributionCheck::new(cfg));
+        checks
     }
 }
 

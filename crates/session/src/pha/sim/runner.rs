@@ -13,22 +13,25 @@
 //!   run); `Checkpoint` → overall `Checkpoint` (later layers still run).
 //!
 //! Recording: one aggregate `SimRunCompleted` trace event per run plus
-//! one per-layer `SimCheckRan` for every non-Pass, non-Skipped layer
-//! (PEVG stays 0.0 until 4.2; emitting Pass layers would zero the TUI
-//! PEVG meter on every clean turn). TUI/CI log lines are produced by
-//! the tracer's `format_log` from these events.
+//! one per-layer `SimCheckRan` for every non-Pass, non-Skipped layer.
+//! Layer 2's PEVG/attribution sidecar (4.2) is aggregated into the
+//! verdict, sent as `StateUpdate::PevgUpdated`, written to the
+//! aggregate's `pevg_score`, and rebound into the context so layers
+//! 3–7 read it via `SIMContext.last_pevg_result`. TUI/CI log lines
+//! are produced by the tracer's `format_log` from these events.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
 use agent_core::trace::event::{SimLayerTrace, SimVerdict, TraceEvent};
-use agent_core::trace::Tracer;
+use agent_core::trace::{StateUpdate, Tracer};
 
+use super::pevg::{PevgConfig, PevgEstimate};
 use super::stub::StubCheck;
 use super::types::{
-    CheckResult, ContextModification, SIMAction, SIMCheck, SIMContext, SimOutcome, SimRunVerdict,
-    SkipReason,
+    CheckResult, ContextModification, FailureLayer, SIMAction, SIMCheck, SIMContext, SimOutcome,
+    SimRunVerdict, SkipReason,
 };
 
 pub struct SIMRunner {
@@ -36,17 +39,25 @@ pub struct SIMRunner {
     checks: Vec<Box<dyn SIMCheck>>,
     budget_ms: u32,
     checkpoint_interval: u8,
+    pevg_cfg: PevgConfig,
     last_checkpoint_turn: AtomicU32,
 }
 
 impl SIMRunner {
-    /// Runner with the seven Pass stubs (behavior-neutral; 4.1 default).
-    pub fn with_stubs(tracer: Arc<Tracer>, budget_ms: u32, checkpoint_interval: u8) -> Self {
+    /// Production pipeline (4.2): real FLAE at layer 2, Pass stubs
+    /// elsewhere. (The 4.1 all-stub pipeline remains `StubCheck::seven`.)
+    pub fn with_stubs(
+        tracer: Arc<Tracer>,
+        budget_ms: u32,
+        checkpoint_interval: u8,
+        pevg_cfg: PevgConfig,
+    ) -> Self {
         Self {
             tracer,
-            checks: StubCheck::seven(),
+            checks: StubCheck::pipeline(pevg_cfg),
             budget_ms,
             checkpoint_interval,
+            pevg_cfg,
             last_checkpoint_turn: AtomicU32::new(0),
         }
     }
@@ -58,6 +69,7 @@ impl SIMRunner {
         tracer: Arc<Tracer>,
         budget_ms: u32,
         checkpoint_interval: u8,
+        pevg_cfg: PevgConfig,
     ) -> Result<Self, String> {
         if checks.len() != 7 {
             return Err(format!(
@@ -81,8 +93,13 @@ impl SIMRunner {
             checks,
             budget_ms,
             checkpoint_interval,
+            pevg_cfg,
             last_checkpoint_turn: AtomicU32::new(0),
         })
+    }
+
+    pub fn pevg_config(&self) -> PevgConfig {
+        self.pevg_cfg
     }
 
     pub fn budget_ms(&self) -> u32 {
@@ -117,14 +134,23 @@ impl SIMRunner {
         let mut overall = SimOutcome::Proceed;
         let mut budget_exceeded = false;
         let mut blocked = false;
+        let mut verdict_pevg: Option<PevgEstimate> = None;
+        let mut verdict_attribution: Option<FailureLayer> = None;
+        let mut rebound_ctx: Option<SIMContext<'_>> = None;
 
         for (i, check) in self.checks.iter().enumerate() {
-            let (result, duration_ms) = if blocked {
+            // Once a layer (FLAE, layer 2) has produced a PEVG
+            // estimate, remaining layers read it via a rebound
+            // context (4.2 two-phase runner).
+            let active_ctx: &SIMContext<'_> = rebound_ctx.as_ref().unwrap_or(ctx);
+            let (result, duration_ms, sidecar_pevg, sidecar_attribution) = if blocked {
                 (
                     CheckResult::Skipped {
                         reason: SkipReason::HardShortCircuit,
                     },
                     0,
+                    None,
+                    None,
                 )
             } else if start.elapsed().as_micros() as u64 >= budget_us {
                 budget_exceeded = true;
@@ -133,18 +159,27 @@ impl SIMRunner {
                         reason: SkipReason::BudgetExceeded,
                     },
                     0,
+                    None,
+                    None,
                 )
-            } else if !check.is_applicable(ctx) {
+            } else if !check.is_applicable(active_ctx) {
                 (
                     CheckResult::Skipped {
                         reason: SkipReason::NotApplicable,
                     },
                     0,
+                    None,
+                    None,
                 )
             } else {
                 let t = Instant::now();
-                let r = check.check(ctx);
-                (r, t.elapsed().as_millis() as u64)
+                let outcome = check.check_full(active_ctx);
+                (
+                    outcome.result,
+                    t.elapsed().as_millis() as u64,
+                    outcome.pevg,
+                    outcome.attribution,
+                )
             };
 
             match &result {
@@ -168,6 +203,17 @@ impl SIMRunner {
                 _ => {}
             }
 
+            // FLAE sidecar: aggregate, notify the TUI meter, and
+            // rebind the context for the layers that follow.
+            if let Some(pevg) = &sidecar_pevg {
+                verdict_pevg = Some(pevg.clone());
+                verdict_attribution = sidecar_attribution;
+                self.tracer.send_state(StateUpdate::PevgUpdated(pevg.score));
+                if rebound_ctx.is_none() {
+                    rebound_ctx = Some(ctx.with_last_pevg(Some(pevg.clone())));
+                }
+            }
+
             layer_trace.push(SimLayerTrace {
                 layer: check.layer_number(),
                 name: check.name().to_string(),
@@ -181,6 +227,13 @@ impl SIMRunner {
             }
 
             // Per-layer trace + TUI entry for executed non-Pass layers.
+            // The layer's own sidecar score wins; otherwise the turn
+            // aggregate computed so far (0.0 before FLAE runs).
+            let layer_pevg_score = sidecar_pevg
+                .as_ref()
+                .map(|p| p.score)
+                .or_else(|| verdict_pevg.as_ref().map(|p| p.score))
+                .unwrap_or(0.0);
             let verdict = match &result {
                 CheckResult::Warn { .. } => Some(SimVerdict::Warn),
                 CheckResult::Block { .. } => Some(SimVerdict::Block),
@@ -194,7 +247,7 @@ impl SIMRunner {
                     verdict: v,
                     evidence: result.message().map(str::to_string),
                     action_taken: result.action().and_then(|a| a.as_str()),
-                    pevg_score: 0.0,
+                    pevg_score: layer_pevg_score,
                     forward_signals: 0,
                     backward_signals: 0,
                 });
@@ -208,7 +261,7 @@ impl SIMRunner {
             total_duration_ms,
             budget_exceeded,
             context_modifications_count: modifications.len() as u32,
-            pevg_score: None,
+            pevg_score: verdict_pevg.as_ref().map(|p| p.score),
         });
 
         SimRunVerdict {
@@ -217,6 +270,8 @@ impl SIMRunner {
             context_modifications: modifications,
             total_duration_ms,
             budget_exceeded,
+            pevg: verdict_pevg,
+            attribution: verdict_attribution,
         }
     }
 }

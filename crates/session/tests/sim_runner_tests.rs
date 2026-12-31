@@ -34,7 +34,12 @@ fn fake_box(layer: u8) -> Box<dyn SIMCheck> {
 
 #[test]
 fn sim_t1_init_validation() {
-    let runner = SIMRunner::with_stubs(mem_tracer(None), 100, 3);
+    let runner = SIMRunner::with_stubs(
+        mem_tracer(None),
+        100,
+        3,
+        session::pha::sim::pevg::PevgConfig::default(),
+    );
     assert_eq!(runner.budget_ms(), 100);
     assert_eq!(runner.checkpoint_interval(), 3);
     assert_eq!(runner.last_checkpoint_turn(), 0);
@@ -42,18 +47,39 @@ fn sim_t1_init_validation() {
     assert_eq!(runner.last_checkpoint_turn(), 5);
 
     let six: Vec<Box<dyn SIMCheck>> = (1..=6).map(fake_box).collect();
-    assert!(SIMRunner::with_checks(six, mem_tracer(None), 100, 3).is_err());
+    assert!(SIMRunner::with_checks(
+        six,
+        mem_tracer(None),
+        100,
+        3,
+        session::pha::sim::pevg::PevgConfig::default()
+    )
+    .is_err());
 
     // Misordered layers (2 and 3 swapped) rejected.
     let misordered: Vec<Box<dyn SIMCheck>> = [1u8, 3, 2, 4, 5, 6, 7]
         .iter()
         .map(|&l| fake_box(l))
         .collect();
-    assert!(SIMRunner::with_checks(misordered, mem_tracer(None), 100, 3).is_err());
+    assert!(SIMRunner::with_checks(
+        misordered,
+        mem_tracer(None),
+        100,
+        3,
+        session::pha::sim::pevg::PevgConfig::default()
+    )
+    .is_err());
 
     // Correctly ordered seven accepted.
     let seven: Vec<Box<dyn SIMCheck>> = (1..=7).map(fake_box).collect();
-    assert!(SIMRunner::with_checks(seven, mem_tracer(None), 100, 3).is_ok());
+    assert!(SIMRunner::with_checks(
+        seven,
+        mem_tracer(None),
+        100,
+        3,
+        session::pha::sim::pevg::PevgConfig::default()
+    )
+    .is_ok());
 }
 
 // ---------- T2: all-pass ----------
@@ -61,7 +87,12 @@ fn sim_t1_init_validation() {
 #[test]
 fn sim_t2_all_pass_proceeds() {
     let fx = CtxFixture::new();
-    let runner = SIMRunner::with_stubs(mem_tracer(None), 100, 3);
+    let runner = SIMRunner::with_stubs(
+        mem_tracer(None),
+        100,
+        3,
+        session::pha::sim::pevg::PevgConfig::default(),
+    );
     let verdict = runner.run(&fx.ctx());
     assert_eq!(verdict.overall, SimOutcome::Proceed);
     assert!(verdict.context_modifications.is_empty());
@@ -77,7 +108,12 @@ fn sim_t2_all_pass_proceeds() {
 #[test]
 fn sim_t3_stub_runs_are_fast() {
     let fx = CtxFixture::new();
-    let runner = SIMRunner::with_stubs(mem_tracer(None), 100, 3);
+    let runner = SIMRunner::with_stubs(
+        mem_tracer(None),
+        100,
+        3,
+        session::pha::sim::pevg::PevgConfig::default(),
+    );
     let mut total = 0u64;
     let mut slowest = 0u64;
     for _ in 0..100 {

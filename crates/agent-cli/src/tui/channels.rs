@@ -1,4 +1,4 @@
-﻿//! Channels between the UI thread and the agent/trace layer.
+//! Channels between the UI thread and the agent/trace layer.
 
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -302,5 +302,39 @@ fn apply_update(state: &mut AppState, update: StateUpdate) {
                 message,
             ));
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::super::state::{AppState, TierModels};
+    use super::apply_update;
+    use agent_core::trace::StateUpdate;
+
+    // Guide T13 (4.2 wiring verification): PEVG updates grow the
+    // sparkline history, capped at 10 entries.
+    #[test]
+    fn pevg_updates_grow_and_cap_history() {
+        let mut state = AppState::new(
+            "task",
+            None,
+            "main".to_string(),
+            TierModels {
+                tier1: "a".to_string(),
+                tier2: "b".to_string(),
+                tier3: "c".to_string(),
+            },
+            "emb".to_string(),
+            1_000,
+            [1, 2, 3, 4],
+            false,
+        );
+        for i in 0..12 {
+            apply_update(&mut state, StateUpdate::PevgUpdated(i as f32 / 100.0));
+        }
+        assert_eq!(state.pevg_history.len(), 10);
+        assert_eq!(state.pevg_history.last().copied(), Some(11));
+        assert!((state.pevg - 0.11).abs() < 1e-6);
     }
 }

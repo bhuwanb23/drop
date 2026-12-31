@@ -28,6 +28,9 @@ struct RawRow {
     tool_input: Option<String>,
     payload: String,
     turn: u32,
+    output: Option<String>,
+    sim_check: Option<String>,
+    sim_verdict: Option<String>,
 }
 
 fn payload_success(payload: &str) -> Option<bool> {
@@ -44,7 +47,8 @@ pub fn build_sim_inputs(
 ) -> SimInputs {
     let mut rows: Vec<RawRow> = Vec::new();
     if let Ok(mut stmt) = conn.prepare(
-        "SELECT action_type, phase, tool_name, tool_input, payload, turn_number \
+        "SELECT action_type, phase, tool_name, tool_input, payload, turn_number, \
+         tool_output, sim_check, sim_verdict \
          FROM action_trace WHERE session_id = ?1 \
          ORDER BY sequence_number DESC LIMIT 20",
     ) {
@@ -56,6 +60,9 @@ pub fn build_sim_inputs(
                 tool_input: r.get(3)?,
                 payload: r.get(4)?,
                 turn: r.get(5)?,
+                output: r.get(6)?,
+                sim_check: r.get(7)?,
+                sim_verdict: r.get(8)?,
             })
         });
         if let Ok(rows_iter) = mapped {
@@ -80,6 +87,10 @@ pub fn build_sim_inputs(
             tool_name: row.tool_name.clone(),
             turn: row.turn,
             success,
+            output: row.output.as_ref().map(|s| s.chars().take(500).collect()),
+            tool_input: row.tool_input.clone(),
+            sim_check: row.sim_check.clone(),
+            sim_verdict: row.sim_verdict.clone(),
         });
         match row.action_type.as_str() {
             "TOOL_CALL" => {

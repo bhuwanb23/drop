@@ -18,6 +18,8 @@ use knowledge::readcache::ReadCache;
 
 use crate::ollama::llm::types::ChatMessage;
 
+use super::pevg::PevgEstimate;
+
 /// Why a layer did not execute its check this turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SkipReason {
@@ -145,6 +147,40 @@ impl SimOutcome {
     }
 }
 
+/// FLAE failure attribution (4.2): which layer owns the latest failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailureLayer {
+    /// Specification: the task was misunderstood or misspecified.
+    Layer1,
+    /// Capability: correct context, wrong model output.
+    Layer2,
+    /// Context: the model lost track of the plan or current node.
+    Layer3,
+    /// Execution: tool infrastructure / environment failure.
+    Layer4,
+}
+
+impl FailureLayer {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            FailureLayer::Layer1 => "LAYER_1",
+            FailureLayer::Layer2 => "LAYER_2",
+            FailureLayer::Layer3 => "LAYER_3",
+            FailureLayer::Layer4 => "LAYER_4",
+        }
+    }
+
+    pub fn from_label(s: &str) -> Option<Self> {
+        match s {
+            "LAYER_1" => Some(FailureLayer::Layer1),
+            "LAYER_2" => Some(FailureLayer::Layer2),
+            "LAYER_3" => Some(FailureLayer::Layer3),
+            "LAYER_4" => Some(FailureLayer::Layer4),
+            _ => None,
+        }
+    }
+}
+
 /// Everything one `SIMRunner::run` produced for a turn.
 #[derive(Debug, Clone)]
 pub struct SimRunVerdict {
@@ -153,6 +189,10 @@ pub struct SimRunVerdict {
     pub context_modifications: Vec<ContextModification>,
     pub total_duration_ms: u64,
     pub budget_exceeded: bool,
+    /// Turn PEVG estimate from the Layer-2 sidecar (4.2), if produced.
+    pub pevg: Option<PevgEstimate>,
+    /// Failure attribution from the Layer-2 sidecar (4.2), if any.
+    pub attribution: Option<FailureLayer>,
 }
 
 impl SimRunVerdict {
@@ -175,6 +215,16 @@ pub struct TraceRecent {
     pub tool_name: Option<String>,
     pub turn: u32,
     pub success: Option<bool>,
+    /// Tool output preview (≤500 chars) for TOOL_RESULT rows (4.2:
+    /// PEVG/FLAE scan this for test counts and environment errors).
+    pub output: Option<String>,
+    /// Raw tool_input JSON for TOOL_CALL/TOOL_RESULT rows (4.2:
+    /// edit paths and exact-repeat detection).
+    pub tool_input: Option<String>,
+    /// SIM layer name for SIM_CHECK rows (4.2 signal extraction).
+    pub sim_check: Option<String>,
+    /// SIM verdict string for SIM_CHECK rows.
+    pub sim_verdict: Option<String>,
 }
 
 /// Everything a SIM check may inspect, assembled fresh each EXECUTE turn.
@@ -199,6 +249,56 @@ pub struct SIMContext<'a> {
     pub last_checkpoint_turn: u32,
     pub checkpoint_interval: u8,
     pub orient_task_plan: &'a TaskPlan,
+    /// Previous turn's PEVG estimate (4.2; restored partial after
+    /// resume, full within a live session). The runner replaces this
+    /// with the current turn's estimate before layers 3–7 run.
+    pub last_pevg_result: Option<PevgEstimate>,
+    /// Consecutive turns with zero forward signals entering this turn
+    /// (4.2 PEVG budget-drag + FLAE Layer-1 streak).
+    pub consecutive_no_progress_turns: u32,
+    /// Files successfully edited/created this session (4.2:
+    /// new-vs-re-edit signal discrimination).
+    pub session_edited_files: &'a [String],
+}
+
+impl<'a> SIMContext<'a> {
+    /// Copy with a replaced `last_pevg_result` (4.2 runner rebind
+    /// after Layer 2). Every other field is a ref/scalar and carries
+    /// over unchanged.
+    pub fn with_last_pevg(&self, pevg: Option<PevgEstimate>) -> SIMContext<'a> {
+        SIMContext {
+            session_id: self.session_id,
+            current_phase: self.current_phase,
+            turn_number: self.turn_number,
+            total_turns: self.total_turns,
+            task_plan: self.task_plan,
+            current_node_index: self.current_node_index,
+            completed_node_ids: self.completed_node_ids,
+            conversation_history: self.conversation_history,
+            last_tool_calls: self.last_tool_calls,
+            last_model_response: self.last_model_response,
+            budget_tracker: self.budget_tracker,
+            last_test_results: self.last_test_results,
+            readcache: self.readcache,
+            action_trace_recent: self.action_trace_recent,
+            last_checkpoint_turn: self.last_checkpoint_turn,
+            checkpoint_interval: self.checkpoint_interval,
+            orient_task_plan: self.orient_task_plan,
+            last_pevg_result: pevg,
+            consecutive_no_progress_turns: self.consecutive_no_progress_turns,
+            session_edited_files: self.session_edited_files,
+        }
+    }
+}
+
+/// Sidecar returned alongside a [`CheckResult`] (4.2): the PEVG
+/// estimate and FLAE attribution produced by Layer 2, consumed by
+/// the runner (aggregation, ctx rebind for layers 3–7, TUI update).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckOutcome {
+    pub result: CheckResult,
+    pub pevg: Option<PevgEstimate>,
+    pub attribution: Option<FailureLayer>,
 }
 
 /// One SIM layer. Implementations are synchronous and side-effect free:
@@ -206,6 +306,15 @@ pub struct SIMContext<'a> {
 /// budget enforcement, trace recording, and modification mapping.
 pub trait SIMCheck: Send + Sync {
     fn check(&self, ctx: &SIMContext<'_>) -> CheckResult;
+    /// Full evaluation including sidecar metadata (4.2). Default:
+    /// plain [`Self::check`] with no sidecar. Layer 2 overrides.
+    fn check_full(&self, ctx: &SIMContext<'_>) -> CheckOutcome {
+        CheckOutcome {
+            result: self.check(ctx),
+            pevg: None,
+            attribution: None,
+        }
+    }
     fn layer_number(&self) -> u8;
     fn name(&self) -> &str;
     fn is_applicable(&self, _ctx: &SIMContext<'_>) -> bool {

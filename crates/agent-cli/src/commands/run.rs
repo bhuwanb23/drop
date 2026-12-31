@@ -844,6 +844,7 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
             Arc::clone(&tracer),
             loaded.config.phases.sim_budget_ms,
             loaded.config.phases.checkpoint_interval_turns,
+            session::pha::sim::pevg::PevgConfig::from_phases(&loaded.config.phases),
         )),
         cancel: crate::signals::cancel_flag(),
     };

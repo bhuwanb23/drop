@@ -157,6 +157,7 @@ async fn setup_impl(
             Arc::clone(&fx.tracer),
             config.phases.sim_budget_ms,
             config.phases.checkpoint_interval_turns,
+            session::pha::sim::pevg::PevgConfig::from_phases(&config.phases),
         )),
         cancel: Arc::new(AtomicBool::new(false)),
     };

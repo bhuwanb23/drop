@@ -208,6 +208,26 @@ fn check_budget_and_phases(config: &Config, r: &mut ValidationReport) {
         r.errors
             .push("[phases.sim_budget_ms] must be between 1 and 1000".into());
     }
+    if !(1..=20).contains(&p.pevg_window_turns) {
+        r.errors
+            .push("[phases.pevg_window_turns] must be between 1 and 20".into());
+    }
+    for (name, v) in [
+        ("pevg_healthy_threshold", p.pevg_healthy_threshold),
+        ("pevg_nominal_threshold", p.pevg_nominal_threshold),
+        ("pevg_degraded_threshold", p.pevg_degraded_threshold),
+    ] {
+        if !(0.0..=1.0).contains(&v) {
+            r.errors
+                .push(format!("[phases.{name}] must be between 0.0 and 1.0"));
+        }
+    }
+    if !(p.pevg_degraded_threshold < p.pevg_nominal_threshold
+        && p.pevg_nominal_threshold < p.pevg_healthy_threshold)
+    {
+        r.errors
+            .push("[phases] pevg thresholds must satisfy degraded < nominal < healthy".into());
+    }
 }
 
 fn check_knowledge_and_git(config: &Config, r: &mut ValidationReport) {

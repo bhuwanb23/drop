@@ -211,6 +211,30 @@ fn apply_phases(
         cfg.phases.checkpoint_interval_turns
     );
     set_env!(lookup, "PHASES", "SIM_BUDGET_MS", cfg.phases.sim_budget_ms);
+    set_env!(
+        lookup,
+        "PHASES",
+        "PEVG_WINDOW_TURNS",
+        cfg.phases.pevg_window_turns
+    );
+    set_env!(
+        lookup,
+        "PHASES",
+        "PEVG_HEALTHY_THRESHOLD",
+        cfg.phases.pevg_healthy_threshold
+    );
+    set_env!(
+        lookup,
+        "PHASES",
+        "PEVG_NOMINAL_THRESHOLD",
+        cfg.phases.pevg_nominal_threshold
+    );
+    set_env!(
+        lookup,
+        "PHASES",
+        "PEVG_DEGRADED_THRESHOLD",
+        cfg.phases.pevg_degraded_threshold
+    );
     Ok(())
 }
 

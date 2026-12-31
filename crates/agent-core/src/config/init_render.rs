@@ -163,7 +163,21 @@ fn render_phases(s: &mut String, config: &Config) {
         p.checkpoint_interval_turns
     ));
     s.push_str("# Time budget (ms) for the per-turn SIM check pipeline (Phase 4.1).\n");
-    s.push_str(&format!("sim_budget_ms = {}\n\n", p.sim_budget_ms));
+    s.push_str(&format!("sim_budget_ms = {}\n", p.sim_budget_ms));
+    s.push_str("# PEVG lookback window (turns) and state thresholds (Phase 4.2).\n");
+    s.push_str(&format!("pevg_window_turns = {}\n", p.pevg_window_turns));
+    s.push_str(&format!(
+        "pevg_healthy_threshold = {}\n",
+        p.pevg_healthy_threshold
+    ));
+    s.push_str(&format!(
+        "pevg_nominal_threshold = {}\n",
+        p.pevg_nominal_threshold
+    ));
+    s.push_str(&format!(
+        "pevg_degraded_threshold = {}\n\n",
+        p.pevg_degraded_threshold
+    ));
 }
 
 fn render_knowledge(s: &mut String, config: &Config) {

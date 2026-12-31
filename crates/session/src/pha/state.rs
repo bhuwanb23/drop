@@ -235,6 +235,14 @@ pub struct ExecutePhaseState {
     pub checkpoint_count: u32,
     /// True while a tool-call round is in flight.
     pub in_tool_round: bool,
+    /// Consecutive EXECUTE turns with zero forward signals (4.2).
+    pub consecutive_no_progress_turns: u32,
+    /// Last computed PEVG score (4.2; trending baseline).
+    pub last_pevg_score: Option<f32>,
+    /// Last computed PEVG state band (4.2).
+    pub last_pevg_state: Option<crate::pha::sim::pevg::PevgState>,
+    /// Most recent FLAE attribution (4.2; consumed by Layers 3/6).
+    pub last_attribution: Option<crate::pha::sim::types::FailureLayer>,
 }
 
 impl ExecutePhaseState {

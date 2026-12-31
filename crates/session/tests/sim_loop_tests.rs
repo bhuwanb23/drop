@@ -15,7 +15,7 @@ use common::sim_support::{make_runner, pass_specs, spec};
 use common::tool_fixture::INDEXED_FILES;
 use common::MockAction;
 use serde_json::{json, Value};
-use session::pha::sim::types::CheckResult;
+use session::pha::sim::types::{CheckResult, FailureLayer};
 use session::pha::LoopResult;
 
 fn plan_json(nodes: Vec<Value>, edges: Value, groups: Value, topo: Value, multi: bool) -> String {
@@ -143,5 +143,105 @@ async fn sim_t15_loop_sim_precedes_model_call() {
         first_sim_seq < first_model_seq,
         "SIM ({first_sim_seq}) precedes first EXECUTE model call ({first_model_seq})"
     );
+    h.cleanup();
+}
+
+// ---------- T16 (4.2): real FLAE LAYER_1 block in the loop ----------
+
+#[tokio::test]
+async fn sim_t16_loop_flae_layer1_blocks_when_stuck() {
+    // Small EXECUTE budget: blocked turns burn it until the limit
+    // forces VERIFY (documented behavior).
+    let mut h = setup_execute("sim16", "fix the alpha helper", &INDEXED_FILES, 6, 3).await;
+    // Seed the stuck history FLAE's adapted LAYER_1 rule reads:
+    // run_tests failing in 3 distinct turns, no successful edit,
+    // and an entering no-progress streak of 3.
+    h.state.execute_state.consecutive_no_progress_turns = 3;
+    let sid = h.fx.session_id.to_string();
+    // The tracer assigns sequence numbers from its own counter
+    // starting at 1; seed far above it so the rows sort newest in
+    // the prefetch window.
+    let mut seq: i64 = 1_000_000;
+    // Turns 90..92: above every ORIENT/PLAN global turn so the
+    // seeded failures are the latest turn FLAE classifies.
+    for turn in 90..=92u32 {
+        seq += 1;
+        h.conn
+            .execute(
+                "INSERT INTO action_trace (trace_id, session_id, turn_number, \
+                 sequence_number, phase, action_type, tool_name, tool_output, payload, \
+                 created_at) \
+                 VALUES (?1, ?2, ?3, ?4, 'EXECUTE', 'TOOL_RESULT', 'run_tests', ?5, ?6, \
+                 datetime('now'))",
+                rusqlite::params![
+                    uuid::Uuid::new_v4().to_string(),
+                    sid,
+                    turn,
+                    seq,
+                    r#"{"pass_count":0,"fail_count":1,"results":[]}"#,
+                    r#"{"success":false}"#,
+                ],
+            )
+            .unwrap();
+    }
+
+    let (alpha, alpha_test) = h.names("alpha");
+    let plan = plan_json(
+        vec![alpha_node(&alpha)],
+        json!([]),
+        json!([[0]]),
+        json!([0]),
+        false,
+    );
+    let mut actions = vec![
+        text_action(&orient_text(&[&alpha], &[&alpha_test], "Simple")),
+        structured_action(&plan),
+        run_action(&["alpha_is_one"]),
+        run_action(&["alpha_is_one"]),
+        run_action(&["alpha_is_one"]),
+        edit_action("src/lib.rs", ALPHA_OLD, ALPHA_NEW),
+        run_action(&["alpha_is_one"]),
+        text_action("fixed now"),
+        verify_tail(),
+    ];
+    actions.extend(plan_tail());
+    h.script(actions).await;
+    // Default harness runner = with_stubs → real FLAE at layer 2.
+    let _result = h.run().await;
+
+    // The escalation blocked every EXECUTE turn: BlockThisTurn
+    // verdicts were recorded and the model was never called during
+    // EXECUTE (the loop-level T8 assertion).
+    let execute_model_calls: i64 = h
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM action_trace \
+             WHERE action_type = 'MODEL_CALL_STARTED' AND phase = 'EXECUTE'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        execute_model_calls, 0,
+        "LAYER_1-blocked turns never reach the model"
+    );
+    let mut stmt = h
+        .conn
+        .prepare("SELECT payload FROM action_trace WHERE action_type = 'SIM_RUN_COMPLETED'")
+        .unwrap();
+    let payloads: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .filter_map(Result::ok)
+        .collect();
+    assert!(
+        payloads.iter().any(|p| p.contains("BlockThisTurn")),
+        "a BlockThisTurn verdict row was recorded: {payloads:?}"
+    );
+    assert_eq!(
+        h.state.execute_state.last_attribution,
+        Some(FailureLayer::Layer1)
+    );
+    assert!(h.state.execute_state.consecutive_no_progress_turns >= 4);
     h.cleanup();
 }

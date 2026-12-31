@@ -379,6 +379,7 @@ pub fn execute(
             Arc::clone(&tracer),
             config.phases.sim_budget_ms,
             config.phases.checkpoint_interval_turns,
+            session::pha::sim::pevg::PevgConfig::from_phases(&config.phases),
         )),
         cancel: crate::signals::cancel_flag(),
     };

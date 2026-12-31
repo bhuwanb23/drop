@@ -48,7 +48,12 @@ fn sim_aggregate_event_records_ok() {
 fn sim_t11_aggregate_trace_row() {
     let fx = fixture("sim11", false, &[]);
     let fctx = CtxFixture::new();
-    let runner = SIMRunner::with_stubs(Arc::clone(&fx.tracer), 100, 3);
+    let runner = SIMRunner::with_stubs(
+        Arc::clone(&fx.tracer),
+        100,
+        3,
+        session::pha::sim::pevg::PevgConfig::default(),
+    );
     let verdict = runner.run(&fctx.ctx());
     assert_eq!(verdict.overall, SimOutcome::Proceed);
     let conn = fx.services.conn.lock().unwrap();
@@ -122,7 +127,12 @@ fn sim_t13_block_log_warn_tag() {
 fn sim_t14_all_pass_logs_verbose_only() {
     let fx = CtxFixture::new();
     let (tx, rx) = mpsc::channel::<LogEntry>();
-    let runner = SIMRunner::with_stubs(mem_tracer(Some(tx)), 100, 3);
+    let runner = SIMRunner::with_stubs(
+        mem_tracer(Some(tx)),
+        100,
+        3,
+        session::pha::sim::pevg::PevgConfig::default(),
+    );
     let _ = runner.run(&fx.ctx());
     let entries = drain_logs(&rx);
     assert!(!entries.is_empty(), "aggregate entry exists (verbose)");

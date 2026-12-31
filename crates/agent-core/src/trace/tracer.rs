@@ -142,6 +142,14 @@ impl Tracer {
         *guard = Some(sink);
     }
 
+    /// Set the current turn stamped on subsequently recorded rows
+    /// (4.2): the run loop calls this each iteration alongside the
+    /// tool-context turn so TOOL_RESULT/SIM rows carry the global
+    /// turn instead of the construction-time placeholder.
+    pub fn set_turn(&self, turn: u32) {
+        self.inner.turn.store(turn, Ordering::SeqCst);
+    }
+
     /// Send a structured state update directly (producers that
     /// know more than the trace row). Goes to the TUI channel
     /// and the CI sink; send errors are ignored (TUI may have
