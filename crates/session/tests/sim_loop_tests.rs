@@ -245,3 +245,108 @@ async fn sim_t16_loop_flae_layer1_blocks_when_stuck() {
     assert!(h.state.execute_state.consecutive_no_progress_turns >= 4);
     h.cleanup();
 }
+
+// ---------- T16 (4.3): TECCS git checkpoint lands in the loop ----------
+
+#[tokio::test]
+async fn sim_t16_loop_teccs_git_checkpoint() {
+    // Interval 1 so a checkpoint fires on the first EXECUTE turn
+    // after the edit exists (turn 2), guaranteeing a git commit.
+    let mut h = setup_execute("sim17", "fix the alpha helper", &INDEXED_FILES, 20, 1).await;
+    // Replace the fixture's stub .git with a real repository.
+    let _ = std::fs::remove_dir_all(h.fx.dir.join(".git"));
+    let dir = h.fx.dir.clone();
+    let git = move |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .expect("git runs");
+        assert!(
+            out.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).to_string()
+    };
+    git(&["init", "-q"]);
+    git(&["config", "user.email", "t43@example.com"]);
+    git(&["config", "user.name", "T43"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "baseline"]);
+
+    // Two EXECUTE turns: turn 1 applies a wrong edit and fails its
+    // test (node incomplete → turn ends); turn 2's TECCS evaluation
+    // sees the edited file on disk and checkpoints it; then the
+    // fix lands and the node completes.
+    let (alpha, alpha_test) = h.names("alpha");
+    let plan = plan_json(
+        vec![alpha_node(&alpha)],
+        json!([]),
+        json!([[0]]),
+        json!([0]),
+        false,
+    );
+    let wrong = "pub fn alpha() -> i32 {\n    99\n}";
+    let mut actions = vec![
+        text_action(&orient_text(&[&alpha], &[&alpha_test], "Simple")),
+        structured_action(&plan),
+        edit_action("src/lib.rs", ALPHA_OLD, wrong),
+        run_action(&["alpha_is_one"]),
+        text_action("still failing"),
+        edit_action("src/lib.rs", wrong, ALPHA_NEW),
+        run_action(&["alpha_is_one"]),
+        text_action("fixed now"),
+        verify_tail(),
+    ];
+    actions.extend(plan_tail());
+    h.script(actions).await;
+    let result = h.run().await;
+    assert_eq!(result, LoopResult::TaskComplete);
+
+    // A TECCS checkpoint commit exists in the fixture repo.
+    let log = git(&["log", "--format=%B"]);
+    assert!(
+        log.contains("chore(agent-checkpoint):"),
+        "checkpoint commit in git log:\n{log}"
+    );
+
+    // Hash persisted in session_state (guide T14).
+    let blob: String = h
+        .conn
+        .query_row(
+            "SELECT state_value FROM session_state \
+             WHERE state_key = 'execute_checkpoint_commits' \
+             ORDER BY rowid DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let commits: Vec<String> = serde_json::from_str(&blob).unwrap();
+    assert!(
+        !commits.is_empty() && commits[0].len() == 40,
+        "checkpoint hashes persisted: {commits:?}"
+    );
+
+    // Rich CHECKPOINT payload (guide T15): at least one TECCS row
+    // carries trigger + pevg + frozen fields.
+    let mut stmt = h
+        .conn
+        .prepare("SELECT payload FROM action_trace WHERE action_type = 'CHECKPOINT'")
+        .unwrap();
+    let payloads: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .filter_map(Result::ok)
+        .collect();
+    assert!(
+        payloads.iter().any(|p| {
+            p.contains("\"trigger_reason\"")
+                && p.contains("\"pevg_at_checkpoint\":")
+                && !p.contains("\"pevg_at_checkpoint\":null")
+                && p.contains("\"frozen_solution_detected\"")
+        }),
+        "a rich TECCS CHECKPOINT payload was recorded: {payloads:?}"
+    );
+    h.cleanup();
+}

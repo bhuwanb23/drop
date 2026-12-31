@@ -22,6 +22,12 @@ pub struct PhasesConfig {
     pub pevg_nominal_threshold: f32,
     /// PEVG score at/above which state is DEGRADED (below: STALLED) (4.2).
     pub pevg_degraded_threshold: f32,
+    /// Previous-turn PEVG at/above which TECCS treats a ≥0.2 rise
+    /// as a checkpoint-worthy spike (4.3).
+    pub checkpoint_high_pevg_threshold: f32,
+    /// Minimum turns between TECCS checkpoints (cooldown; the
+    /// first-all-tests-pass trigger overrides it) (4.3).
+    pub checkpoint_min_interval_turns: u8,
     /// Max tool-call rounds per turn before tools are withheld (2.4).
     pub max_tool_calls_per_turn: u32,
     /// Max structured-output correction attempts per PLAN call (2.5);
@@ -46,6 +52,8 @@ impl Default for PhasesConfig {
             pevg_healthy_threshold: 0.70,
             pevg_nominal_threshold: 0.45,
             pevg_degraded_threshold: 0.20,
+            checkpoint_high_pevg_threshold: 0.80,
+            checkpoint_min_interval_turns: 1,
             max_tool_calls_per_turn: 10,
             plan_max_correction_attempts: 3,
         }

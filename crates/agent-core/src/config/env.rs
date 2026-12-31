@@ -210,6 +210,18 @@ fn apply_phases(
         "CHECKPOINT_INTERVAL_TURNS",
         cfg.phases.checkpoint_interval_turns
     );
+    set_env!(
+        lookup,
+        "PHASES",
+        "CHECKPOINT_HIGH_PEVG_THRESHOLD",
+        cfg.phases.checkpoint_high_pevg_threshold
+    );
+    set_env!(
+        lookup,
+        "PHASES",
+        "CHECKPOINT_MIN_INTERVAL_TURNS",
+        cfg.phases.checkpoint_min_interval_turns
+    );
     set_env!(lookup, "PHASES", "SIM_BUDGET_MS", cfg.phases.sim_budget_ms);
     set_env!(
         lookup,

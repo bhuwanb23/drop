@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use session::ollama::llm::ChatMessage;
 use session::pha::sim::pevg::PevgEstimate;
 use session::pha::sim::stub::STUB_NAMES;
-use session::pha::sim::types::{CheckResult, SIMCheck, SIMContext, TraceRecent};
+use session::pha::sim::types::{CheckResult, FailureLayer, SIMCheck, SIMContext, TraceRecent};
 use session::pha::sim::SIMRunner;
 
 pub struct FakeCheck {
@@ -108,6 +108,7 @@ pub fn make_runner(
         budget_ms,
         3,
         session::pha::sim::pevg::PevgConfig::default(),
+        session::pha::sim::TeccsConfig::default(),
     )
     .unwrap();
     (runner, calls)
@@ -245,6 +246,10 @@ pub struct CtxFixture {
     pub streak: u32,
     pub last_pevg: Option<PevgEstimate>,
     pub last_response: Option<String>,
+    pub second_pevg: Option<f32>,
+    pub last_attribution: Option<FailureLayer>,
+    pub node_ever_passed: Vec<bool>,
+    pub turns_passing: u8,
 }
 
 impl CtxFixture {
@@ -293,6 +298,10 @@ impl CtxFixture {
             streak: 0,
             last_pevg: None,
             last_response: None,
+            second_pevg: None,
+            last_attribution: None,
+            node_ever_passed: Vec::new(),
+            turns_passing: 0,
         }
     }
 
@@ -353,6 +362,10 @@ impl CtxFixture {
             last_pevg_result: self.last_pevg.clone(),
             consecutive_no_progress_turns: self.streak,
             session_edited_files: &self.edited_files,
+            second_to_last_pevg_score: self.second_pevg,
+            last_attribution: self.last_attribution,
+            node_ever_had_all_tests_pass: &self.node_ever_passed,
+            turns_on_node_with_tests_passing: self.turns_passing,
         }
     }
 }

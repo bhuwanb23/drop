@@ -162,6 +162,15 @@ fn render_phases(s: &mut String, config: &Config) {
         "checkpoint_interval_turns = {}\n",
         p.checkpoint_interval_turns
     ));
+    s.push_str("# TECCS: PEVG spike threshold and checkpoint cooldown (Phase 4.3).\n");
+    s.push_str(&format!(
+        "checkpoint_high_pevg_threshold = {}\n",
+        p.checkpoint_high_pevg_threshold
+    ));
+    s.push_str(&format!(
+        "checkpoint_min_interval_turns = {}\n",
+        p.checkpoint_min_interval_turns
+    ));
     s.push_str("# Time budget (ms) for the per-turn SIM check pipeline (Phase 4.1).\n");
     s.push_str(&format!("sim_budget_ms = {}\n", p.sim_budget_ms));
     s.push_str("# PEVG lookback window (turns) and state thresholds (Phase 4.2).\n");

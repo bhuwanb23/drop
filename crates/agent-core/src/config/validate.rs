@@ -204,6 +204,14 @@ fn check_budget_and_phases(config: &Config, r: &mut ValidationReport) {
         r.errors
             .push("[phases.checkpoint_interval_turns] must be between 1 and 10".into());
     }
+    if !(1..=10).contains(&p.checkpoint_min_interval_turns) {
+        r.errors
+            .push("[phases.checkpoint_min_interval_turns] must be between 1 and 10".into());
+    }
+    if !(0.0..=1.0).contains(&p.checkpoint_high_pevg_threshold) {
+        r.errors
+            .push("[phases.checkpoint_high_pevg_threshold] must be between 0.0 and 1.0".into());
+    }
     if !(1..=1000).contains(&p.sim_budget_ms) {
         r.errors
             .push("[phases.sim_budget_ms] must be between 1 and 1000".into());

@@ -23,7 +23,9 @@ use super::orient;
 use super::plan_store::compute_dfpep;
 use super::plan_turn;
 use super::sim::context::{apply_trim, build_sim_inputs};
-use super::sim::types::{ContextModification, SIMContext, SimOutcome};
+use super::sim::types::{
+    CheckResult, CheckpointTrigger, ContextModification, SIMContext, SimOutcome,
+};
 use super::state::{PhaseStateMachine, TransitionReason};
 use super::transitions::{
     budget_pct, execute_transition, finalize_current_phase, persist_turn_counters,
@@ -323,8 +325,62 @@ pub async fn run_session_seeded(
                             .execute_state
                             .consecutive_no_progress_turns,
                         session_edited_files: &state.execute_state.session_edited_files,
+                        second_to_last_pevg_score: state.execute_state.second_to_last_pevg_score,
+                        last_attribution: state.execute_state.last_attribution,
+                        node_ever_had_all_tests_pass: &state
+                            .execute_state
+                            .node_ever_had_all_tests_pass,
+                        turns_on_node_with_tests_passing: state
+                            .execute_state
+                            .turns_on_node_with_tests_passing,
                     };
                     let verdict = params.sim_runner.run(&ctx);
+                    // Snapshot before state mutation below (ctx
+                    // borrows state refs; the 4.3 Checkpoint arm
+                    // needs the previous-turn score afterwards).
+                    let prev_pevg_score = ctx.last_pevg_result.as_ref().map_or(0.0, |p| p.score);
+                    // 4.3 TECCS bookkeeping (before the 4.2 update
+                    // overwrites last_pevg_score): shift the PEVG
+                    // history, refresh the turns-passing counter
+                    // from the snapshot entering this turn, and mark
+                    // node-ever-passed when Trigger 2 fired.
+                    state.execute_state.second_to_last_pevg_score =
+                        state.execute_state.last_pevg_score;
+                    {
+                        let exec = &mut state.execute_state;
+                        let current_node = task_plan
+                            .topological_order
+                            .get(exec.current_node_index)
+                            .copied();
+                        let all_pass = current_node.is_some_and(|id| {
+                            exec.last_test_results
+                                .get(&id)
+                                .is_some_and(|r| r.fail_count == 0 && r.pass_count >= 1)
+                        });
+                        if all_pass {
+                            if exec.tests_passing_node == current_node {
+                                exec.turns_on_node_with_tests_passing =
+                                    exec.turns_on_node_with_tests_passing.saturating_add(1);
+                            } else {
+                                exec.turns_on_node_with_tests_passing = 1;
+                                exec.tests_passing_node = current_node;
+                            }
+                        } else {
+                            exec.turns_on_node_with_tests_passing = 0;
+                            exec.tests_passing_node = None;
+                        }
+                        if let Some(CheckResult::Checkpoint {
+                            trigger: CheckpointTrigger::AllTestsPass { .. },
+                            ..
+                        }) = verdict.layer_results.first()
+                        {
+                            let idx = exec.current_node_index;
+                            if exec.node_ever_had_all_tests_pass.len() <= idx {
+                                exec.node_ever_had_all_tests_pass.resize(idx + 1, false);
+                            }
+                            exec.node_ever_had_all_tests_pass[idx] = true;
+                        }
+                    }
                     // 4.2: persist the PEVG streak/score/state and the
                     // failure attribution for the next turn's ctx and
                     // for checkpoint/resume round-trips.
@@ -352,11 +408,72 @@ pub async fn run_session_seeded(
                             sim_blocked = true;
                         }
                         SimOutcome::Checkpoint => {
-                            checkpoint::write_checkpoint(
+                            // 4.3 TECCS: durable git commit of the
+                            // edited files first (best-effort), then
+                            // the SQLite checkpoint with detail.
+                            let detail = match verdict.layer_results.first() {
+                                Some(CheckResult::Checkpoint {
+                                    description,
+                                    trigger,
+                                    frozen_solution_detected,
+                                }) => {
+                                    let node = task_plan
+                                        .topological_order
+                                        .get(state.execute_state.current_node_index)
+                                        .and_then(|id| {
+                                            task_plan.nodes.iter().find(|n| n.node_id == *id)
+                                        });
+                                    let node_name = node.map_or_else(
+                                        || "(none)".to_string(),
+                                        |n| {
+                                            if n.qualified_name.is_empty() {
+                                                n.entity_name.clone()
+                                            } else {
+                                                n.qualified_name.clone()
+                                            }
+                                        },
+                                    );
+                                    let (pass, total) = node.map_or((0, 0), |n| {
+                                        state
+                                            .execute_state
+                                            .last_test_results
+                                            .get(&n.node_id)
+                                            .map_or((0, 0), |r| {
+                                                (
+                                                    r.pass_count,
+                                                    r.pass_count + r.fail_count + r.skip_count,
+                                                )
+                                            })
+                                    });
+                                    let prev_pevg = prev_pevg_score;
+                                    let session8: String =
+                                        state.session_id.to_string().chars().take(8).collect();
+                                    let message = format!(
+                                        "chore(agent-checkpoint): {description}\n\nSession: {session8}\nTurn: {turn_number}\nNode: {node_name}\nPEVG: {prev_pevg:.2}\nTests: {pass}/{total}"
+                                    );
+                                    if let Some(hash) = super::git_checkpoint::git_checkpoint(
+                                        &tool_ctx.project_root,
+                                        &state.execute_state.session_edited_files,
+                                        &message,
+                                    ) {
+                                        state.execute_state.checkpoint_commits.push(hash.clone());
+                                        state.execute_state.session_commits.push(hash);
+                                    }
+                                    Some(checkpoint::CheckpointDetail {
+                                        description: description.clone(),
+                                        trigger_reason: trigger.as_str().to_string(),
+                                        pevg_at_checkpoint: prev_pevg,
+                                        frozen_solution_detected: *frozen_solution_detected,
+                                    })
+                                }
+                                _ => None,
+                            };
+                            checkpoint::write_checkpoint_detailed(
                                 state,
                                 conn,
                                 budget,
                                 checkpoint::CheckpointReason::Sim,
+                                detail,
                             );
                             params.sim_runner.note_checkpoint(turn_number);
                             sim_mods = verdict.context_modifications;

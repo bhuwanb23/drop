@@ -65,6 +65,35 @@ impl SIMAction {
     }
 }
 
+/// Which TECCS trigger fired a checkpoint (4.3).
+#[derive(Debug, Clone, PartialEq)]
+pub enum CheckpointTrigger {
+    /// Previous-turn PEVG spiked (score jumped ≥ 0.2 past threshold).
+    PevgSpike { from: f32, to: f32 },
+    /// First time all covering tests pass for the current node.
+    AllTestsPass { node_name: String, pass_count: u32 },
+    /// Interval since the last checkpoint reached.
+    IntervalReached { turns_since_last: u8 },
+    /// Upcoming turn looks risky (keywords / LAYER_3 last turn).
+    PreRiskyAction { risk_description: String },
+}
+
+impl CheckpointTrigger {
+    /// Stable label for trace payloads / TUI formatting.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            CheckpointTrigger::PevgSpike { .. } => "PEVG_SPIKE",
+            CheckpointTrigger::AllTestsPass { .. } => "ALL_TESTS_PASS",
+            CheckpointTrigger::IntervalReached { .. } => "INTERVAL_REACHED",
+            CheckpointTrigger::PreRiskyAction { .. } => "PRE_RISKY_ACTION",
+        }
+    }
+}
+
+/// Hint injected when the frozen-solution detector fires (4.3):
+/// covering tests pass but the agent keeps iterating.
+pub const FROZEN_SOLUTION_HINT: &str = "All covering tests for this node pass. Consider calling task_complete or advancing to the next TDG node.";
+
 /// One layer's verdict for this turn.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CheckResult {
@@ -79,6 +108,8 @@ pub enum CheckResult {
     },
     Checkpoint {
         description: String,
+        trigger: CheckpointTrigger,
+        frozen_solution_detected: bool,
     },
     Skipped {
         reason: SkipReason,
@@ -104,7 +135,7 @@ impl CheckResult {
             CheckResult::Pass => None,
             CheckResult::Warn { message, .. } => Some(message.as_str()),
             CheckResult::Block { reason, .. } => Some(reason.as_str()),
-            CheckResult::Checkpoint { description } => Some(description.as_str()),
+            CheckResult::Checkpoint { description, .. } => Some(description.as_str()),
             CheckResult::Skipped { .. } => None,
         }
     }
@@ -259,6 +290,17 @@ pub struct SIMContext<'a> {
     /// Files successfully edited/created this session (4.2:
     /// new-vs-re-edit signal discrimination).
     pub session_edited_files: &'a [String],
+    /// PEVG score from two turns ago (4.3 TECCS spike baseline).
+    pub second_to_last_pevg_score: Option<f32>,
+    /// Previous turn's FLAE attribution (4.3 TECCS pre-risky
+    /// signal; Layers 1–2 read the previous turn's value).
+    pub last_attribution: Option<FailureLayer>,
+    /// Per-node ever-all-tests-passed flags entering this turn
+    /// (4.3 Trigger 2 first-pass detection).
+    pub node_ever_had_all_tests_pass: &'a [bool],
+    /// Consecutive turns entering this turn with all covering
+    /// tests passing on the current node (4.3 frozen detector).
+    pub turns_on_node_with_tests_passing: u8,
 }
 
 impl<'a> SIMContext<'a> {
@@ -287,6 +329,10 @@ impl<'a> SIMContext<'a> {
             last_pevg_result: pevg,
             consecutive_no_progress_turns: self.consecutive_no_progress_turns,
             session_edited_files: self.session_edited_files,
+            second_to_last_pevg_score: self.second_to_last_pevg_score,
+            last_attribution: self.last_attribution,
+            node_ever_had_all_tests_pass: self.node_ever_had_all_tests_pass,
+            turns_on_node_with_tests_passing: self.turns_on_node_with_tests_passing,
         }
     }
 }

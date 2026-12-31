@@ -243,6 +243,18 @@ pub struct ExecutePhaseState {
     pub last_pevg_state: Option<crate::pha::sim::pevg::PevgState>,
     /// Most recent FLAE attribution (4.2; consumed by Layers 3/6).
     pub last_attribution: Option<crate::pha::sim::types::FailureLayer>,
+    /// PEVG score from two turns ago (4.3 TECCS spike baseline).
+    pub second_to_last_pevg_score: Option<f32>,
+    /// Per-node: all covering tests passed at least once (4.3
+    /// Trigger 2 fires only on the first pass per node).
+    pub node_ever_had_all_tests_pass: Vec<bool>,
+    /// Consecutive turns the tests-passing node has had all
+    /// covering tests passing (4.3 frozen-solution counter).
+    pub turns_on_node_with_tests_passing: u8,
+    /// Node the turns-passing counter belongs to (reset on switch).
+    pub tests_passing_node: Option<NodeId>,
+    /// Git commit hashes of TECCS checkpoints this session (4.3).
+    pub checkpoint_commits: Vec<String>,
 }
 
 impl ExecutePhaseState {

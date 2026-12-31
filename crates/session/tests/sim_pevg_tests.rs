@@ -273,7 +273,13 @@ fn t10_flae_clean_turn_pass_no_attribution() {
 fn t12_runner_verdict_pevg_and_tui_send() {
     let (state_tx, state_rx) = mpsc::channel();
     let tracer = Arc::new(Tracer::in_memory(SessionId::new(), None, Some(state_tx)).unwrap());
-    let runner = SIMRunner::with_stubs(tracer, 100, 3, PevgConfig::default());
+    let runner = SIMRunner::with_stubs(
+        tracer,
+        100,
+        3,
+        PevgConfig::default(),
+        session::pha::sim::TeccsConfig::default(),
+    );
     let mut fx = CtxFixture::new();
     fx.recent.push(edit_result(3, "src/lib.rs", true, "a", "b"));
     let ctx = fx.ctx();
@@ -299,8 +305,15 @@ fn t14_runner_rebinds_pevg_for_layer3() {
     let mut checks = StubCheck::seven();
     checks[1] = Box::new(AttributionCheck::default());
     checks[2] = Box::new(CaptureCheck::new(3, Arc::clone(&seen)));
-    let runner =
-        SIMRunner::with_checks(checks, mem_tracer(None), 100, 3, PevgConfig::default()).unwrap();
+    let runner = SIMRunner::with_checks(
+        checks,
+        mem_tracer(None),
+        100,
+        3,
+        PevgConfig::default(),
+        session::pha::sim::TeccsConfig::default(),
+    )
+    .unwrap();
     let mut fx = CtxFixture::new();
     fx.recent.push(edit_result(3, "src/lib.rs", true, "a", "b"));
     let ctx = fx.ctx();

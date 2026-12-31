@@ -273,6 +273,33 @@ pub fn load_resume_state(
     if let Some(text) = blob(conn, session_id, "execute_last_attribution") {
         exec.last_attribution = crate::pha::sim::types::FailureLayer::from_label(&text);
     }
+    // 4.3: TECCS pevg history, first-pass marks, frozen counter,
+    // and git checkpoint commits.
+    if let Some(text) = blob(conn, session_id, "execute_second_to_last_pevg_score") {
+        if let Ok(v) = text.parse::<f32>() {
+            exec.second_to_last_pevg_score = Some(v);
+        }
+    }
+    if let Some(text) = blob(conn, session_id, "execute_node_ever_had_all_tests_pass") {
+        if let Ok(v) = serde_json::from_str::<Vec<bool>>(&text) {
+            exec.node_ever_had_all_tests_pass = v;
+        }
+    }
+    if let Some(text) = blob(conn, session_id, "execute_turns_on_node_with_tests_passing") {
+        if let Ok(v) = text.parse::<u8>() {
+            exec.turns_on_node_with_tests_passing = v;
+        }
+    }
+    if let Some(text) = blob(conn, session_id, "execute_tests_passing_node") {
+        if let Ok(v) = text.parse::<u32>() {
+            exec.tests_passing_node = Some(NodeId(v));
+        }
+    }
+    if let Some(text) = blob(conn, session_id, "execute_checkpoint_commits") {
+        if let Ok(v) = serde_json::from_str::<Vec<String>>(&text) {
+            exec.checkpoint_commits = v;
+        }
+    }
     // Post-edit guard: a node's stored result counts only when
     // it postdates the last edit of that node's file.
     let edit_turns = last_edit_turns(conn, session_id);

@@ -27,6 +27,7 @@ pub mod detect;
 pub mod evidence;
 pub mod execute;
 pub mod extract;
+pub mod git_checkpoint;
 pub mod heuristic;
 pub mod hints;
 pub mod history_replay;

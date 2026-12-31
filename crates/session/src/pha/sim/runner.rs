@@ -29,9 +29,10 @@ use agent_core::trace::{StateUpdate, Tracer};
 
 use super::pevg::{PevgConfig, PevgEstimate};
 use super::stub::StubCheck;
+use super::teccs::TeccsConfig;
 use super::types::{
     CheckResult, ContextModification, FailureLayer, SIMAction, SIMCheck, SIMContext, SimOutcome,
-    SimRunVerdict, SkipReason,
+    SimRunVerdict, SkipReason, FROZEN_SOLUTION_HINT,
 };
 
 pub struct SIMRunner {
@@ -40,24 +41,28 @@ pub struct SIMRunner {
     budget_ms: u32,
     checkpoint_interval: u8,
     pevg_cfg: PevgConfig,
+    teccs_cfg: TeccsConfig,
     last_checkpoint_turn: AtomicU32,
 }
 
 impl SIMRunner {
-    /// Production pipeline (4.2): real FLAE at layer 2, Pass stubs
-    /// elsewhere. (The 4.1 all-stub pipeline remains `StubCheck::seven`.)
+    /// Production pipeline (4.3): real TECCS at layer 1 and FLAE
+    /// at layer 2, Pass stubs elsewhere. (The 4.1 all-stub
+    /// pipeline remains `StubCheck::seven`.)
     pub fn with_stubs(
         tracer: Arc<Tracer>,
         budget_ms: u32,
         checkpoint_interval: u8,
         pevg_cfg: PevgConfig,
+        teccs_cfg: TeccsConfig,
     ) -> Self {
         Self {
             tracer,
-            checks: StubCheck::pipeline(pevg_cfg),
+            checks: StubCheck::pipeline(pevg_cfg, teccs_cfg),
             budget_ms,
             checkpoint_interval,
             pevg_cfg,
+            teccs_cfg,
             last_checkpoint_turn: AtomicU32::new(0),
         }
     }
@@ -70,6 +75,7 @@ impl SIMRunner {
         budget_ms: u32,
         checkpoint_interval: u8,
         pevg_cfg: PevgConfig,
+        teccs_cfg: TeccsConfig,
     ) -> Result<Self, String> {
         if checks.len() != 7 {
             return Err(format!(
@@ -94,12 +100,17 @@ impl SIMRunner {
             budget_ms,
             checkpoint_interval,
             pevg_cfg,
+            teccs_cfg,
             last_checkpoint_turn: AtomicU32::new(0),
         })
     }
 
     pub fn pevg_config(&self) -> PevgConfig {
         self.pevg_cfg
+    }
+
+    pub fn teccs_config(&self) -> TeccsConfig {
+        self.teccs_cfg
     }
 
     pub fn budget_ms(&self) -> u32 {
@@ -195,7 +206,15 @@ impl SIMRunner {
                         overall = SimOutcome::ProceedWithModification;
                     }
                 }
-                CheckResult::Checkpoint { .. } => {
+                CheckResult::Checkpoint {
+                    frozen_solution_detected,
+                    ..
+                } => {
+                    if *frozen_solution_detected {
+                        modifications.push(ContextModification::InjectCorrectionHint(
+                            FROZEN_SOLUTION_HINT.to_string(),
+                        ));
+                    }
                     if overall != SimOutcome::BlockThisTurn {
                         overall = SimOutcome::Checkpoint;
                     }

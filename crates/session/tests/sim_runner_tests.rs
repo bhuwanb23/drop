@@ -39,6 +39,7 @@ fn sim_t1_init_validation() {
         100,
         3,
         session::pha::sim::pevg::PevgConfig::default(),
+        session::pha::sim::TeccsConfig::default(),
     );
     assert_eq!(runner.budget_ms(), 100);
     assert_eq!(runner.checkpoint_interval(), 3);
@@ -52,7 +53,8 @@ fn sim_t1_init_validation() {
         mem_tracer(None),
         100,
         3,
-        session::pha::sim::pevg::PevgConfig::default()
+        session::pha::sim::pevg::PevgConfig::default(),
+        session::pha::sim::TeccsConfig::default()
     )
     .is_err());
 
@@ -66,7 +68,8 @@ fn sim_t1_init_validation() {
         mem_tracer(None),
         100,
         3,
-        session::pha::sim::pevg::PevgConfig::default()
+        session::pha::sim::pevg::PevgConfig::default(),
+        session::pha::sim::TeccsConfig::default()
     )
     .is_err());
 
@@ -77,7 +80,8 @@ fn sim_t1_init_validation() {
         mem_tracer(None),
         100,
         3,
-        session::pha::sim::pevg::PevgConfig::default()
+        session::pha::sim::pevg::PevgConfig::default(),
+        session::pha::sim::TeccsConfig::default()
     )
     .is_ok());
 }
@@ -92,8 +96,13 @@ fn sim_t2_all_pass_proceeds() {
         100,
         3,
         session::pha::sim::pevg::PevgConfig::default(),
+        session::pha::sim::TeccsConfig::default(),
     );
-    let verdict = runner.run(&fx.ctx());
+    // last_checkpoint_turn == turn_number keeps TECCS inside its
+    // cooldown (no interval trigger on the default fixture ctx).
+    let mut ctx = fx.ctx();
+    ctx.last_checkpoint_turn = 3;
+    let verdict = runner.run(&ctx);
     assert_eq!(verdict.overall, SimOutcome::Proceed);
     assert!(verdict.context_modifications.is_empty());
     assert!(!verdict.budget_exceeded);
@@ -113,6 +122,7 @@ fn sim_t3_stub_runs_are_fast() {
         100,
         3,
         session::pha::sim::pevg::PevgConfig::default(),
+        session::pha::sim::TeccsConfig::default(),
     );
     let mut total = 0u64;
     let mut slowest = 0u64;
@@ -253,6 +263,10 @@ fn sim_t9_checkpoint_continues_pipeline() {
     let mut specs = pass_specs();
     specs[0] = spec(CheckResult::Checkpoint {
         description: "interval due".to_string(),
+        trigger: session::pha::sim::CheckpointTrigger::IntervalReached {
+            turns_since_last: 3,
+        },
+        frozen_solution_detected: false,
     });
     let (runner, calls) = make_runner(mem_tracer(None), 100, specs);
     let verdict = runner.run(&fx.ctx());

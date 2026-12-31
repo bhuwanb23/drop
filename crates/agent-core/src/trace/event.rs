@@ -317,12 +317,20 @@ pub enum TraceEvent {
         to_node_id: NodeId,
         remaining_nodes: u32,
     },
-    /// EXECUTE checkpoint persisted (3.6).
+    /// EXECUTE checkpoint persisted (3.6; TECCS fields added 4.3).
     Checkpoint {
         checkpoint_number: u32,
         description: String,
         completed_nodes: Vec<String>,
         last_commit: Option<String>,
+        /// TECCS trigger label (`PEVG_SPIKE`, `ALL_TESTS_PASS`,
+        /// `INTERVAL_REACHED`, `PRE_RISKY_ACTION`) or the plain
+        /// checkpoint reason label for 3.6-era writes (4.3).
+        trigger_reason: String,
+        /// PEVG score when a TECCS checkpoint fired (4.3).
+        pevg_at_checkpoint: Option<f32>,
+        /// Frozen-solution detector state at checkpoint time (4.3).
+        frozen_solution_detected: bool,
     },
     /// EXECUTE phase ended (3.6). `transition_reason` carries the
     /// session-side `TransitionReason` debug name (that enum lives

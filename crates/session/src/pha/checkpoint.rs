@@ -156,12 +156,49 @@ fn session_state_blobs(
                 .unwrap_or_default(),
         ),
         (
+            "execute_second_to_last_pevg_score".to_string(),
+            exec.second_to_last_pevg_score
+                .map(|s| s.to_string())
+                .unwrap_or_default(),
+        ),
+        (
+            "execute_node_ever_had_all_tests_pass".to_string(),
+            serde_json::to_string(&exec.node_ever_had_all_tests_pass).unwrap_or_default(),
+        ),
+        (
+            "execute_turns_on_node_with_tests_passing".to_string(),
+            exec.turns_on_node_with_tests_passing.to_string(),
+        ),
+        (
+            "execute_tests_passing_node".to_string(),
+            exec.tests_passing_node
+                .map(|id| id.0.to_string())
+                .unwrap_or_default(),
+        ),
+        (
+            "execute_checkpoint_commits".to_string(),
+            serde_json::to_string(&exec.checkpoint_commits).unwrap_or_default(),
+        ),
+        (
             "verify_dde_check_history".to_string(),
             serde_json::to_string(&state.verify_state.dde_history).unwrap_or_default(),
         ),
         ("plan_progress".to_string(), plan_progress),
         ("budget_tracker_state".to_string(), budget_blob),
     ]
+}
+
+/// TECCS-specific detail recorded with a checkpoint (4.3).
+#[derive(Debug, Clone)]
+pub struct CheckpointDetail {
+    /// TECCS description, recorded verbatim in the trace event.
+    pub description: String,
+    /// `CheckpointTrigger::as_str()` label.
+    pub trigger_reason: String,
+    /// Previous-turn PEVG score at checkpoint time.
+    pub pevg_at_checkpoint: f32,
+    /// Frozen-solution detector state.
+    pub frozen_solution_detected: bool,
 }
 
 /// Write a full checkpoint for the session. Never panics; DB
@@ -171,6 +208,20 @@ pub fn write_checkpoint(
     conn: &Connection,
     budget: &Arc<Mutex<BudgetTracker>>,
     reason: CheckpointReason,
+) {
+    write_checkpoint_detailed(state, conn, budget, reason, None);
+}
+
+/// [`write_checkpoint`] with optional TECCS detail (4.3): when
+/// present, the trace event carries the TECCS description,
+/// trigger label, PEVG and frozen flag instead of the plain
+/// reason-derived description.
+pub fn write_checkpoint_detailed(
+    state: &mut PhaseStateMachine,
+    conn: &Connection,
+    budget: &Arc<Mutex<BudgetTracker>>,
+    reason: CheckpointReason,
+    detail: Option<CheckpointDetail>,
 ) {
     // checkpoint_count keeps its 3.6 semantics (interval
     // checkpoints persisted); other reasons reuse the number.
@@ -250,15 +301,32 @@ pub fn write_checkpoint(
     if written.is_err() {
         return;
     }
+    let (description, trigger_reason, pevg_at_checkpoint, frozen) = match &detail {
+        Some(d) => (
+            d.description.clone(),
+            d.trigger_reason.clone(),
+            Some(d.pevg_at_checkpoint),
+            d.frozen_solution_detected,
+        ),
+        None => (
+            format!(
+                "{}: nodes {} complete, current {current_name}",
+                reason.label(),
+                completed_names.len()
+            ),
+            reason.label().to_string(),
+            None,
+            false,
+        ),
+    };
     let _ = state.tracer.record(TraceEvent::Checkpoint {
         checkpoint_number: number,
-        description: format!(
-            "{}: nodes {} complete, current {current_name}",
-            reason.label(),
-            completed_names.len()
-        ),
+        description,
         completed_nodes: completed_names,
         last_commit: state.execute_state.session_commits.last().cloned(),
+        trigger_reason,
+        pevg_at_checkpoint,
+        frozen_solution_detected: frozen,
     });
     let _ = nodes_total;
 }

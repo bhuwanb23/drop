@@ -507,13 +507,23 @@ pub fn format_log(event: &TraceEvent) -> FormattedLog {
         TraceEvent::Checkpoint {
             checkpoint_number,
             description,
+            trigger_reason,
             ..
         } => FormattedLog {
             tag: LogTag::Phase,
             message: format!("Checkpoint {checkpoint_number}: {description}"),
             full_content: None,
-            severity: Severity::Info,
-            verbose_only: false,
+            severity: if trigger_reason == "PRE_RISKY_ACTION" {
+                Severity::Warning
+            } else {
+                Severity::Info
+            },
+            // Routine interval checkpoints are verbose-only (4.3);
+            // spikes, first-pass and pre-risky are always visible.
+            verbose_only: matches!(
+                trigger_reason.as_str(),
+                "INTERVAL_REACHED" | "interval"
+            ),
         },
         TraceEvent::ExecuteComplete {
             transition_reason,

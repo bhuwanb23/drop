@@ -12,11 +12,13 @@ pub mod pevg;
 pub mod runner;
 pub mod signals;
 pub mod stub;
+pub mod teccs;
 pub mod types;
 
 pub use runner::SIMRunner;
 pub use stub::StubCheck;
+pub use teccs::TeccsConfig;
 pub use types::{
-    CheckOutcome, CheckResult, ContextModification, FailureLayer, SIMAction, SIMCheck, SIMContext,
-    SimOutcome, SimRunVerdict, SkipReason, TraceRecent,
+    CheckOutcome, CheckResult, CheckpointTrigger, ContextModification, FailureLayer, SIMAction,
+    SIMCheck, SIMContext, SimOutcome, SimRunVerdict, SkipReason, TraceRecent, FROZEN_SOLUTION_HINT,
 };

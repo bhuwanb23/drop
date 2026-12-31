@@ -317,7 +317,22 @@ async fn t12_checkpoint_interval_persists() {
     assert_eq!(result, LoopResult::TaskComplete);
     // 3.8: 3 interval checkpoints (turns 2/4/6) + 3 phase-transition
     // checkpoints (ORIENT->PLAN, PLAN->EXECUTE, EXECUTE->VERIFY).
-    assert_eq!(h.trace_count("CHECKPOINT"), 6);
+    // 4.3: TECCS adds its own interval checkpoints during the idle
+    // EXECUTE turns (interval_turns=2 flows into TeccsConfig too).
+    assert_eq!(h.trace_count("CHECKPOINT"), 9);
+    let teccs_rows: i64 = h
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM action_trace WHERE action_type = 'CHECKPOINT' \
+             AND payload LIKE '%\"trigger_reason\":\"INTERVAL_REACHED\"%'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        teccs_rows, 3,
+        "TECCS interval checkpoints during idle turns"
+    );
     let (count, checkpoint): (i64, String) = h
         .conn
         .query_row(

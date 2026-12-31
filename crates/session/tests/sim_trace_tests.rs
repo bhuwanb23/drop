@@ -53,8 +53,12 @@ fn sim_t11_aggregate_trace_row() {
         100,
         3,
         session::pha::sim::pevg::PevgConfig::default(),
+        session::pha::sim::TeccsConfig::default(),
     );
-    let verdict = runner.run(&fctx.ctx());
+    // Cooldown ctx: keep TECCS's interval trigger from firing.
+    let mut ctx = fctx.ctx();
+    ctx.last_checkpoint_turn = 3;
+    let verdict = runner.run(&ctx);
     assert_eq!(verdict.overall, SimOutcome::Proceed);
     let conn = fx.services.conn.lock().unwrap();
     let (count, payload): (i64, String) = conn
@@ -132,8 +136,12 @@ fn sim_t14_all_pass_logs_verbose_only() {
         100,
         3,
         session::pha::sim::pevg::PevgConfig::default(),
+        session::pha::sim::TeccsConfig::default(),
     );
-    let _ = runner.run(&fx.ctx());
+    // Cooldown ctx: keep TECCS's interval trigger from firing.
+    let mut ctx = fx.ctx();
+    ctx.last_checkpoint_turn = 3;
+    let _ = runner.run(&ctx);
     let entries = drain_logs(&rx);
     assert!(!entries.is_empty(), "aggregate entry exists (verbose)");
     assert!(
