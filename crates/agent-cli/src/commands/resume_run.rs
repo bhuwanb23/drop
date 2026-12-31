@@ -375,6 +375,11 @@ pub fn execute(
         dfpep_config: knowledge::dfpep::DFPEPConfig::from_knowledge(&config.knowledge),
         checkpoint_interval_turns: config.phases.checkpoint_interval_turns,
         budget_config: config.budget.clone(),
+        sim_runner: Arc::new(session::pha::sim::SIMRunner::with_stubs(
+            Arc::clone(&tracer),
+            config.phases.sim_budget_ms,
+            config.phases.checkpoint_interval_turns,
+        )),
         cancel: crate::signals::cancel_flag(),
     };
     // Sub-phase 3.9: interactive resume runs the loop on a worker

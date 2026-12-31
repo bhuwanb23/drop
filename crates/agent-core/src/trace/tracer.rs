@@ -463,6 +463,21 @@ fn state_update_for(event: &TraceEvent, phase_maxes: &[u32; 4]) -> Option<StateU
             state: *new_state,
         }),
         TraceEvent::SimCheckRan { pevg_score, .. } => Some(StateUpdate::PevgUpdated(*pevg_score)),
+        TraceEvent::SimRunCompleted {
+            layer_results,
+            overall,
+            total_duration_ms,
+            budget_exceeded,
+            context_modifications_count,
+            ..
+        } if *budget_exceeded || *context_modifications_count > 0 || overall != "Proceed" => {
+            Some(StateUpdate::SimRun {
+                passed: layer_results.iter().filter(|l| l.verdict == "PASS").count() as u32,
+                overall: overall.clone(),
+                total_ms: *total_duration_ms,
+                budget_exceeded: *budget_exceeded,
+            })
+        }
         TraceEvent::ToolCalled { tool_name, .. } => {
             Some(StateUpdate::ToolStarted(tool_name.clone()))
         }

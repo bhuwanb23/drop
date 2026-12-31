@@ -204,6 +204,10 @@ fn check_budget_and_phases(config: &Config, r: &mut ValidationReport) {
         r.errors
             .push("[phases.checkpoint_interval_turns] must be between 1 and 10".into());
     }
+    if !(1..=1000).contains(&p.sim_budget_ms) {
+        r.errors
+            .push("[phases.sim_budget_ms] must be between 1 and 1000".into());
+    }
 }
 
 fn check_knowledge_and_git(config: &Config, r: &mut ValidationReport) {

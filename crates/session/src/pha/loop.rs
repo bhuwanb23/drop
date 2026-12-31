@@ -22,6 +22,8 @@ use super::extract::{fallback_task_plan, quality_score};
 use super::orient;
 use super::plan_store::compute_dfpep;
 use super::plan_turn;
+use super::sim::context::{apply_trim, build_sim_inputs};
+use super::sim::types::{ContextModification, SIMContext, SimOutcome};
 use super::state::{PhaseStateMachine, TransitionReason};
 use super::transitions::{
     budget_pct, execute_transition, finalize_current_phase, persist_turn_counters,
@@ -214,6 +216,9 @@ pub async fn run_session_seeded(
                 budget,
                 checkpoint::CheckpointReason::PhaseTransition,
             );
+            params
+                .sim_runner
+                .note_checkpoint(state.turn_counters.total());
         }
         checkpoint_phase = Some(state.current_phase);
 
@@ -262,6 +267,84 @@ pub async fn run_session_seeded(
             send_tdg_progress(state);
         }
 
+        // Step 3.5 (sub-phase 4.1): SIM pipeline on EXECUTE turns.
+        // Runs after the turn increment + budget adoption, before
+        // assembly. BlockThisTurn skips assembly/model call this
+        // iteration (the turn was already counted above, so phase
+        // limits still bind — a permanently-blocking check degrades
+        // to forced transition/halt, never an infinite loop).
+        // VERIFY-phase SIM (Layer 6 exception) is out of 4.1 scope.
+        let mut sim_mods: Vec<ContextModification> = Vec::new();
+        let mut sim_blocked = false;
+        if phase == Phase::Execute {
+            if let (Some(task_plan), Some(orient_plan)) = (
+                state.plan_state.task_plan_full.as_ref(),
+                state.orient_state.task_plan.as_ref(),
+            ) {
+                let history = histories.entry(phase).or_default();
+                let budget_snapshot = match budget.lock() {
+                    Ok(tracker) => tracker.clone(),
+                    Err(poisoned) => poisoned.into_inner().clone(),
+                };
+                let inputs = build_sim_inputs(state, conn, history);
+                let session_id_string = state.session_id.to_string();
+                if let Some(readcache) = dispatcher.read_cache() {
+                    let ctx = SIMContext {
+                        session_id: &session_id_string,
+                        current_phase: phase,
+                        turn_number,
+                        total_turns: state.turn_counters.total(),
+                        task_plan,
+                        current_node_index: state.execute_state.current_node_index,
+                        completed_node_ids: &state.execute_state.completed_node_ids,
+                        conversation_history: history,
+                        last_tool_calls: &inputs.last_tool_calls,
+                        last_model_response: inputs.last_model_response.as_deref(),
+                        budget_tracker: &budget_snapshot,
+                        last_test_results: &state.execute_state.last_test_results,
+                        readcache: &readcache,
+                        action_trace_recent: &inputs.action_trace_recent,
+                        last_checkpoint_turn: params.sim_runner.last_checkpoint_turn(),
+                        checkpoint_interval: params.sim_runner.checkpoint_interval(),
+                        orient_task_plan: orient_plan,
+                    };
+                    let verdict = params.sim_runner.run(&ctx);
+                    match verdict.overall {
+                        SimOutcome::BlockThisTurn => {
+                            if let Some(instruction) = verdict.blocked_instruction() {
+                                history.push(ChatMessage::user(format!(
+                                    "[SYSTEM NOTE] {instruction}"
+                                )));
+                            }
+                            sim_blocked = true;
+                        }
+                        SimOutcome::Checkpoint => {
+                            checkpoint::write_checkpoint(
+                                state,
+                                conn,
+                                budget,
+                                checkpoint::CheckpointReason::Sim,
+                            );
+                            params.sim_runner.note_checkpoint(turn_number);
+                            sim_mods = verdict.context_modifications;
+                        }
+                        SimOutcome::ProceedWithModification => {
+                            for m in &verdict.context_modifications {
+                                if let ContextModification::TrimHistory(n) = m {
+                                    apply_trim(history, *n);
+                                }
+                            }
+                            sim_mods = verdict.context_modifications;
+                        }
+                        SimOutcome::Proceed => {}
+                    }
+                }
+            }
+        }
+        if sim_blocked {
+            continue;
+        }
+
         // Step 4: per-turn assembly (sub-phase 3.2). Histories hold
         // within-phase turn messages only; the System message and
         // task context are rebuilt every turn by the assembler.
@@ -280,6 +363,9 @@ pub async fn run_session_seeded(
                 budget,
                 checkpoint::CheckpointReason::BudgetCritical,
             );
+            params
+                .sim_runner
+                .note_checkpoint(state.turn_counters.total());
         }
         prev_budget_state = Some(pin.state);
         // Sub-phase 3.9: live token accounting (TUI gauge / CI sink).
@@ -301,6 +387,7 @@ pub async fn run_session_seeded(
             plan_dfpep.as_deref(),
             None,
             Some(&tool_ctx.project_root),
+            &sim_mods,
         );
         let scan_start = assembled.len() - 2;
 

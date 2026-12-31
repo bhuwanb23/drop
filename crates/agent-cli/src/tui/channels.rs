@@ -286,5 +286,21 @@ fn apply_update(state: &mut AppState, update: StateUpdate) {
             state.popup_input.clear();
             state.popup = Some(super::state::PopupState::from_kind(kind));
         }
+        StateUpdate::SimRun {
+            overall,
+            passed,
+            total_ms,
+            budget_exceeded,
+        } => {
+            let mut message = format!("SIM run: {overall} ({passed}/7 pass, {total_ms}ms");
+            if budget_exceeded {
+                message.push_str(", budget exceeded");
+            }
+            message.push(')');
+            state.append_entry(agent_core::trace::LogEntry::new(
+                agent_core::trace::LogTag::Sim,
+                message,
+            ));
+        }
     }
 }

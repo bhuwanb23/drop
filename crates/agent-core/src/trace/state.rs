@@ -65,6 +65,15 @@ pub enum StateUpdate {
         remaining_names: Vec<String>,
     },
     PevgUpdated(f32),
+    /// A SIM run finished with a non-clean outcome (4.1): Block,
+    /// Checkpoint, modifications applied, or budget exceeded.
+    /// All-pass Proceed runs emit nothing (no UI/CI noise).
+    SimRun {
+        overall: String,
+        passed: u32,
+        total_ms: u64,
+        budget_exceeded: bool,
+    },
     ToolStarted(String),
     ToolEnded {
         success: bool,

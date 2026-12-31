@@ -780,12 +780,17 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         Some((services, conn))
     })();
     let dispatcher = match tool_services {
-        Some((services, conn)) => Dispatcher::with_dde_defaults(
-            real_registry(services),
-            Arc::clone(&tracer),
-            conn,
-            loaded.config.security.ci_mode_tier2_default == "allow",
-        ),
+        Some((services, conn)) => {
+            let read_cache = Arc::clone(&services.read_cache);
+            let mut dispatcher = Dispatcher::with_dde_defaults(
+                real_registry(services),
+                Arc::clone(&tracer),
+                conn,
+                loaded.config.security.ci_mode_tier2_default == "allow",
+            );
+            dispatcher.set_read_cache(read_cache);
+            dispatcher
+        }
         None => {
             log::warn!("real tool services unavailable; stub registry in use");
             Dispatcher::with_mvp_defaults(
@@ -835,6 +840,11 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         dfpep_config: knowledge::dfpep::DFPEPConfig::from_knowledge(&loaded.config.knowledge),
         checkpoint_interval_turns: loaded.config.phases.checkpoint_interval_turns,
         budget_config: loaded.config.budget.clone(),
+        sim_runner: Arc::new(session::pha::sim::SIMRunner::with_stubs(
+            Arc::clone(&tracer),
+            loaded.config.phases.sim_budget_ms,
+            loaded.config.phases.checkpoint_interval_turns,
+        )),
         cancel: crate::signals::cancel_flag(),
     };
 

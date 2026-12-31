@@ -181,7 +181,11 @@ pub fn format_log(event: &TraceEvent) -> FormattedLog {
                 .as_ref()
                 .map(|a| format!("action={a}, pevg={pevg_score:.2}"));
             FormattedLog {
-                tag: LogTag::Sim,
+                tag: if *verdict == SimVerdict::Block {
+                    LogTag::Warn
+                } else {
+                    LogTag::Sim
+                },
                 message,
                 full_content: full,
                 severity: match verdict {
@@ -190,6 +194,45 @@ pub fn format_log(event: &TraceEvent) -> FormattedLog {
                     SimVerdict::Pass | SimVerdict::Checkpoint => Severity::Info,
                 },
                 verbose_only: *verdict == SimVerdict::Pass,
+            }
+        }
+        TraceEvent::SimRunCompleted {
+            layer_results,
+            overall,
+            total_duration_ms,
+            budget_exceeded,
+            context_modifications_count,
+            ..
+        } => {
+            let passes = layer_results.iter().filter(|l| l.verdict == "PASS").count();
+            let mut message = format!(
+                "SIM run: {overall} — {passes}/{} pass in {total_duration_ms}ms",
+                layer_results.len()
+            );
+            if *context_modifications_count > 0 {
+                message.push_str(&format!(" · {} modification(s)", context_modifications_count));
+            }
+            if *budget_exceeded {
+                message.push_str(" · budget exceeded");
+            }
+            FormattedLog {
+                tag: if *budget_exceeded {
+                    LogTag::Warn
+                } else {
+                    LogTag::Sim
+                },
+                message,
+                full_content: Some(format!(
+                    "overall={overall}, budget_exceeded={budget_exceeded}, \
+                     modifications={context_modifications_count}, layers={passes}/{}",
+                    layer_results.len()
+                )),
+                severity: if *budget_exceeded || overall == "BlockThisTurn" {
+                    Severity::Warning
+                } else {
+                    Severity::Info
+                },
+                verbose_only: overall == "Proceed" && !*budget_exceeded,
             }
         }
         TraceEvent::EilFinding {

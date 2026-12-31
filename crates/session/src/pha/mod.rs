@@ -39,6 +39,7 @@ pub mod resume;
 pub mod resume_check;
 pub mod resume_rebuild;
 pub mod runners;
+pub mod sim;
 pub mod state;
 pub mod tdg;
 pub mod tdg_topo;
@@ -81,6 +82,9 @@ pub struct SessionLoopParams {
     /// the adopted session budget from here (sub-phase 3.10 fix:
     /// previously hardcoded in the TDG builder, ignoring config).
     pub budget_config: BudgetConfig,
+    /// SIM pipeline runner (4.1), built over the session tracer and
+    /// the `[phases]` budget/interval settings.
+    pub sim_runner: Arc<sim::SIMRunner>,
     /// External cancel flag (tests/future signal plumbing; the
     /// agent-cli Ctrl+C handler exits the process directly, and
     /// the orphan sweep recovers the session afterwards).

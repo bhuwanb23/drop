@@ -257,7 +257,7 @@ fn t13_hints_completed_remaining_first_turn() {
         .insert(NodeId(0), pass_result(&["alpha_is_one"]));
 
     let conn = fx.services.conn.lock().unwrap();
-    let hints = build_execute_hints(&state, Some(&conn), &pin());
+    let hints = build_execute_hints(&state, Some(&conn), &pin(), &[]);
     drop(conn);
 
     assert_eq!(hints.current_node_index, 2);
@@ -312,7 +312,7 @@ fn t15_cyclic_hints_and_group() {
     let mut state = state_with(&fx, full);
     state.execute_state.current_node_index = 0;
     let conn = fx.services.conn.lock().unwrap();
-    let hints = build_execute_hints(&state, Some(&conn), &pin());
+    let hints = build_execute_hints(&state, Some(&conn), &pin(), &[]);
     drop(conn);
     assert!(
         hints.cyclic_note.contains(&alpha),

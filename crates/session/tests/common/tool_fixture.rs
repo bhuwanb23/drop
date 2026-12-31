@@ -56,12 +56,15 @@ pub struct Fixture {
 
 impl Fixture {
     pub fn dispatcher(&self) -> Dispatcher {
-        Dispatcher::with_dde_defaults(
+        let mut dispatcher = Dispatcher::with_dde_defaults(
             real_registry(self.services.clone()),
             Arc::clone(&self.tracer),
             Arc::clone(&self.services.conn),
             true,
-        )
+        );
+        // SIM context access (4.1): same Arc the tools share.
+        dispatcher.set_read_cache(Arc::clone(&self.services.read_cache));
+        dispatcher
     }
 
     pub fn cleanup(&self) {

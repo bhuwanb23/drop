@@ -159,9 +159,11 @@ fn render_phases(s: &mut String, config: &Config) {
     ));
     s.push_str("# Save a resumable checkpoint every N EXECUTE turns.\n");
     s.push_str(&format!(
-        "checkpoint_interval_turns = {}\n\n",
+        "checkpoint_interval_turns = {}\n",
         p.checkpoint_interval_turns
     ));
+    s.push_str("# Time budget (ms) for the per-turn SIM check pipeline (Phase 4.1).\n");
+    s.push_str(&format!("sim_budget_ms = {}\n\n", p.sim_budget_ms));
 }
 
 fn render_knowledge(s: &mut String, config: &Config) {

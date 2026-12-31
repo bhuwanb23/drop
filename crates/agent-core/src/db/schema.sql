@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS action_trace (
     phase             TEXT    NOT NULL,
     action_type       TEXT    NOT NULL CHECK (action_type IN (
                         'TOOL_CALL', 'TOOL_RESULT', 'MODEL_RESPONSE', 'SIM_CHECK',
+                        'SIM_RUN_COMPLETED',
                         'EIL_FINDING', 'VIS_FINDING', 'BUDGET_EVENT', 'PHASE_TRANSITION',
                         'COMPACTION', 'CHECKPOINT', 'IMPOSSIBILITY_DECLARATION',
                         'USER_OVERRIDE', 'SESSION_START', 'SESSION_END',

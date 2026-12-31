@@ -1,0 +1,51 @@
+//! Pass-through stub checks (Phase 4.1 chassis). Real checks land in
+//! sub-phases 4.2–4.9; until then every layer reports `Pass` so behavior
+//! is unchanged while the runner/trace/budget machinery is proven.
+
+use super::types::{CheckResult, SIMCheck, SIMContext};
+
+/// The seven guide layer names, in pipeline order (layers 1–7).
+pub const STUB_NAMES: [&str; 7] = [
+    "TECCS",
+    "FLAE",
+    "PlanAnchor",
+    "MLLD",
+    "PreFlight",
+    "GVP",
+    "PEIM_MSRP",
+];
+
+/// A check that always passes and is always applicable.
+pub struct StubCheck {
+    layer: u8,
+    name: &'static str,
+}
+
+impl StubCheck {
+    pub fn new(layer: u8, name: &'static str) -> Self {
+        Self { layer, name }
+    }
+
+    /// The full ordered 7-layer stub pipeline.
+    pub fn seven() -> Vec<Box<dyn SIMCheck>> {
+        STUB_NAMES
+            .iter()
+            .enumerate()
+            .map(|(i, name)| Box::new(StubCheck::new((i + 1) as u8, name)) as Box<dyn SIMCheck>)
+            .collect()
+    }
+}
+
+impl SIMCheck for StubCheck {
+    fn check(&self, _ctx: &SIMContext<'_>) -> CheckResult {
+        CheckResult::Pass
+    }
+
+    fn layer_number(&self) -> u8 {
+        self.layer
+    }
+
+    fn name(&self) -> &str {
+        self.name
+    }
+}

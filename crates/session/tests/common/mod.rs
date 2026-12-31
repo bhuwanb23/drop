@@ -20,6 +20,7 @@ use session::ollama::tiers::{
 };
 use session::ollama::{OllamaCapability, OllamaModel, OllamaState};
 pub mod orient_harness;
+pub mod sim_support;
 pub mod tool_fakes;
 pub mod tool_fixture;
 

@@ -177,6 +177,11 @@ async fn setup(tag: &str, actions: Vec<MockAction>, budget_tokens: u32) -> Harne
         dfpep_config: DFPEPConfig::from_knowledge(&config.knowledge),
         checkpoint_interval_turns: config.phases.checkpoint_interval_turns,
         budget_config: config.budget.clone(),
+        sim_runner: Arc::new(session::pha::sim::SIMRunner::with_stubs(
+            Arc::clone(&state.tracer),
+            config.phases.sim_budget_ms,
+            config.phases.checkpoint_interval_turns,
+        )),
         cancel: Arc::new(AtomicBool::new(false)),
     };
     Harness {

@@ -25,6 +25,7 @@ use rusqlite::Connection;
 use crate::ollama::llm::{ChatMessage, ModelRequest};
 
 use super::orient::{accumulated_section, compute_hints};
+use super::sim::types::ContextModification;
 use super::state::PhaseStateMachine;
 use super::transitions::phase_str;
 
@@ -82,6 +83,7 @@ pub fn build_task_context(
     conn: Option<&Connection>,
     pin: &BudgetPin,
     project_root: Option<&Path>,
+    sim_mods: &[ContextModification],
 ) -> String {
     match phase {
         Phase::Orient => {
@@ -114,7 +116,7 @@ pub fn build_task_context(
                 .replace("{TASK_PLAN_JSON}", &task_plan_json)
                 .replace("{DFPEP_RESULT_JSON}", dfpep)
         }
-        Phase::Execute => execute_task_context(state, conn, pin),
+        Phase::Execute => execute_task_context(state, conn, pin, sim_mods),
         Phase::Verify => verify_task_context(state, project_root),
     }
 }
@@ -156,8 +158,9 @@ fn execute_task_context(
     state: &PhaseStateMachine,
     conn: Option<&Connection>,
     pin: &BudgetPin,
+    sim_mods: &[ContextModification],
 ) -> String {
-    let hints = super::hints::build_execute_hints(state, conn, pin);
+    let hints = super::hints::build_execute_hints(state, conn, pin, sim_mods);
     let body = EXECUTE_TASK_CONTEXT_TEMPLATE
         .replace(
             "{CURRENT_NODE_INDEX}",
@@ -175,6 +178,7 @@ fn execute_task_context(
         .replace("{TASK_COMPLETE_REJECTION_LINE}", &hints.rejection_line)
         .replace("{CYCLIC_GROUP_NOTE}", &hints.cyclic_note)
         .replace("{CREATE_FILE_NOTE}", &hints.create_file_note)
+        .replace("{SIM_NOTE}", &hints.sim_note)
         .replace("{COMPLETED_NODES}", &hints.completed_lines)
         .replace("{REMAINING_NODES}", &hints.remaining_lines);
     // The loop increments turn counters before assembling, so the
@@ -184,6 +188,10 @@ fn execute_task_context(
     } else {
         body
     };
+    // SIM InjectPlanAnchor (4.1): plan summary ahead of the node context.
+    if let Some(anchor) = &hints.sim_anchor {
+        out = format!("{anchor}\n\n{out}");
+    }
     // Sub-phase 3.5: PLAN-A constraints ride along as a pinned
     // section (CSL CompactionInvariant registration lands Phase 7).
     if let Some(document) = &state.plan_state.constraint_document {
@@ -299,10 +307,12 @@ pub fn assemble(
         budget,
         dfpep_json,
         project_memory,
+        &[],
     )
 }
 
 /// [`assemble`] with a database handle for EXECUTE signature reads (3.6).
+#[allow(clippy::too_many_arguments)]
 pub fn assemble_with_conn(
     state: &PhaseStateMachine,
     conn: &Connection,
@@ -311,6 +321,7 @@ pub fn assemble_with_conn(
     dfpep_json: Option<&str>,
     project_memory: Option<&str>,
     project_root: Option<&Path>,
+    sim_mods: &[ContextModification],
 ) -> (Vec<ChatMessage>, u32) {
     assemble_inner(
         state,
@@ -320,9 +331,11 @@ pub fn assemble_with_conn(
         budget,
         dfpep_json,
         project_memory,
+        sim_mods,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn assemble_inner(
     state: &PhaseStateMachine,
     conn: Option<&Connection>,
@@ -331,6 +344,7 @@ fn assemble_inner(
     budget: &BudgetPin,
     dfpep_json: Option<&str>,
     project_memory: Option<&str>,
+    sim_mods: &[ContextModification],
 ) -> (Vec<ChatMessage>, u32) {
     let phase = state.current_phase;
     let mut system = String::from(BASE_SYSTEM);
@@ -344,7 +358,15 @@ fn assemble_inner(
             system.push_str(memory);
         }
     }
-    let mut task_ctx = build_task_context(state, phase, dfpep_json, conn, budget, project_root);
+    let mut task_ctx = build_task_context(
+        state,
+        phase,
+        dfpep_json,
+        conn,
+        budget,
+        project_root,
+        sim_mods,
+    );
     let mut hist: Vec<ChatMessage> = history.to_vec();
     let mut estimate = estimate_messages(&system, &task_ctx, &hist);
 

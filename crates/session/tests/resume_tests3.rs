@@ -207,7 +207,7 @@ async fn t11_t12_t13_reentry_budget_restart() {
         state: BudgetState::Nominal,
         pct_used: 0,
     };
-    let hints = build_execute_hints(&resumed.state, Some(&h.conn), &pin);
+    let hints = build_execute_hints(&resumed.state, Some(&h.conn), &pin, &[]);
     assert!(
         !hints.is_node_first_turn,
         "attempts should restore first-turn=false"

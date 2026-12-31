@@ -12,6 +12,8 @@ pub struct PhasesConfig {
     pub execute_context_tokens: u32,
     pub verify_context_tokens: u32,
     pub checkpoint_interval_turns: u8,
+    /// Time budget (ms) for the per-turn SIM pipeline (4.1).
+    pub sim_budget_ms: u32,
     /// Max tool-call rounds per turn before tools are withheld (2.4).
     pub max_tool_calls_per_turn: u32,
     /// Max structured-output correction attempts per PLAN call (2.5);
@@ -31,6 +33,7 @@ impl Default for PhasesConfig {
             execute_context_tokens: 16000,
             verify_context_tokens: 4000,
             checkpoint_interval_turns: 3,
+            sim_budget_ms: 100,
             max_tool_calls_per_turn: 10,
             plan_max_correction_attempts: 3,
         }

@@ -17,7 +17,7 @@ mod tests_events;
 
 pub use event::{
     CompactionTrigger, EilAction, EilFindingType, GitOperation, ModelResponseType,
-    PhaseTransitionReason, SimVerdict, TraceEvent,
+    PhaseTransitionReason, SimLayerTrace, SimVerdict, TraceEvent,
 };
 pub use log::{LogEntry, LogTag};
 pub use pevg::{compute_pevg, pevg_band, pevg_formula, PevgResult};

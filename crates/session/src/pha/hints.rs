@@ -9,6 +9,7 @@ use rusqlite::Connection;
 use agent_core::types::{BudgetState, ChangeType, NodeId};
 
 use super::context::BudgetPin;
+use super::sim::types::ContextModification;
 use super::state::PhaseStateMachine;
 
 /// Pre-rendered EXECUTE task-context lines for one turn.
@@ -32,6 +33,10 @@ pub struct ExecuteContextHints {
     pub remaining_lines: String,
     /// First turn spent on the current node.
     pub is_node_first_turn: bool,
+    /// SIM correction-hint lines (4.1), rendered via `{SIM_NOTE}`.
+    pub sim_note: String,
+    /// SIM plan-anchor summary (4.1), prepended to the task context.
+    pub sim_anchor: Option<String>,
 }
 
 #[derive(Clone)]
@@ -135,14 +140,58 @@ fn test_status_lines(state: &PhaseStateMachine, current_id: Option<NodeId>) -> S
     lines.join("\n")
 }
 
-/// Build the hints for the upcoming EXECUTE turn.
+/// One-screen plan summary injected by a SIM `InjectPlanAnchor` (4.1).
+fn plan_anchor(views: &[NodeView], topo: &[u32]) -> String {
+    let mut out = format!("PLAN ANCHOR — {} nodes in execution order:", topo.len());
+    for (i, id) in topo.iter().enumerate() {
+        if let Some(view) = views.iter().find(|v| v.id == *id) {
+            out.push_str(&format!(
+                "\n  {}. {} ({}) in {}",
+                i + 1,
+                view.qualified,
+                view.change,
+                view.file
+            ));
+        }
+    }
+    out
+}
+
+/// Build the hints for the upcoming EXECUTE turn. `sim_mods` are this
+/// turn's SIM context modifications (4.1): `ForceNodeContext` overrides
+/// the current-node selection, `InjectCorrectionHint` lines land in
+/// `sim_note`, `InjectPlanAnchor` fills `sim_anchor`, and
+/// `SetIsNodeFirstTurn` overrides the computed first-turn flag.
+/// `TrimHistory` is applied by the loop before assembly, not here.
 pub fn build_execute_hints(
     state: &PhaseStateMachine,
     conn: Option<&Connection>,
     pin: &BudgetPin,
+    sim_mods: &[ContextModification],
 ) -> ExecuteContextHints {
     let (views, topo) = node_views(state);
-    let index = state.execute_state.current_node_index;
+    let mut index = state.execute_state.current_node_index;
+    let mut sim_note = String::new();
+    let mut sim_anchor: Option<String> = None;
+    for m in sim_mods {
+        match m {
+            ContextModification::ForceNodeContext(id) => {
+                if let Some(pos) = topo.iter().position(|t| *t == id.0) {
+                    index = pos;
+                }
+            }
+            ContextModification::InjectCorrectionHint(s) => {
+                if !sim_note.is_empty() {
+                    sim_note.push('\n');
+                }
+                sim_note.push_str(s);
+            }
+            ContextModification::InjectPlanAnchor => {
+                sim_anchor = Some(plan_anchor(&views, &topo));
+            }
+            ContextModification::SetIsNodeFirstTurn(_) | ContextModification::TrimHistory(_) => {}
+        }
+    }
     let current_id_raw = topo.get(index).copied();
     let current = current_id_raw.and_then(|id| views.iter().find(|v| v.id == id));
     let current_id = current_id_raw.map(NodeId);
@@ -218,7 +267,7 @@ pub fn build_execute_hints(
         _ => String::new(),
     };
 
-    let is_node_first_turn = match current_id {
+    let mut is_node_first_turn = match current_id {
         Some(cid) => state
             .execute_state
             .node_attempts
@@ -226,6 +275,11 @@ pub fn build_execute_hints(
             .is_none_or(|&n| n == 0),
         None => true,
     };
+    for m in sim_mods {
+        if let ContextModification::SetIsNodeFirstTurn(b) = m {
+            is_node_first_turn = *b;
+        }
+    }
 
     ExecuteContextHints {
         current_node_index: index,
@@ -277,5 +331,7 @@ pub fn build_execute_hints(
             remaining_lines.join("\n")
         },
         is_node_first_turn,
+        sim_note,
+        sim_anchor,
     }
 }

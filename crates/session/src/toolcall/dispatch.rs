@@ -16,6 +16,8 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tools::{ToolContext, ToolError, ToolErrorKind, ToolOutput};
 
+use knowledge::readcache::ReadCache;
+
 use super::inject::serialize_outcome_value;
 use super::registry::{Stage0Result, ToolRegistry};
 use super::schemas::{authorized_tools, tool_definition};
@@ -224,6 +226,7 @@ pub struct Dispatcher {
     gate: Arc<dyn TaskCompleteGate>,
     policy: Arc<dyn ConfirmationPolicy>,
     tracer: Arc<Tracer>,
+    read_cache: Option<Arc<ReadCache>>,
 }
 
 impl Dispatcher {
@@ -239,7 +242,20 @@ impl Dispatcher {
             gate,
             policy,
             tracer,
+            read_cache: None,
         }
+    }
+
+    /// Attach the session ReadCache so the SIM pipeline can include it
+    /// in its per-turn context (sub-phase 4.1). The tools already share
+    /// this same Arc via `ToolServices`; this only exposes it here.
+    pub fn set_read_cache(&mut self, read_cache: Arc<ReadCache>) {
+        self.read_cache = Some(read_cache);
+    }
+
+    /// The attached session ReadCache, if any (4.1).
+    pub fn read_cache(&self) -> Option<Arc<ReadCache>> {
+        self.read_cache.clone()
     }
 
     /// Production defaults: reject-all DDE gate + CI-config confirmation.

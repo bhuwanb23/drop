@@ -153,6 +153,11 @@ async fn setup_impl(
         dfpep_config: DFPEPConfig::from_knowledge(&config.knowledge),
         checkpoint_interval_turns: config.phases.checkpoint_interval_turns,
         budget_config: config.budget.clone(),
+        sim_runner: Arc::new(session::pha::sim::SIMRunner::with_stubs(
+            Arc::clone(&fx.tracer),
+            config.phases.sim_budget_ms,
+            config.phases.checkpoint_interval_turns,
+        )),
         cancel: Arc::new(AtomicBool::new(false)),
     };
     Harness {

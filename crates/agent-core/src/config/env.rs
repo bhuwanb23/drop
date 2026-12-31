@@ -210,6 +210,7 @@ fn apply_phases(
         "CHECKPOINT_INTERVAL_TURNS",
         cfg.phases.checkpoint_interval_turns
     );
+    set_env!(lookup, "PHASES", "SIM_BUDGET_MS", cfg.phases.sim_budget_ms);
     Ok(())
 }
 

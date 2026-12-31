@@ -84,6 +84,17 @@ simple_enum!(GitOperation {
     PrCreated => "PR_CREATED",
 });
 
+/// Per-layer result row inside a `SimRunCompleted` aggregate event (4.1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SimLayerTrace {
+    pub layer: u8,
+    pub name: String,
+    pub verdict: String,
+    pub message: Option<String>,
+    pub action_taken: Option<String>,
+    pub duration_ms: u64,
+}
+
 /// One event from any of the 15 trace categories.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "event")]
@@ -149,6 +160,16 @@ pub enum TraceEvent {
         pevg_score: f32,
         forward_signals: u32,
         backward_signals: u32,
+    },
+    /// Aggregate record of one full SIM pipeline run (4.1): every layer's
+    /// verdict plus timing/budget outcome for this turn.
+    SimRunCompleted {
+        layer_results: Vec<SimLayerTrace>,
+        overall: String,
+        total_duration_ms: u64,
+        budget_exceeded: bool,
+        context_modifications_count: u32,
+        pevg_score: Option<f32>,
     },
     EilFinding {
         eil_stage: u8,
@@ -495,6 +516,7 @@ impl TraceEvent {
             TraceEvent::ModelCallStarted { .. } => "ModelCallStarted",
             TraceEvent::ModelCallCompleted { .. } => "ModelCallCompleted",
             TraceEvent::SimCheckRan { .. } => "SimCheckRan",
+            TraceEvent::SimRunCompleted { .. } => "SimRunCompleted",
             TraceEvent::EilFinding { .. } => "EilFinding",
             TraceEvent::BardClassification { .. } => "BardClassification",
             TraceEvent::TigVerdict { .. } => "TigVerdict",

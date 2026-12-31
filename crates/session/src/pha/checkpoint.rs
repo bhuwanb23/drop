@@ -32,6 +32,8 @@ pub enum CheckpointReason {
     Interruption,
     /// Budget exhausted final checkpoint.
     BudgetExhausted,
+    /// SIM Layer-1 checkpoint verdict (4.1).
+    Sim,
 }
 
 impl CheckpointReason {
@@ -42,6 +44,7 @@ impl CheckpointReason {
             CheckpointReason::BudgetCritical => "budget-critical",
             CheckpointReason::Interruption => "interruption",
             CheckpointReason::BudgetExhausted => "budget-exhausted",
+            CheckpointReason::Sim => "sim",
         }
     }
 }

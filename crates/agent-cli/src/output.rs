@@ -150,6 +150,19 @@ pub fn ci_state_line(update: &agent_core::trace::StateUpdate) -> Option<String> 
         } => Some(format!(
             "agent: session {status} ({nodes_completed}/{nodes_total} nodes)"
         )),
+        StateUpdate::SimRun {
+            overall,
+            passed,
+            total_ms,
+            budget_exceeded,
+        } => {
+            let mut line = format!("agent: SIM {overall} ({passed}/7 pass, {total_ms}ms");
+            if *budget_exceeded {
+                line.push_str(", budget exceeded");
+            }
+            line.push(')');
+            Some(line)
+        }
         _ => None,
     }
 }

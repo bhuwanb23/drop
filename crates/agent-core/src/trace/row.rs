@@ -110,6 +110,9 @@ pub fn build_row(event: &TraceEvent, _current_phase: Phase, _current_turn: u32) 
             row.sim_verdict = Some(verdict.to_string());
             row.pevg_score = Some(*pevg_score);
         }
+        TraceEvent::SimRunCompleted { pevg_score, .. } => {
+            row.pevg_score = *pevg_score;
+        }
         TraceEvent::EilFinding {
             severity,
             action_taken,
@@ -133,6 +136,7 @@ pub fn action_type_for(event: &TraceEvent) -> ActionType {
         TraceEvent::ModelCallStarted { .. } => ActionType::ModelCallStarted,
         TraceEvent::ModelCallCompleted { .. } => ActionType::ModelCallCompleted,
         TraceEvent::SimCheckRan { .. } => ActionType::SimCheck,
+        TraceEvent::SimRunCompleted { .. } => ActionType::SimRunCompleted,
         TraceEvent::EilFinding { .. } => ActionType::EilFinding,
         TraceEvent::BardClassification { .. }
         | TraceEvent::TigVerdict { .. }

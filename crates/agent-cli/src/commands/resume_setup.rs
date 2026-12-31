@@ -185,12 +185,17 @@ pub(super) fn build_tool_dispatcher(
         Some((services, registry))
     })();
     let dispatcher = match tool_services {
-        Some((services, registry)) => Dispatcher::with_dde_defaults(
-            real_registry(services),
-            Arc::clone(tracer),
-            registry,
-            config.security.ci_mode_tier2_default == "allow",
-        ),
+        Some((services, registry)) => {
+            let read_cache = Arc::clone(&services.read_cache);
+            let mut dispatcher = Dispatcher::with_dde_defaults(
+                real_registry(services),
+                Arc::clone(tracer),
+                registry,
+                config.security.ci_mode_tier2_default == "allow",
+            );
+            dispatcher.set_read_cache(read_cache);
+            dispatcher
+        }
         None => {
             log::warn!("real tool services unavailable; stub registry in use");
             Dispatcher::with_mvp_defaults(

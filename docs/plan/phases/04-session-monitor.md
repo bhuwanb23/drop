@@ -4,7 +4,7 @@ Goal: the agent has per-turn intelligence. All 7 SIM checks run every turn. The 
 
 | Sub-phase | What gets built |
 | --- | --- |
-| 4.1 | SIM runner: runs all 7 checks in order in under 100 ms before the model gets the next turn (source estimate) |
+| 4.1 | SIM runner: runs all 7 checks in order in under 100 ms before the model gets the next turn (source estimate) — **Done** ([record](../subphases/04-session-monitor/4.1-sim-runner.md); chassis only: 7 Pass stubs, real checks land 4.2–4.9) |
 | 4.2 | PEVG calculation: progress score from the action trace, state detection by threshold |
 | 4.3 | SIM Layer 1, checkpoint check (TECCS): detect a frozen solution, save edit-commit checkpoints |
 | 4.4 | SIM Layer 2, attribution check (FLAE): L1/L2/L3/L4 failure class, model retry rule |
