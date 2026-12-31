@@ -74,7 +74,10 @@ fn make_plan(
     groups: Vec<Vec<u32>>,
     topo: Vec<u32>,
 ) -> ValidatedEditPlan {
-    let budget = session::pha::tdg::budget_for_complexity(TaskComplexity::Simple);
+    let budget = session::pha::tdg::budget_for_complexity(
+        TaskComplexity::Simple,
+        &agent_core::config::BudgetConfig::default(),
+    );
     ValidatedEditPlan::new(
         nodes,
         edges,
@@ -96,6 +99,7 @@ fn build_with(fx: &common::tool_fixture::Fixture, validated: &ValidatedEditPlan)
         None,
         None,
         1.0,
+        &agent_core::config::BudgetConfig::default(),
     )
 }
 

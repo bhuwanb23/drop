@@ -71,7 +71,10 @@ fn make_plan(
     topo: Vec<u32>,
     complexity: TaskComplexity,
 ) -> ValidatedEditPlan {
-    let budget = session::pha::tdg::budget_for_complexity(complexity);
+    let budget = session::pha::tdg::budget_for_complexity(
+        complexity,
+        &agent_core::config::BudgetConfig::default(),
+    );
     ValidatedEditPlan::new(nodes, edges, groups, topo, complexity, budget, false, 3)
 }
 
@@ -84,6 +87,7 @@ fn build_with(fx: &common::tool_fixture::Fixture, validated: &ValidatedEditPlan)
         None,
         None,
         1.0,
+        &agent_core::config::BudgetConfig::default(),
     )
 }
 
@@ -341,6 +345,7 @@ fn t15_execute_context_rendering() {
             None,
             None,
             1.0,
+            &agent_core::config::BudgetConfig::default(),
         )
     };
     let config = test_config();

@@ -8,6 +8,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
+use agent_core::config::BudgetConfig;
 use agent_core::types::{
     ChangeType, ConstraintDocument, NodeId, PlanEdgeType, TDGEdge, TDGNode, TaskComplexity,
     TaskPlan, TaskPlanFull, ValidatedEditPlan, ValidationResult,
@@ -16,13 +17,15 @@ use rusqlite::Connection;
 
 use super::tdg_topo::{critical_chain, verify_parallel_groups, verify_topology};
 
-/// Token budget per complexity level (guide Stage-5 table; also
-/// the 2.5 cross-field invariant).
-pub fn budget_for_complexity(complexity: TaskComplexity) -> u32 {
+/// Token budget per complexity level, from `BudgetConfig` (guide
+/// Stage-5 table defaults 15k/35k/75k; also the 2.5 cross-field
+/// invariant). Sub-phase 3.10 fix: these buckets were hardcoded,
+/// so user `[budget]` config had no effect on fresh runs.
+pub fn budget_for_complexity(complexity: TaskComplexity, budget: &BudgetConfig) -> u32 {
     match complexity {
-        TaskComplexity::Simple => 15_000,
-        TaskComplexity::Moderate => 35_000,
-        TaskComplexity::Complex => 75_000,
+        TaskComplexity::Simple => budget.simple_task_tokens,
+        TaskComplexity::Moderate => budget.moderate_task_tokens,
+        TaskComplexity::Complex => budget.complex_task_tokens,
     }
 }
 
@@ -210,6 +213,7 @@ pub fn build_tdg(
     constraints: Option<ConstraintDocument>,
     validation: Option<ValidationResult>,
     quality: f32,
+    budget_config: &BudgetConfig,
 ) -> TaskPlanFull {
     let (nodes, missing) = build_nodes(conn, validated);
     let edges = build_edges(validated, &nodes);
@@ -264,7 +268,7 @@ pub fn build_tdg(
         topological_order: topo.iter().map(|id| NodeId(*id)).collect(),
         multi_agent_viable: parallel.len() >= 2,
         complexity: computed,
-        token_budget: budget_for_complexity(computed),
+        token_budget: budget_for_complexity(computed, budget_config),
         cyclic_groups: cyclic_groups
             .iter()
             .map(|group| group.iter().map(|id| NodeId(*id)).collect())
@@ -280,7 +284,7 @@ pub fn build_tdg(
 
 /// Minimal plan from a TaskPlan (budget-exhaustion fallback):
 /// one Fix node per target entity, input order, no edges.
-pub fn minimal_plan(task_plan: &TaskPlan) -> ValidatedEditPlan {
+pub fn minimal_plan(task_plan: &TaskPlan, budget_config: &BudgetConfig) -> ValidatedEditPlan {
     let targets: Vec<String> = if task_plan.target_entities.is_empty() {
         vec![task_plan.raw_task.clone()]
     } else {
@@ -316,7 +320,7 @@ pub fn minimal_plan(task_plan: &TaskPlan) -> ValidatedEditPlan {
         vec![ids.clone()],
         ids,
         task_plan.estimated_complexity,
-        budget_for_complexity(task_plan.estimated_complexity),
+        budget_for_complexity(task_plan.estimated_complexity, budget_config),
         false,
         turns,
     )

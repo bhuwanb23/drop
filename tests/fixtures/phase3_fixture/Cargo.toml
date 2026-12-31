@@ -1,0 +1,11 @@
+[package]
+name = "greeting_service"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+# Standalone fixture: opt out of the outer agent workspace so
+# `cargo test --workspace` at the repo root never builds it.
+[workspace]

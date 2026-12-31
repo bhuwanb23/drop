@@ -76,6 +76,7 @@ Detailed guides and status for each sub-phase live under `subphases/<phase-folde
 | 3.7 | `subphases/03-core-harness/3.7-verify-phase.md` | Done |
 | 3.8 | `subphases/03-core-harness/3.8-session-resume.md` | Done |
 | 3.9 | `subphases/03-core-harness/3.9-tui-live-data.md` | Done |
+| 3.10 | `subphases/03-core-harness/3.10-first-full-run.md` | Done |
 
 ## Milestones
 

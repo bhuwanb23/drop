@@ -276,7 +276,12 @@ async fn t11_budget_critical_transition() {
             .any(|p| p.to_string().contains("BudgetPressure")),
         "BudgetPressure transition emitted: {transitions:?}"
     );
-    assert_ne!(format!("{result:?}"), "BudgetExhausted");
+    // Sub-phase 3.10: with graceful round-limit degradation in
+    // `run_turn`, VERIFY loops on the rejected `task_complete`
+    // (node never edited) until the tiny 205-token budget
+    // exhausts. Pre-3.10 this passed only because the
+    // round-limit hard error ended the session as `Failed`.
+    assert_eq!(format!("{result:?}"), "BudgetExhausted");
     h.cleanup();
 }
 

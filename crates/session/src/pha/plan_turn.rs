@@ -61,7 +61,7 @@ pub async fn run_plan_turn(
             .task_plan
             .clone()
             .unwrap_or_else(|| fallback_task_plan(state.session_id, state.task_description()));
-        minimal_plan(&tp)
+        minimal_plan(&tp, &params.budget_config)
     };
     fn request(state: &PhaseStateMachine, assembled: &[ChatMessage]) -> ModelRequest {
         build_plan_request(state, assembled.to_vec())
@@ -171,6 +171,7 @@ pub async fn run_plan_turn(
             state.plan_state.constraint_document.clone(),
             state.plan_state.validation_result.clone(),
             quality,
+            &params.budget_config,
         );
         state.plan_state.task_plan_full = Some(full.clone());
         if store_plan(conn, state, &full).is_err() {

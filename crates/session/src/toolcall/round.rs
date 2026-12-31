@@ -54,9 +54,18 @@ pub async fn run_turn(
     let mut seen: HashSet<(String, String)> = HashSet::new();
     let mut rounds: u32 = 0;
     let mut tool_call_count: u32 = 0;
+    let mut nudged = false;
     loop {
         validate_history(history)?;
         let forced = rounds >= max_rounds;
+        if forced && !nudged {
+            nudged = true;
+            history.push(ChatMessage::user(
+                "Tool-call budget for this turn is exhausted. Respond with text only — no tool \
+                 calls. If you were gathering information for a structured answer (such as a \
+                 TaskPlan), produce that answer now from what you have already collected.",
+            ));
+        }
         let mut request = ModelRequest::new(phase, history.clone());
         if !forced {
             request.tools = tool_definitions_for(phase);
@@ -73,9 +82,22 @@ pub async fn run_turn(
             });
         }
         if forced {
-            return Err(AgentError::Internal {
-                message: "model returned tool calls after tools were withheld".to_string(),
-                context: Some("run_turn round limit".to_string()),
+            // The model emitted tool calls even with tools withheld
+            // (common for smaller models that answer with call-shaped
+            // output). Degrade gracefully — end the turn with whatever
+            // text arrived so the phase handler can extract/decide —
+            // instead of failing the whole session (sub-phase 3.10
+            // first-run fix).
+            log::warn!(
+                "model returned tool calls after tools were withheld; ending turn with text"
+            );
+            history.push(ChatMessage::assistant(response.text_content.clone()));
+            return Ok(TurnOutcome {
+                text: response.text_content.clone(),
+                rounds,
+                tool_call_count,
+                task_complete: false,
+                stopped_by_limit: true,
             });
         }
         history.push(ChatMessage::assistant_tool_call(

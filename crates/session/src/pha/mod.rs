@@ -10,6 +10,7 @@
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
+use agent_core::config::BudgetConfig;
 use agent_core::types::BudgetTracker;
 use knowledge::dfpep::DFPEPConfig;
 use rusqlite::Connection;
@@ -76,6 +77,10 @@ pub struct SessionLoopParams {
     pub dfpep_config: DFPEPConfig,
     /// EXECUTE checkpoint snapshot interval (turns).
     pub checkpoint_interval_turns: u8,
+    /// Token-budget buckets per complexity; the PLAN stage stages
+    /// the adopted session budget from here (sub-phase 3.10 fix:
+    /// previously hardcoded in the TDG builder, ignoring config).
+    pub budget_config: BudgetConfig,
     /// External cancel flag (tests/future signal plumbing; the
     /// agent-cli Ctrl+C handler exits the process directly, and
     /// the orphan sweep recovers the session afterwards).

@@ -13,9 +13,9 @@ Goal: the agent completes a simple task end to end. All four phases run. Tools d
 | 3.7 | VERIFY phase: `task_complete` active. Basic DDE check (all four criteria). Session marked COMPLETED. — **Done** ([record](../subphases/03-core-harness/3.7-verify-phase.md)) |
 | 3.8 | Session save: `agent session resume <id>` restores an interrupted session from SQLite — **Done** ([record](../subphases/03-core-harness/3.8-session-resume.md)) |
 | 3.9 | TUI live data: phase bar, turn counter, budget bar show real session state — **Done** ([record](../subphases/03-core-harness/3.9-tui-live-data.md)) |
-| 3.10 | First full run: `agent run "add a function X to file Y"` completes end to end on a real repo |
+| 3.10 | First full run: `agent run "add a function X to file Y"` completes end to end on a real repo — **Done** ([record](../subphases/03-core-harness/3.10-first-full-run.md)) |
 
-**Phase 3 core harness complete through 3.9** (checkpointing, interruption handling, consistency-verified resume, live TUI; 3.10 first full run remains).
+**Phase 3 core harness complete** (PHA loop, checkpointing, interruption handling, consistency-verified resume, live TUI, and the first full run validated end-to-end on a local model).
 
 ## Phase 3 gate (MVP milestone)
 

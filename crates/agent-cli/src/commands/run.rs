@@ -834,6 +834,7 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         plan_max_corrections: loaded.config.phases.plan_max_correction_attempts,
         dfpep_config: knowledge::dfpep::DFPEPConfig::from_knowledge(&loaded.config.knowledge),
         checkpoint_interval_turns: loaded.config.phases.checkpoint_interval_turns,
+        budget_config: loaded.config.budget.clone(),
         cancel: crate::signals::cancel_flag(),
     };
 

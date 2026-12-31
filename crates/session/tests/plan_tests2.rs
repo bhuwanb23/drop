@@ -113,11 +113,13 @@ async fn t18_full_plan_deterministic_fixture() {
                     )
                     .expect("own graph populated")
                 });
-            let validated =
-                session::pha::tdg::minimal_plan(&session::pha::extract::fallback_task_plan(
+            let validated = session::pha::tdg::minimal_plan(
+                &session::pha::extract::fallback_task_plan(
                     agent_core::types::SessionId::new(),
                     &any,
-                ));
+                ),
+                &agent_core::config::BudgetConfig::default(),
+            );
             let _ = validated; // builder smoke below uses the real entity
             let mut plan = agent_core::types::ValidatedEditPlan::new(
                 vec![agent_core::types::ValidatedTDGNode {
@@ -153,6 +155,7 @@ async fn t18_full_plan_deterministic_fixture() {
                 None,
                 None,
                 0.0,
+                &agent_core::config::BudgetConfig::default(),
             );
             assert!(!built.nodes[0].knowledge_graph_missing);
         }

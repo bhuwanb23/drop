@@ -403,3 +403,70 @@ async fn g09_round_limit_forces_text_response() {
         bodies[5]
     );
 }
+
+/// Sub-phase 3.10 first-run regression: a model that keeps emitting
+/// tool calls even after tools are withheld must degrade to a
+/// text-ended turn (stopped_by_limit) instead of erroring the whole
+/// session.
+#[tokio::test]
+async fn g09_tool_calls_after_withheld_degrade_to_text_turn() {
+    let tool_call = |content: &str| {
+        json!({
+            "model": MODEL,
+            "message": {"role": "assistant", "content": content, "tool_calls": [
+                {"function": {"name": "search_code", "arguments": {"query": "x"}}}
+            ]},
+            "done": false,
+        })
+        .to_string()
+    };
+    let mock = MockServer::spawn(vec![
+        MockAction::Ndjson {
+            lines: vec![tool_call(""), finish_line(MODEL, 10, 5)],
+            chunk_delay_ms: 0,
+        },
+        MockAction::Ndjson {
+            lines: vec![tool_call(""), finish_line(MODEL, 10, 5)],
+            chunk_delay_ms: 0,
+        },
+        // Forced (tools withheld) round: model STILL emits a tool
+        // call, but with concluding text alongside it.
+        MockAction::Ndjson {
+            lines: vec![tool_call("concluding now"), finish_line(MODEL, 10, 5)],
+            chunk_delay_ms: 0,
+        },
+    ])
+    .await;
+    let tracer = test_tracer();
+    let mut registry = ToolRegistry::new();
+    register_recording(
+        &mut registry,
+        RecordingTool::success("search_code", ToolContent::Json(json!({"results": []}))),
+    );
+    let dispatcher = Dispatcher::with_defaults(registry, tracer.clone(), false);
+    let ctx = fake_ctx(&tracer);
+    let client = build_client(
+        mock.addr(),
+        "0.4.1",
+        &test_config(),
+        test_budget(100000),
+        tracer.clone(),
+        TokenSinks::default(),
+    );
+    let mut history = vec![ChatMessage::user("keep searching")];
+    let outcome = run_turn(
+        &client,
+        &dispatcher,
+        &ctx,
+        &mut history,
+        Phase::Execute,
+        1,
+        2,
+        max_content_chars(),
+    )
+    .await
+    .unwrap();
+    assert!(outcome.stopped_by_limit);
+    assert_eq!(outcome.text, "concluding now");
+    assert_eq!(outcome.tool_call_count, 2);
+}
