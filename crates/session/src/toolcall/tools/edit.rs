@@ -6,18 +6,68 @@
 //! freshness itself rides the Phase 1.9 watch thread).
 
 use serde_json::{json, Value};
-use tools::{Tool, ToolContext, ToolError, ToolOutput};
+use tools::{Tool, ToolContent, ToolContext, ToolError, ToolOutput};
 
 use super::process::resolve_under_root;
 use super::{arg_str, error_output, json_output, ToolServices};
+use crate::pha::sim::preflight::{PendingEdit, PreflightVerdict};
+
+/// Rich soft-error output for a pre-flight Block (guide failure
+/// shapes): no write happened; model gets detail + suggestion +
+/// a small shadow excerpt around the first blocking line.
+fn preflight_block_output(tool: &str, verdict: &PreflightVerdict, shadow: &str) -> ToolOutput {
+    let mut object = json!({
+        "status": "error",
+        "error_type": verdict.block_error_type(),
+        "tool": tool,
+        "message": format!("pre-flight blocked: {}", verdict.block_detail()),
+        "detail": verdict.block_detail(),
+        "suggestion": verdict.block_suggestion(),
+    });
+    if let Some(line) = first_block_line(verdict) {
+        object["line"] = json!(line);
+        let excerpt: String = shadow
+            .lines()
+            .skip(line.saturating_sub(3))
+            .take(5)
+            .collect::<Vec<_>>()
+            .join("\n")
+            .chars()
+            .take(500)
+            .collect();
+        object["shadow_content_preview"] = json!(excerpt);
+    }
+    ToolOutput::new(tool.to_string(), ToolContent::Json(object))
+}
+
+fn first_block_line(verdict: &PreflightVerdict) -> Option<usize> {
+    match verdict {
+        PreflightVerdict::Block { findings } => findings
+            .iter()
+            .find(|f| f.blocking)
+            .and_then(|f| f.line)
+            .map(|l| l.max(1) as usize),
+        _ => None,
+    }
+}
 
 /// Line normalization for one fuzzy stage (edit_file).
 type LineNormalizer = fn(&str) -> String;
 
+/// Result of applying an edit in memory (the pre-flight shadow
+/// buffer, 4.7): the would-be file content plus the byte range of
+/// the inserted replacement *in the shadow coordinates* (used to
+/// scope syntax-error detection to the changed lines).
+pub(crate) struct ShadowEdit {
+    pub content: String,
+    pub replace_range: std::ops::Range<usize>,
+    pub stage: &'static str,
+}
+
 /// Replace the first occurrence of `old` in `content`:
 /// stage 1 exact substring, stage 2 trailing-whitespace-insensitive
 /// line match, stage 3 indentation-insensitive line match.
-fn fuzzy_replace(content: &str, old: &str, new: &str) -> Option<(String, &'static str)> {
+pub(crate) fn apply_edit_shadow(content: &str, old: &str, new: &str) -> Option<ShadowEdit> {
     if old.is_empty() {
         return None;
     }
@@ -26,7 +76,11 @@ fn fuzzy_replace(content: &str, old: &str, new: &str) -> Option<(String, &'stati
         updated.push_str(&content[..pos]);
         updated.push_str(new);
         updated.push_str(&content[pos + old.len()..]);
-        return Some((updated, "exact_match"));
+        return Some(ShadowEdit {
+            content: updated,
+            replace_range: pos..pos + new.len(),
+            stage: "exact_match",
+        });
     }
     let stages: [(&'static str, LineNormalizer); 2] = [
         ("trailing_whitespace", |line: &str| {
@@ -55,7 +109,18 @@ fn fuzzy_replace(content: &str, old: &str, new: &str) -> Option<(String, &'stati
             if content.ends_with('\n') && !rendered.ends_with('\n') {
                 rendered.push('\n');
             }
-            return Some((rendered, stage));
+            // Replacement offset in shadow coordinates: byte len of
+            // the joined prefix lines plus their separators.
+            let prefix_len = if start == 0 {
+                0
+            } else {
+                content_lines[..start].join("\n").len() + 1
+            };
+            return Some(ShadowEdit {
+                content: rendered,
+                replace_range: prefix_len..prefix_len + new.len(),
+                stage,
+            });
         }
     }
     None
@@ -111,7 +176,12 @@ impl Tool for EditFileTool {
             }
             Err(error) => return Err(ToolError::execution(error.to_string())),
         };
-        let Some((updated, stage)) = fuzzy_replace(&content, old_text, new_text) else {
+        let Some(shadow) = apply_edit_shadow(&content, old_text, new_text) else {
+            self.services.preflight_gate.record_blocked(
+                path,
+                "content_not_found",
+                &format!("old_text not found in '{path}' (tried exact and fuzzy matching)"),
+            );
             return Ok(error_output(
                 EDIT_FILE,
                 "no_match",
@@ -119,25 +189,35 @@ impl Tool for EditFileTool {
                 Some("Re-read the file with get_file and copy the exact text"),
             ));
         };
-        std::fs::write(&abs_path, &updated).map_err(|e| ToolError::execution(e.to_string()))?;
+        // 4.7 pre-flight gate: judge the shadow before any write.
+        let pending = PendingEdit::edit(path, &content, old_text, new_text);
+        let verdict = self.services.preflight_gate.evaluate(&pending);
+        if verdict.is_block() {
+            return Ok(preflight_block_output(EDIT_FILE, &verdict, &shadow.content));
+        }
+        std::fs::write(&abs_path, &shadow.content)
+            .map_err(|e| ToolError::execution(e.to_string()))?;
+        let warned = matches!(verdict, PreflightVerdict::Warn { .. });
+        self.services.preflight_gate.record_applied(path, warned);
         {
             let conn = self.services.lock_conn();
             let _ = self.services.read_cache.flush(&conn);
         }
         let added = new_text.lines().count();
         let removed = old_text.lines().count();
-        Ok(json_output(
-            EDIT_FILE,
-            json!({
-                "success": true,
-                "path": path,
-                "applied_stage": stage,
-                // MVP: syntax was not re-parsed (knowledge parser reuse
-                // deferred); reported stage success only.
-                "syntax_valid": true,
-                "diff_summary": format!("+{added} -{removed} lines"),
-            }),
-        ))
+        let mut value = json!({
+            "success": true,
+            "path": path,
+            "applied_stage": shadow.stage,
+            // 4.7: the pre-flight syntax gate parsed the shadow;
+            // reaching the write means it was clean in the changed lines.
+            "syntax_valid": true,
+            "diff_summary": format!("+{added} -{removed} lines"),
+        });
+        if warned {
+            value["preflight_warnings"] = verdict.warnings_json();
+        }
+        Ok(json_output(EDIT_FILE, value))
     }
 }
 
@@ -179,6 +259,11 @@ impl Tool for CreateFileTool {
             ));
         };
         if abs_path.exists() {
+            self.services.preflight_gate.record_blocked(
+                path,
+                "already_exists",
+                &format!("File '{path}' already exists"),
+            );
             return Ok(error_output(
                 CREATE_FILE,
                 "already_exists",
@@ -186,21 +271,30 @@ impl Tool for CreateFileTool {
                 Some("Use edit_file to modify it, or get_file to read it"),
             ));
         }
+        // 4.7 pre-flight gate: the whole content is the changed region.
+        let pending = PendingEdit::create(path, content, false);
+        let verdict = self.services.preflight_gate.evaluate(&pending);
+        if verdict.is_block() {
+            return Ok(preflight_block_output(CREATE_FILE, &verdict, content));
+        }
         if let Some(parent) = abs_path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| ToolError::execution(e.to_string()))?;
         }
         std::fs::write(&abs_path, content).map_err(|e| ToolError::execution(e.to_string()))?;
+        let warned = matches!(verdict, PreflightVerdict::Warn { .. });
+        self.services.preflight_gate.record_applied(path, warned);
         {
             let conn = self.services.lock_conn();
             let _ = self.services.read_cache.flush(&conn);
         }
-        Ok(json_output(
-            CREATE_FILE,
-            json!({
-                "success": true,
-                "path": path,
-                "lines_written": content.lines().count(),
-            }),
-        ))
+        let mut value = json!({
+            "success": true,
+            "path": path,
+            "lines_written": content.lines().count(),
+        });
+        if warned {
+            value["preflight_warnings"] = verdict.warnings_json();
+        }
+        Ok(json_output(CREATE_FILE, value))
     }
 }

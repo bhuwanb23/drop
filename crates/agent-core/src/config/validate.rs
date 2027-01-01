@@ -245,6 +245,10 @@ fn check_budget_and_phases(config: &Config, r: &mut ValidationReport) {
         r.errors
             .push("[phases.loop_detection_window_turns] must be between 1 and 50".into());
     }
+    if !(100..=30000).contains(&p.preflight_lint_timeout_ms) {
+        r.errors
+            .push("[phases.preflight_lint_timeout_ms] must be between 100 and 30000".into());
+    }
     if !(0.0..=1.0).contains(&p.checkpoint_high_pevg_threshold) {
         r.errors
             .push("[phases.checkpoint_high_pevg_threshold] must be between 0.0 and 1.0".into());

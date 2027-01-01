@@ -264,6 +264,18 @@ fn apply_phases(
         "LOOP_DETECTION_WINDOW_TURNS",
         cfg.phases.loop_detection_window_turns
     );
+    set_env!(
+        lookup,
+        "PHASES",
+        "PREFLIGHT_ENABLED",
+        cfg.phases.preflight_enabled
+    );
+    set_env!(
+        lookup,
+        "PHASES",
+        "PREFLIGHT_LINT_TIMEOUT_MS",
+        cfg.phases.preflight_lint_timeout_ms
+    );
     set_env!(lookup, "PHASES", "SIM_BUDGET_MS", cfg.phases.sim_budget_ms);
     set_env!(
         lookup,

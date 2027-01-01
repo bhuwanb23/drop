@@ -21,7 +21,7 @@ pub(super) const PROCESS_TIMEOUT: Duration = Duration::from_secs(300);
 const CAPTURE_TAIL_CHARS: usize = 32_000;
 
 /// Outcome of one `run_process` invocation.
-pub(super) struct ProcessCapture {
+pub(crate) struct ProcessCapture {
     pub exit_code: Option<i32>,
     pub stdout: String,
     pub stderr: String,
@@ -32,7 +32,7 @@ pub(super) struct ProcessCapture {
 /// Run `argv` in `cwd`, capturing output, with a hard timeout.
 /// On timeout the child keeps running detached (MVP limitation;
 /// process-group killing arrives with the Phase 11 registry).
-pub(super) fn run_process(argv: &[String], cwd: &Path, timeout: Duration) -> ProcessCapture {
+pub(crate) fn run_process(argv: &[String], cwd: &Path, timeout: Duration) -> ProcessCapture {
     let started = Instant::now();
     let elapsed =
         |started: Instant| u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);

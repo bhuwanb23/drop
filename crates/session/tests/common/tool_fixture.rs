@@ -138,6 +138,7 @@ pub fn fixture(tag: &str, indexed: bool, files: &[(&str, &str)]) -> Fixture {
         read_cache: cache,
         searcher,
         file_max_tokens: knowledge_config.gcd_file_max_tokens,
+        preflight_gate: session::pha::sim::PreflightGate::from_phases(&config.phases),
     };
     let tracer = Arc::new(Tracer::new(
         db::open(&db_path).unwrap(),

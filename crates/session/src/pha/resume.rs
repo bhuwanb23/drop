@@ -343,6 +343,12 @@ pub fn load_resume_state(
             exec.teccs_trigger_requested = v;
         }
     }
+    // 4.7: pre-flight failure counts drained from the edit tools.
+    if let Some(text) = blob(conn, session_id, "execute_preflight_failure_counts") {
+        if let Ok(entries) = serde_json::from_str::<Vec<((String, String), (u8, String))>>(&text) {
+            exec.preflight_failure_counts = entries.into_iter().collect();
+        }
+    }
     // Post-edit guard: a node's stored result counts only when
     // it postdates the last edit of that node's file.
     let edit_turns = last_edit_turns(conn, session_id);

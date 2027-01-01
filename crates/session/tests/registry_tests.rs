@@ -61,6 +61,7 @@ fn minimal_services(dir: &Path) -> ToolServices {
         read_cache: cache,
         searcher: Arc::new(HybridSearcher::new(None, None, 60, true)),
         file_max_tokens: budgets.file,
+        preflight_gate: session::pha::sim::PreflightGate::disabled(),
     }
 }
 

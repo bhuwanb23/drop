@@ -381,6 +381,21 @@ pub struct SIMContext<'a> {
     pub teccs_trigger_requested: bool,
     /// Search-query embedding cache (4.6; loop-owned, read-only here).
     pub embedding_cache: &'a HashMap<String, Vec<f32>>,
+    /// Repeated pre-flight failure snapshot entering this turn
+    /// (4.7 Layer 5 retrospective; Some when the same file has
+    /// been blocked ≥2 times with the same error type since its
+    /// last successful edit).
+    pub preflight_repeat: Option<PreflightRepeat>,
+}
+
+/// Layer-5 retrospective snapshot (4.7): one (file, error type)
+/// pair blocked repeatedly since the file's last applied edit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreflightRepeat {
+    pub path: String,
+    pub error_type: String,
+    pub count: u8,
+    pub detail: String,
 }
 
 impl<'a> SIMContext<'a> {
@@ -421,6 +436,7 @@ impl<'a> SIMContext<'a> {
             consecutive_loop_turns: self.consecutive_loop_turns,
             teccs_trigger_requested: self.teccs_trigger_requested,
             embedding_cache: self.embedding_cache,
+            preflight_repeat: self.preflight_repeat.clone(),
         }
     }
 
@@ -464,6 +480,7 @@ impl<'a> SIMContext<'a> {
             consecutive_loop_turns: self.consecutive_loop_turns,
             teccs_trigger_requested: self.teccs_trigger_requested,
             embedding_cache: self.embedding_cache,
+            preflight_repeat: self.preflight_repeat.clone(),
         }
     }
 }

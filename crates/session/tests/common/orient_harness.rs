@@ -162,8 +162,10 @@ async fn setup_impl(
             session::pha::sim::RetryPolicy::from_phases(&config.phases),
             session::pha::sim::PlanAnchorConfig::from_phases(&config.phases),
             session::pha::sim::MlldConfig::from_phases(&config.phases),
+            session::pha::sim::PreflightConfig::from_phases(&config.phases),
         )),
         embedding_provider: None,
+        preflight_gate: Arc::clone(&fx.services.preflight_gate),
         cancel: Arc::new(AtomicBool::new(false)),
     };
     Harness {

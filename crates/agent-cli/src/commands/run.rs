@@ -740,6 +740,8 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
     let semantic_searcher = _embedding_client
         .as_ref()
         .map(|client| Arc::clone(client.searcher()));
+    // 4.7: one pre-flight gate shared by the edit tools and the loop.
+    let preflight_gate = session::pha::sim::PreflightGate::from_phases(&loaded.config.phases);
     let tool_services = (|| {
         let (registry_conn, _db_path) = db::open_project(root).ok()?;
         let conn = Arc::new(std::sync::Mutex::new(registry_conn));
@@ -779,6 +781,7 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
             read_cache: cache,
             searcher,
             file_max_tokens: budgets.file,
+            preflight_gate: Arc::clone(&preflight_gate),
         };
         Some((services, conn))
     })();
@@ -852,6 +855,7 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
             session::pha::sim::RetryPolicy::from_phases(&loaded.config.phases),
             session::pha::sim::PlanAnchorConfig::from_phases(&loaded.config.phases),
             session::pha::sim::MlldConfig::from_phases(&loaded.config.phases),
+            session::pha::sim::PreflightConfig::from_phases(&loaded.config.phases),
         )),
         // 4.6: fastembed-tier sessions feed Layer-4 query
         // similarity; Ollama-kind stays lexical.
@@ -862,6 +866,7 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
         } else {
             None
         },
+        preflight_gate: Arc::clone(&preflight_gate),
         cancel: crate::signals::cancel_flag(),
     };
 

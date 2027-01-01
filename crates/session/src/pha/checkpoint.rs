@@ -217,6 +217,17 @@ fn session_state_blobs(
             exec.teccs_trigger_requested.to_string(),
         ),
         (
+            "execute_preflight_failure_counts".to_string(),
+            serde_json::to_string(
+                &exec
+                    .preflight_failure_counts
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap_or_default(),
+        ),
+        (
             "verify_dde_check_history".to_string(),
             serde_json::to_string(&state.verify_state.dde_history).unwrap_or_default(),
         ),

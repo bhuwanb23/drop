@@ -91,6 +91,9 @@ pub struct SessionLoopParams {
     /// fallback in the detector). CLI wires `Some` only when the
     /// tier selection is Fastembed.
     pub embedding_provider: Option<Arc<dyn knowledge::embed::EmbeddingProvider>>,
+    /// Shared Layer-5 pre-flight gate (4.7): the same Arc the edit
+    /// tools write through; the loop drains its recorder each turn.
+    pub preflight_gate: Arc<sim::PreflightGate>,
     /// External cancel flag (tests/future signal plumbing; the
     /// agent-cli Ctrl+C handler exits the process directly, and
     /// the orphan sweep recovers the session afterwards).

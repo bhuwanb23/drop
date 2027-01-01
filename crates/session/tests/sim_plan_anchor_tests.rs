@@ -424,6 +424,7 @@ fn t17_warn_renders_visible_sim_entry() {
         session::pha::sim::RetryPolicy::default(),
         PlanAnchorConfig::default(),
         session::pha::sim::MlldConfig::default(),
+        session::pha::sim::PreflightConfig::default(),
     );
     let _ = runner.run(&fx.ctx());
     let entries = drain_logs(&rx);

@@ -44,6 +44,11 @@ pub struct PhasesConfig {
     pub anchor_trim_messages: u16,
     /// EXECUTE-turn window Layer 4 scans for loop patterns (4.6).
     pub loop_detection_window_turns: u8,
+    /// Master switch for the Layer-5 pre-flight edit gate (4.7);
+    /// false disables prospective edit checking entirely.
+    pub preflight_enabled: bool,
+    /// Hard timeout for one pre-flight lint subprocess run (4.7).
+    pub preflight_lint_timeout_ms: u32,
     /// Max tool-call rounds per turn before tools are withheld (2.4).
     pub max_tool_calls_per_turn: u32,
     /// Max structured-output correction attempts per PLAN call (2.5);
@@ -77,6 +82,8 @@ impl Default for PhasesConfig {
             anchor_block_after_turns: 5,
             anchor_trim_messages: 10,
             loop_detection_window_turns: 10,
+            preflight_enabled: true,
+            preflight_lint_timeout_ms: 2000,
             max_tool_calls_per_turn: 10,
             plan_max_correction_attempts: 3,
         }

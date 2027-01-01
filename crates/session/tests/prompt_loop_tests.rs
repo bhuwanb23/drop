@@ -184,8 +184,10 @@ async fn setup(tag: &str, actions: Vec<MockAction>, budget_tokens: u32) -> Harne
             session::pha::sim::RetryPolicy::from_phases(&config.phases),
             session::pha::sim::PlanAnchorConfig::from_phases(&config.phases),
             session::pha::sim::MlldConfig::from_phases(&config.phases),
+            session::pha::sim::PreflightConfig::from_phases(&config.phases),
         )),
         embedding_provider: None,
+        preflight_gate: session::pha::sim::PreflightGate::from_phases(&config.phases),
         cancel: Arc::new(AtomicBool::new(false)),
     };
     Harness {

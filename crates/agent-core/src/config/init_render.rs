@@ -202,6 +202,12 @@ fn render_phases(s: &mut String, config: &Config) {
         "loop_detection_window_turns = {}\n",
         p.loop_detection_window_turns
     ));
+    s.push_str("# Pre-flight edit gate: master switch + lint subprocess timeout (Phase 4.7).\n");
+    s.push_str(&format!("preflight_enabled = {}\n", p.preflight_enabled));
+    s.push_str(&format!(
+        "preflight_lint_timeout_ms = {}\n",
+        p.preflight_lint_timeout_ms
+    ));
     s.push_str("# Time budget (ms) for the per-turn SIM check pipeline (Phase 4.1).\n");
     s.push_str(&format!("sim_budget_ms = {}\n", p.sim_budget_ms));
     s.push_str("# PEVG lookback window (turns) and state thresholds (Phase 4.2).\n");

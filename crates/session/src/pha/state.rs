@@ -274,6 +274,11 @@ pub struct ExecutePhaseState {
     /// One-shot TECCS checkpoint request armed by Layer 4's
     /// edit-revert detection (4.6); consumed next turn.
     pub teccs_trigger_requested: bool,
+    /// Pre-flight failure counts per `(path, error_type)` from
+    /// the edit tools' gate (4.7); drained from the recorder at
+    /// each SIM step, reset per file on a successful apply.
+    /// Values are `(count, last detail message)`.
+    pub preflight_failure_counts: HashMap<(String, String), (u8, String)>,
     /// Query-embedding cache for Layer 4 semantic search (4.6).
     /// Perf-only — deliberately NOT persisted (recomputed after
     /// resume; bounded, see `ensure_embeddings`).

@@ -19,7 +19,7 @@ use session::ollama::llm::ChatMessage;
 use session::pha::sim::pevg::PevgEstimate;
 use session::pha::sim::stub::STUB_NAMES;
 use session::pha::sim::types::{
-    CheckResult, FailureLayer, SIMCheck, SIMContext, ToolCallRecord, TraceRecent,
+    CheckResult, FailureLayer, PreflightRepeat, SIMCheck, SIMContext, ToolCallRecord, TraceRecent,
 };
 use session::pha::sim::SIMRunner;
 
@@ -114,6 +114,7 @@ pub fn make_runner(
         session::pha::sim::RetryPolicy::default(),
         session::pha::sim::PlanAnchorConfig::default(),
         session::pha::sim::MlldConfig::default(),
+        session::pha::sim::PreflightConfig::default(),
     )
     .unwrap();
     (runner, calls)
@@ -263,6 +264,7 @@ pub struct CtxFixture {
     pub loop_turns: u8,
     pub teccs_requested: bool,
     pub embedding_cache: HashMap<String, Vec<f32>>,
+    pub preflight_repeat: Option<PreflightRepeat>,
 }
 
 impl CtxFixture {
@@ -323,6 +325,7 @@ impl CtxFixture {
             loop_turns: 0,
             teccs_requested: false,
             embedding_cache: HashMap::new(),
+            preflight_repeat: None,
         }
     }
 
@@ -395,6 +398,7 @@ impl CtxFixture {
             consecutive_loop_turns: self.loop_turns,
             teccs_trigger_requested: self.teccs_requested,
             embedding_cache: &self.embedding_cache,
+            preflight_repeat: self.preflight_repeat.clone(),
         }
     }
 }

@@ -28,6 +28,7 @@ use ::knowledge::readcache::ReadCache;
 
 use super::registry::ToolRegistry;
 use super::schemas::ALL_TOOL_NAMES;
+use crate::pha::sim::preflight_gate::PreflightGate;
 
 /// Shared services handed to every real tool at registration.
 /// Constructed once per session by run.rs.
@@ -43,6 +44,9 @@ pub struct ToolServices {
     pub searcher: Arc<HybridSearcher>,
     /// GCD file token budget passed to read_tools::get_file.
     pub file_max_tokens: u32,
+    /// Layer-5 pre-flight gate for edit/create tools (4.7);
+    /// shared with the loop via SessionLoopParams.
+    pub preflight_gate: Arc<PreflightGate>,
 }
 
 impl ToolServices {

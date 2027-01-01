@@ -15,6 +15,11 @@ pub mod mlld_detect;
 pub mod mlld_search;
 pub mod pevg;
 pub mod plan_anchor;
+pub mod preflight;
+pub mod preflight_check;
+pub mod preflight_gate;
+pub mod preflight_gates;
+pub mod preflight_lint;
 pub mod retry;
 pub mod runner;
 pub mod signals;
@@ -24,12 +29,14 @@ pub mod types;
 
 pub use mlld::MlldConfig;
 pub use plan_anchor::PlanAnchorConfig;
+pub use preflight::PreflightConfig;
+pub use preflight_gate::PreflightGate;
 pub use retry::RetryPolicy;
 pub use runner::SIMRunner;
 pub use stub::StubCheck;
 pub use teccs::TeccsConfig;
 pub use types::{
     CheckOutcome, CheckResult, CheckpointTrigger, ContextModification, FailureLayer, LoopSignal,
-    SIMAction, SIMCheck, SIMContext, SimOutcome, SimRunVerdict, SkipReason, ToolCallRecord,
-    TraceRecent, FROZEN_SOLUTION_HINT,
+    PreflightRepeat, SIMAction, SIMCheck, SIMContext, SimOutcome, SimRunVerdict, SkipReason,
+    ToolCallRecord, TraceRecent, FROZEN_SOLUTION_HINT,
 };

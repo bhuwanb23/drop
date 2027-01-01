@@ -6,6 +6,8 @@ use super::flae::AttributionCheck;
 use super::mlld::{MlldCheck, MlldConfig};
 use super::pevg::PevgConfig;
 use super::plan_anchor::{PlanAnchorCheck, PlanAnchorConfig};
+use super::preflight::PreflightConfig;
+use super::preflight_check::PreFlightCheck;
 use super::retry::RetryPolicy;
 use super::teccs::{TECCSCheck, TeccsConfig};
 use super::types::{CheckResult, SIMCheck, SIMContext};
@@ -43,20 +45,22 @@ impl StubCheck {
 
     /// Production pipeline (4.3): real [`TECCSCheck`] at layer 1,
     /// [`AttributionCheck`] at layer 2, [`PlanAnchorCheck`] at
-    /// layer 3 (4.5) and [`MlldCheck`] at layer 4 (4.6), Pass stubs
-    /// elsewhere.
+    /// layer 3 (4.5), [`MlldCheck`] at layer 4 (4.6) and
+    /// [`PreFlightCheck`] at layer 5 (4.7), Pass stubs elsewhere.
     pub fn pipeline(
         cfg: PevgConfig,
         teccs_cfg: TeccsConfig,
         retry_policy: RetryPolicy,
         anchor_cfg: PlanAnchorConfig,
         mlld_cfg: MlldConfig,
+        preflight_cfg: PreflightConfig,
     ) -> Vec<Box<dyn SIMCheck>> {
         let mut checks = Self::seven();
         checks[0] = Box::new(TECCSCheck::new(teccs_cfg));
         checks[1] = Box::new(AttributionCheck::new(cfg, retry_policy));
         checks[2] = Box::new(PlanAnchorCheck::new(anchor_cfg));
         checks[3] = Box::new(MlldCheck::new(mlld_cfg));
+        checks[4] = Box::new(PreFlightCheck::new(preflight_cfg));
         checks
     }
 }

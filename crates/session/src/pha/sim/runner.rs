@@ -30,6 +30,7 @@ use agent_core::trace::{StateUpdate, Tracer};
 use super::mlld::MlldConfig;
 use super::pevg::{PevgConfig, PevgEstimate};
 use super::plan_anchor::PlanAnchorConfig;
+use super::preflight::PreflightConfig;
 use super::retry::RetryPolicy;
 use super::stub::StubCheck;
 use super::teccs::TeccsConfig;
@@ -48,15 +49,16 @@ pub struct SIMRunner {
     retry_policy: RetryPolicy,
     anchor_config: PlanAnchorConfig,
     mlld_config: MlldConfig,
+    preflight_config: PreflightConfig,
     last_checkpoint_turn: AtomicU32,
 }
 
 impl SIMRunner {
     /// Production pipeline (4.3): real TECCS at layer 1, FLAE at
     /// layer 2, PlanAnchor at layer 3 (4.5), MLLD at layer 4 (4.6),
-    /// Pass stubs elsewhere. (The 4.1 all-stub pipeline remains
-    /// `StubCheck::seven`.)
-    #[allow(clippy::too_many_arguments)] // one config per real layer (4.2–4.6)
+    /// PreFlight at layer 5 (4.7), Pass stubs elsewhere. (The 4.1
+    /// all-stub pipeline remains `StubCheck::seven`.)
+    #[allow(clippy::too_many_arguments)] // one config per real layer (4.2–4.7)
     pub fn with_stubs(
         tracer: Arc<Tracer>,
         budget_ms: u32,
@@ -66,6 +68,7 @@ impl SIMRunner {
         retry_policy: RetryPolicy,
         anchor_config: PlanAnchorConfig,
         mlld_config: MlldConfig,
+        preflight_config: PreflightConfig,
     ) -> Self {
         Self {
             tracer,
@@ -75,6 +78,7 @@ impl SIMRunner {
                 retry_policy,
                 anchor_config,
                 mlld_config,
+                preflight_config.clone(),
             ),
             budget_ms,
             checkpoint_interval,
@@ -83,13 +87,14 @@ impl SIMRunner {
             retry_policy,
             anchor_config,
             mlld_config,
+            preflight_config,
             last_checkpoint_turn: AtomicU32::new(0),
         }
     }
 
     /// Runner over caller-supplied checks. Validates exactly 7 layers in
     /// ascending `layer_number` order 1..=7.
-    #[allow(clippy::too_many_arguments)] // one config per real layer (4.2–4.6)
+    #[allow(clippy::too_many_arguments)] // one config per real layer (4.2–4.7)
     pub fn with_checks(
         checks: Vec<Box<dyn SIMCheck>>,
         tracer: Arc<Tracer>,
@@ -100,6 +105,7 @@ impl SIMRunner {
         retry_policy: RetryPolicy,
         anchor_config: PlanAnchorConfig,
         mlld_config: MlldConfig,
+        preflight_config: PreflightConfig,
     ) -> Result<Self, String> {
         if checks.len() != 7 {
             return Err(format!(
@@ -128,6 +134,7 @@ impl SIMRunner {
             retry_policy,
             anchor_config,
             mlld_config,
+            preflight_config,
             last_checkpoint_turn: AtomicU32::new(0),
         })
     }
@@ -150,6 +157,10 @@ impl SIMRunner {
 
     pub fn mlld_config(&self) -> MlldConfig {
         self.mlld_config
+    }
+
+    pub fn preflight_config(&self) -> &PreflightConfig {
+        &self.preflight_config
     }
 
     pub fn budget_ms(&self) -> u32 {

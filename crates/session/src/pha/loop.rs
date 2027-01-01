@@ -311,6 +311,41 @@ pub async fn run_session_seeded(
                         &queries,
                     );
                 }
+                // 4.7: drain pre-flight records recorded by the
+                // edit tools since the last SIM step. Blocked
+                // bumps the per-(path, kind) failure counter; an
+                // applied edit resets that file's counters. The
+                // worst repeat (count >= 2) feeds Layer 5.
+                let preflight_repeat = {
+                    use crate::pha::sim::preflight::PreflightOutcomeKind;
+                    let counts = &mut state.execute_state.preflight_failure_counts;
+                    for record in params.preflight_gate.drain_records() {
+                        match record.outcome {
+                            PreflightOutcomeKind::Blocked => {
+                                let entry = counts
+                                    .entry((record.path.clone(), record.error_type.clone()))
+                                    .or_insert((0, String::new()));
+                                entry.0 = entry.0.saturating_add(1);
+                                entry.1 = record.detail.clone();
+                            }
+                            PreflightOutcomeKind::Applied | PreflightOutcomeKind::WarnApplied => {
+                                counts.retain(|(p, _), _| p != &record.path);
+                            }
+                        }
+                    }
+                    counts
+                        .iter()
+                        .filter(|(_, (count, _))| *count >= 2)
+                        .max_by_key(|(_, (count, _))| *count)
+                        .map(|((path, kind), (count, detail))| {
+                            crate::pha::sim::types::PreflightRepeat {
+                                path: path.clone(),
+                                error_type: kind.clone(),
+                                count: *count,
+                                detail: detail.clone(),
+                            }
+                        })
+                };
                 let session_id_string = state.session_id.to_string();
                 if let Some(readcache) = dispatcher.read_cache() {
                     let ctx = SIMContext {
@@ -368,6 +403,7 @@ pub async fn run_session_seeded(
                         consecutive_loop_turns: state.execute_state.consecutive_loop_turns,
                         teccs_trigger_requested: state.execute_state.teccs_trigger_requested,
                         embedding_cache: &state.execute_state.loop_embedding_cache,
+                        preflight_repeat,
                     };
                     let verdict = params.sim_runner.run(&ctx);
                     // Snapshot before state mutation below (ctx

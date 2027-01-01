@@ -342,8 +342,16 @@ pub fn execute(
                 ));
             policy
         });
-    let dispatcher =
-        super::resume_setup::build_tool_dispatcher(&root, session_id, config, &tracer, tui_policy);
+    // 4.7: one pre-flight gate shared by the edit tools and the loop.
+    let preflight_gate = session::pha::sim::PreflightGate::from_phases(&config.phases);
+    let dispatcher = super::resume_setup::build_tool_dispatcher(
+        &root,
+        session_id,
+        config,
+        &tracer,
+        tui_policy,
+        &preflight_gate,
+    );
     // Replay conversation history for the resume phase and seed.
     let max_tokens = usize::try_from(resumed.state.context_tokens_for_phase(phase))
         .unwrap_or(0)
@@ -384,9 +392,11 @@ pub fn execute(
             session::pha::sim::RetryPolicy::from_phases(&config.phases),
             session::pha::sim::PlanAnchorConfig::from_phases(&config.phases),
             session::pha::sim::MlldConfig::from_phases(&config.phases),
+            session::pha::sim::PreflightConfig::from_phases(&config.phases),
         )),
         // 4.6: resume builds no EmbeddingClient (lexical path).
         embedding_provider: None,
+        preflight_gate: Arc::clone(&preflight_gate),
         cancel: crate::signals::cancel_flag(),
     };
     // Sub-phase 3.9: interactive resume runs the loop on a worker

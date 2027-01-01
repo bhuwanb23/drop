@@ -140,6 +140,7 @@ pub(super) fn build_tool_dispatcher(
     config: &Config,
     tracer: &Arc<Tracer>,
     policy: Option<Arc<dyn ConfirmationPolicy>>,
+    preflight_gate: &Arc<session::pha::sim::PreflightGate>,
 ) -> Dispatcher {
     let root = root.to_path_buf();
     let tool_services = (|| {
@@ -181,6 +182,7 @@ pub(super) fn build_tool_dispatcher(
             read_cache: cache,
             searcher,
             file_max_tokens: budgets.file,
+            preflight_gate: Arc::clone(preflight_gate),
         };
         Some((services, registry))
     })();
