@@ -257,7 +257,8 @@ impl EmbeddingProvider for OllamaProvider {
 }
 
 /// Local ONNX provider via fastembed (all-MiniLM-L6-v2, 384-dim). Model
-/// artifacts live under the configured cache dir (`.agent/models`).
+/// artifacts live under the configured cache dir (production: the
+/// shared per-user cache from `agent_core::config::shared_model_cache_dir`).
 pub struct FastembedProvider {
     model: fastembed::TextEmbedding,
 }

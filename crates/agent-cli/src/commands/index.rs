@@ -399,8 +399,7 @@ fn index_status(root: &std::path::Path, output: &Output) -> Result<(), AgentErro
                     &loaded.config.ollama.embedding_model,
                     loaded.config.ollama.pull_on_start,
                 );
-                let models_cached = root
-                    .join(knowledge::MODELS_REL_PATH)
+                let models_cached = agent_core::config::shared_model_cache_dir()
                     .read_dir()
                     .map(|mut entries| entries.next().is_some())
                     .unwrap_or(false);

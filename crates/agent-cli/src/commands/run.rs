@@ -695,10 +695,13 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
     // consumes the client (hybrid search + incremental updates).
     let embedding_client = match db::open(&_path) {
         Ok(snapshot_conn) => {
+            // Shared per-user model cache (one download, not one
+            // per project — see agent_core::config).
+            let models_cache = agent_core::config::shared_model_cache_dir();
             match session::embedding::EmbeddingClient::new(
                 &tier_assignment,
                 &loaded.config.ollama,
-                &root.join(".agent/models"),
+                &models_cache,
                 &snapshot_conn,
                 Arc::clone(&tracer),
                 loaded.config.knowledge.embedding_batch_size,

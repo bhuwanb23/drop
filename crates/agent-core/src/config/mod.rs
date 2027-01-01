@@ -45,8 +45,54 @@ pub use validate::{axe_in_path, validate, validate_with_env};
 pub use verification::VerificationConfig;
 
 pub const DEFAULT_CONFIG_REL_PATH: &str = ".agent/config.toml";
-/// Relative path of the fastembed/ONNX model cache.
+/// Relative path of the legacy per-project fastembed/ONNX model
+/// cache. Production paths now use [`shared_model_cache_dir`]
+/// (one copy per user); this constant remains for tests/tools
+/// that seed or inspect a project-local cache.
 pub const MODELS_REL_PATH: &str = ".agent/models";
+
+/// Shared fastembed/ONNX model cache dir — one copy per user,
+/// not one per project (the model is identical everywhere).
+/// Precedence: `AGENT_MODEL_CACHE_DIR` env override, then the
+/// platform cache dir (`%LOCALAPPDATA%\agent\models` on Windows,
+/// `~/Library/Caches/agent/models` on macOS,
+/// `$XDG_CACHE_HOME/agent/models` or `~/.cache/agent/models` on
+/// Linux), then `~/.agent/models`, then the relative legacy path.
+pub fn shared_model_cache_dir() -> std::path::PathBuf {
+    use std::path::PathBuf;
+    if let Ok(dir) = std::env::var("AGENT_MODEL_CACHE_DIR") {
+        let dir = dir.trim();
+        if !dir.is_empty() {
+            return PathBuf::from(dir);
+        }
+    }
+    #[cfg(windows)]
+    if let Ok(base) = std::env::var("LOCALAPPDATA") {
+        if !base.is_empty() {
+            return PathBuf::from(base).join("agent").join("models");
+        }
+    }
+    #[cfg(target_os = "macos")]
+    if let Ok(home) = std::env::var("HOME") {
+        if !home.is_empty() {
+            return PathBuf::from(home)
+                .join("Library")
+                .join("Caches")
+                .join("agent")
+                .join("models");
+        }
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    if let Ok(xdg) = std::env::var("XDG_CACHE_HOME") {
+        if !xdg.is_empty() {
+            return PathBuf::from(xdg).join("agent").join("models");
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home).join(".agent").join("models");
+    }
+    PathBuf::from(MODELS_REL_PATH)
+}
 /// Relative path of the tantivy BM25 search index.
 pub const SEARCH_INDEX_REL_PATH: &str = ".agent/search_index";
 

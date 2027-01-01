@@ -123,4 +123,7 @@ strip         = "symbols"
 
 [profile.dev]
 opt-level     = 0
-debug         = true
+# Line tables only (not full debuginfo): full PDB/debug symbols made
+# every test binary carry ~400 MB of symbols (~64 GB target/ total).
+# Line tables keep file:line in backtraces at a fraction of the size.
+debug         = "line-tables-only"

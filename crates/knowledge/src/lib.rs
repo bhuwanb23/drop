@@ -151,7 +151,7 @@ pub fn rebuild_index(root: &Path, options: &RebuildOptions) -> Result<IndexStats
         match embed::EmbeddingService::from_config(
             &project_config.ollama,
             project_config.knowledge.embedding_batch_size,
-            &root.join(MODELS_REL_PATH),
+            &agent_core::config::shared_model_cache_dir(),
         ) {
             Ok(service) => Some(service),
             Err(e) => {
