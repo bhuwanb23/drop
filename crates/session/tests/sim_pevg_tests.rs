@@ -241,14 +241,25 @@ fn t8_flae_layer1_block() {
     }
 }
 
-// ---------- T9: FLAE LAYER_2 default ----------
+// ---------- T9: FLAE LAYER_2 default (4.4: retry rule) ----------
 
 #[test]
-fn t9_flae_layer2_default_pass() {
+fn t9_flae_layer2_default_escalates() {
     let mut fx = CtxFixture::new();
     fx.recent.push(run_tests_result(3, 1, 1));
     let outcome = flae_outcome(&fx);
-    assert_eq!(outcome.result, CheckResult::Pass);
+    // Default fixture tier = 2 with full retry budget → escalate.
+    match &outcome.result {
+        CheckResult::Warn {
+            message,
+            action_taken: SIMAction::EscalateModelTier { from_tier, to_tier },
+        } => {
+            assert_eq!(*from_tier, 2);
+            assert_eq!(*to_tier, 3);
+            assert!(message.contains("LAYER_2 capability failure"), "{message}");
+        }
+        other => panic!("expected escalation Warn, got {other:?}"),
+    }
     assert_eq!(outcome.attribution, Some(FailureLayer::Layer2));
     assert!(outcome.pevg.is_some());
 }
@@ -279,6 +290,7 @@ fn t12_runner_verdict_pevg_and_tui_send() {
         3,
         PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
+        session::pha::sim::RetryPolicy::default(),
     );
     let mut fx = CtxFixture::new();
     fx.recent.push(edit_result(3, "src/lib.rs", true, "a", "b"));
@@ -312,6 +324,7 @@ fn t14_runner_rebinds_pevg_for_layer3() {
         3,
         PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
+        session::pha::sim::RetryPolicy::default(),
     )
     .unwrap();
     let mut fx = CtxFixture::new();

@@ -300,6 +300,31 @@ pub fn load_resume_state(
             exec.checkpoint_commits = v;
         }
     }
+    // 4.4: retry-rule budgets + pending escalation state.
+    if let Some(text) = blob(conn, session_id, "execute_retry_count_this_session") {
+        if let Ok(v) = text.parse::<u8>() {
+            exec.retry_count_this_session = v;
+        }
+    }
+    if let Some(text) = blob(conn, session_id, "execute_retry_count_per_node") {
+        if let Ok(v) = serde_json::from_str::<Vec<(u32, u8)>>(&text) {
+            exec.retry_count_per_node = v.into_iter().map(|(id, n)| (NodeId(id), n)).collect();
+        }
+    }
+    if let Some(text) = blob(conn, session_id, "execute_pending_model_escalation") {
+        if let Ok(v) = text.parse::<u8>() {
+            exec.pending_model_escalation = Some(v);
+        }
+    }
+    if let Some(text) = blob(
+        conn,
+        session_id,
+        "execute_escalation_cooldown_turns_remaining",
+    ) {
+        if let Ok(v) = text.parse::<u8>() {
+            exec.escalation_cooldown_turns_remaining = v;
+        }
+    }
     // Post-edit guard: a node's stored result counts only when
     // it postdates the last edit of that node's file.
     let edit_turns = last_edit_turns(conn, session_id);

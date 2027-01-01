@@ -222,6 +222,24 @@ fn apply_phases(
         "CHECKPOINT_MIN_INTERVAL_TURNS",
         cfg.phases.checkpoint_min_interval_turns
     );
+    set_env!(
+        lookup,
+        "PHASES",
+        "FLAE_MAX_RETRIES_PER_NODE",
+        cfg.phases.flae_max_retries_per_node
+    );
+    set_env!(
+        lookup,
+        "PHASES",
+        "FLAE_MAX_RETRIES_PER_SESSION",
+        cfg.phases.flae_max_retries_per_session
+    );
+    set_env!(
+        lookup,
+        "PHASES",
+        "FLAE_ESCALATION_COOLDOWN_TURNS",
+        cfg.phases.flae_escalation_cooldown_turns
+    );
     set_env!(lookup, "PHASES", "SIM_BUDGET_MS", cfg.phases.sim_budget_ms);
     set_env!(
         lookup,

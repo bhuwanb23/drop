@@ -190,6 +190,8 @@ pub fn build_execute_hints(
                 sim_anchor = Some(plan_anchor(&views, &topo));
             }
             ContextModification::SetIsNodeFirstTurn(_) | ContextModification::TrimHistory(_) => {}
+            // 4.4: applied by the loop to the model call, not assembly.
+            ContextModification::EscalateModelTier(_) => {}
         }
     }
     let current_id_raw = topo.get(index).copied();

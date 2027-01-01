@@ -194,7 +194,7 @@ impl LLMClient {
         tx: &mpsc::Sender<Result<ModelChunk, LLMError>>,
         started_at: Instant,
     ) -> InternalResult {
-        let model_name = self.model_for(request.phase, request.prefer_reasoning);
+        let model_name = self.model_for_request(request);
         let body = self.build_chat_request(request);
         let url = format!("{}/api/chat", self.host);
         let between_chunk = Duration::from_secs(self.config.timeout_seconds);

@@ -50,6 +50,7 @@ pub async fn run_turn(
     turn_number: u32,
     max_rounds: u32,
     max_content_chars: usize,
+    model_override: Option<String>,
 ) -> Result<TurnOutcome, AgentError> {
     let mut seen: HashSet<(String, String)> = HashSet::new();
     let mut rounds: u32 = 0;
@@ -67,6 +68,7 @@ pub async fn run_turn(
             ));
         }
         let mut request = ModelRequest::new(phase, history.clone());
+        request.model_override = model_override.clone();
         if !forced {
             request.tools = tool_definitions_for(phase);
         }

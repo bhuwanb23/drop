@@ -137,6 +137,7 @@ pub fn action_type_for(event: &TraceEvent) -> ActionType {
         TraceEvent::ModelCallCompleted { .. } => ActionType::ModelCallCompleted,
         TraceEvent::SimCheckRan { .. } => ActionType::SimCheck,
         TraceEvent::SimRunCompleted { .. } => ActionType::SimRunCompleted,
+        TraceEvent::ModelTierEscalation { .. } => ActionType::ModelTierEscalation,
         TraceEvent::EilFinding { .. } => ActionType::EilFinding,
         TraceEvent::BardClassification { .. }
         | TraceEvent::TigVerdict { .. }

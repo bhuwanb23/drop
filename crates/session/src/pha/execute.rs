@@ -76,6 +76,7 @@ pub async fn run_execute_turn(
     pin: &BudgetPin,
     budget: &Arc<Mutex<BudgetTracker>>,
     params: &SessionLoopParams,
+    model_override: Option<String>,
 ) -> bool {
     let plan = state.plan_state.task_plan_full.clone();
     let current_id = plan.as_ref().and_then(|p| {
@@ -108,6 +109,7 @@ pub async fn run_execute_turn(
         turn_number,
         params.max_rounds,
         params.max_content_chars,
+        model_override,
     )
     .await
     {

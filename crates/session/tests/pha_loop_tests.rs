@@ -183,6 +183,7 @@ async fn setup(tag: &str, actions: Vec<MockAction>, budget_tokens: u32) -> Harne
             config.phases.checkpoint_interval_turns,
             session::pha::sim::pevg::PevgConfig::from_phases(&config.phases),
             session::pha::sim::TeccsConfig::from_phases(&config.phases),
+            session::pha::sim::RetryPolicy::from_phases(&config.phases),
         )),
         cancel: Arc::new(AtomicBool::new(false)),
     };

@@ -93,6 +93,17 @@ pub struct SimLayerTrace {
     pub message: Option<String>,
     pub action_taken: Option<String>,
     pub duration_ms: u64,
+    /// FLAE attribution label (`"LAYER_2"` etc.; Layer 2 only, 4.4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attribution: Option<String>,
+    /// Retry-rule counters entering the turn (Layer 2 only, 4.4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_count_this_node: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_count_this_session: Option<u32>,
+    /// Target tier when the retry rule escalates (Layer 2 only, 4.4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub escalation_target_tier: Option<u8>,
 }
 
 /// One event from any of the 15 trace categories.
@@ -170,6 +181,20 @@ pub enum TraceEvent {
         budget_exceeded: bool,
         context_modifications_count: u32,
         pevg_score: Option<f32>,
+    },
+    /// FLAE retry rule fired: model tier escalated for the next
+    /// EXECUTE call (4.4). `attribution` is the `FailureLayer`
+    /// label (`"LAYER_2"`); the session crate owns that enum, so
+    /// the event carries its string form.
+    ModelTierEscalation {
+        session_id: SessionId,
+        turn_number: u32,
+        from_tier: u8,
+        to_tier: u8,
+        attribution: String,
+        pevg_at_escalation: f32,
+        retry_count_this_node: u8,
+        retry_count_this_session: u8,
     },
     EilFinding {
         eil_stage: u8,
@@ -525,6 +550,7 @@ impl TraceEvent {
             TraceEvent::ModelCallCompleted { .. } => "ModelCallCompleted",
             TraceEvent::SimCheckRan { .. } => "SimCheckRan",
             TraceEvent::SimRunCompleted { .. } => "SimRunCompleted",
+            TraceEvent::ModelTierEscalation { .. } => "ModelTierEscalation",
             TraceEvent::EilFinding { .. } => "EilFinding",
             TraceEvent::BardClassification { .. } => "BardClassification",
             TraceEvent::TigVerdict { .. } => "TigVerdict",

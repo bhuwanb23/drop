@@ -2,30 +2,24 @@
 //! computes the turn's PEVG estimate and, when the latest turn
 //! failed, classifies the failure into LAYER_1..4 so downstream
 //! checks and the loop can pick the right intervention.
+//! 4.4 adds the model retry rule: a LAYER_2 (capability) failure
+//! escalates the model tier when the retry budget allows
+//! ([`super::retry`]); other layers never escalate.
 //!
 //! Priority order (guide): LAYER_4 (environment) first — if the
 //! environment is broken nothing else matters — then LAYER_3
 //! (context loss), then LAYER_1 (specification, after a stuck
 //! streak), with LAYER_2 (capability) as the default.
 
+use agent_core::types::TDGNode;
+
+use super::flae_detail::{env_failure_detail, layer4_hint};
 use super::pevg::{PevgConfig, PevgEstimate};
+use super::retry::{self, RetryPolicy};
 use super::signals::{estimate, latest_turn, parse_test_counts};
 use super::types::{
     CheckOutcome, CheckResult, FailureLayer, SIMAction, SIMCheck, SIMContext, TraceRecent,
 };
-
-/// Environment-error substrings (case-insensitive) for LAYER_4.
-/// The codebase has no regex dependency; literal scans suffice.
-const ENV_PATTERNS: [&str; 8] = [
-    "command not found",
-    "permission denied",
-    "no such file or directory",
-    "environment variable",
-    "enoent",
-    "eacces",
-    "connection refused",
-    "network unreachable",
-];
 
 /// Qualified-name roots that are never evidence of context loss.
 const BENIGN_QUALIFIED_ROOTS: [&str; 6] = ["std", "core", "alloc", "self", "super", "crate"];
@@ -37,11 +31,12 @@ const CONTEXT_RISK_HISTORY_CHARS: usize = 120_000;
 #[derive(Default)]
 pub struct AttributionCheck {
     cfg: PevgConfig,
+    retry_policy: RetryPolicy,
 }
 
 impl AttributionCheck {
-    pub fn new(cfg: PevgConfig) -> Self {
-        Self { cfg }
+    pub fn new(cfg: PevgConfig, retry_policy: RetryPolicy) -> Self {
+        Self { cfg, retry_policy }
     }
 }
 
@@ -73,7 +68,7 @@ impl AttributionCheck {
                 attribution: None,
             },
             Some((layer, detail)) => CheckOutcome {
-                result: layer_verdict(layer, detail.as_deref()),
+                result: self.layer_verdict(ctx, layer, detail.as_deref()),
                 pevg: Some(pevg),
                 attribution: Some(layer),
             },
@@ -97,16 +92,24 @@ fn classify(ctx: &SIMContext<'_>, pevg: &PevgEstimate) -> Option<(FailureLayer, 
         .filter(|r| r.turn == latest)
         .collect();
     let any_tool_results = rows.iter().any(|r| r.action_type == "TOOL_RESULT");
-    let has_failure = rows.iter().any(|r| {
-        (r.action_type == "TOOL_RESULT" && r.success == Some(false))
-            || (r.tool_name.as_deref() == Some("run_tests")
-                && run_tests_failed(r.output.as_deref()))
-    });
+    // Real `run_tests` trace rows carry no parseable counts in
+    // `tool_output` (the tool itself succeeds; failures are data),
+    // so the detector-attributed per-node result is the reliable
+    // fail signal (4.4; TECCS reads the same map).
+    let node_test_failed = current_node(ctx)
+        .and_then(|n| ctx.last_test_results.get(&n.node_id))
+        .is_some_and(|r| r.fail_count > 0);
+    let has_failure = node_test_failed
+        || rows.iter().any(|r| {
+            (r.action_type == "TOOL_RESULT" && r.success == Some(false))
+                || (r.tool_name.as_deref() == Some("run_tests")
+                    && run_tests_failed(r.output.as_deref()))
+        });
     if !has_failure && (pevg.forward_this_turn || !any_tool_results) {
         return None;
     }
-    if has_env_pattern(&rows) {
-        return Some((FailureLayer::Layer4, None));
+    if let Some(specific) = env_failure_detail(&rows) {
+        return Some((FailureLayer::Layer4, Some(specific)));
     }
     if let Some(detail) = context_failure_detail(ctx) {
         return Some((FailureLayer::Layer3, Some(detail)));
@@ -115,16 +118,6 @@ fn classify(ctx: &SIMContext<'_>, pevg: &PevgEstimate) -> Option<(FailureLayer, 
         return Some((FailureLayer::Layer1, None));
     }
     Some((FailureLayer::Layer2, None))
-}
-
-fn has_env_pattern(rows: &[&TraceRecent]) -> bool {
-    rows.iter().any(|r| {
-        r.tool_name.as_deref() == Some("run_command")
-            && r.output.as_deref().is_some_and(|out| {
-                let haystack = out.to_lowercase();
-                ENV_PATTERNS.iter().any(|p| haystack.contains(p))
-            })
-    })
 }
 
 fn normalize_path(path: &str) -> String {
@@ -241,30 +234,123 @@ fn is_spec_failure(ctx: &SIMContext<'_>) -> bool {
     failing_turns.len() >= 3 && !successful_edit
 }
 
-fn layer_verdict(layer: FailureLayer, detail: Option<&str>) -> CheckResult {
-    match layer {
-        FailureLayer::Layer4 => CheckResult::Warn {
-            message: "LAYER_4 execution failure detected — environment/tool infrastructure, not model output"
-                .to_string(),
-            action_taken: SIMAction::InjectedCorrectionHint(
-                "The last failure came from the environment or tool infrastructure, not from your code. Do not change code to fix it; note the environment error in your response and continue with what does work."
-                    .to_string(),
-            ),
-        },
-        FailureLayer::Layer3 => CheckResult::Warn {
-            message: format!(
-                "LAYER_3 context failure{}",
-                detail.map_or_else(String::new, |d| format!(" — {d}"))
-            ),
-            action_taken: SIMAction::None,
-        },
-        FailureLayer::Layer1 => CheckResult::Block {
-            reason: "LAYER_1 specification failure — escalating to developer".to_string(),
-            instruction: Some(
-                "The agent has made no measurable progress for 3+ turns with the same failing tests, which suggests the task specification may be ambiguous or misunderstood. Stop here and escalate: ask the developer to clarify the exact expected behavior, signatures, and test expectations before continuing."
-                    .to_string(),
-            ),
-        },
-        FailureLayer::Layer2 => CheckResult::Pass,
+fn current_node<'a>(ctx: &SIMContext<'a>) -> Option<&'a TDGNode> {
+    let node_id = ctx
+        .task_plan
+        .topological_order
+        .get(ctx.current_node_index)?;
+    ctx.task_plan.nodes.iter().find(|n| n.node_id == *node_id)
+}
+
+/// LAYER_1 developer-escalation instruction (guide template;
+/// fields without a ctx source — test file:line — are omitted).
+fn layer1_instruction(ctx: &SIMContext<'_>) -> String {
+    let total = ctx.task_plan.topological_order.len();
+    let (entity, file, change, test_name) = match current_node(ctx) {
+        Some(node) => {
+            let test = ctx
+                .last_test_results
+                .get(&node.node_id)
+                .and_then(|r| r.targets.first())
+                .map_or_else(|| "unknown_target".to_string(), |t| t.clone());
+            (
+                node.qualified_name.clone(),
+                normalize_path(&node.file_path.display().to_string()),
+                node.change_description.clone(),
+                test,
+            )
+        }
+        None => (
+            "unknown".to_string(),
+            "unknown".to_string(),
+            String::new(),
+            "unknown_target".to_string(),
+        ),
+    };
+    format!(
+        "[AGENT] Task specification requires developer input.\n\
+         \n\
+         The agent has been unable to make progress on node {}/{total}:\n\
+         \x20 Entity: {entity}\n\
+         \x20 File:   {file}\n\
+         \x20 Change: {change}\n\
+         \n\
+         Stuck for {} consecutive turns. The following test has been\n\
+         failing consistently:\n\
+         \x20 Test: {test_name}\n\
+         \n\
+         This failure does not appear to be a code error — the test may\n\
+         be testing behavior that conflicts with the task description.\n\
+         \n\
+         Developer actions:\n\
+         \x20 1. Review the failing test to understand its expected behavior\n\
+         \x20 2. Clarify the task if the expected behavior is ambiguous\n\
+         \x20 3. Resume: agent session resume {}\n\
+         \x20\x20\x20\x20(or restart with a clearer task description)",
+        ctx.current_node_index + 1,
+        ctx.consecutive_no_progress_turns,
+        ctx.session_id,
+    )
+}
+
+impl AttributionCheck {
+    fn layer_verdict(
+        &self,
+        ctx: &SIMContext<'_>,
+        layer: FailureLayer,
+        detail: Option<&str>,
+    ) -> CheckResult {
+        match layer {
+            FailureLayer::Layer4 => CheckResult::Warn {
+                message: format!(
+                    "LAYER_4 execution failure: {}",
+                    detail.unwrap_or("environment/tool infrastructure error")
+                ),
+                action_taken: SIMAction::InjectedCorrectionHint(layer4_hint(detail)),
+            },
+            FailureLayer::Layer3 => CheckResult::Warn {
+                message: format!(
+                    "LAYER_3 context failure: {}",
+                    detail.unwrap_or("context loss suspected")
+                ),
+                action_taken: SIMAction::None,
+            },
+            FailureLayer::Layer1 => CheckResult::Block {
+                reason: format!(
+                    "LAYER_1 specification failure after {} stuck turns",
+                    ctx.consecutive_no_progress_turns
+                ),
+                instruction: Some(layer1_instruction(ctx)),
+            },
+            FailureLayer::Layer2 => {
+                // 4.4 retry rule: capability failures may escalate
+                // the model tier when every budget allows.
+                match retry::evaluate(
+                    &self.retry_policy,
+                    ctx.current_tier,
+                    ctx.retry_count_this_node,
+                    ctx.retry_count_this_session,
+                    ctx.budget_tracker.current_state,
+                ) {
+                    Ok(to_tier) => CheckResult::Warn {
+                        message: format!(
+                            "LAYER_2 capability failure — escalating to Tier {to_tier} for the next model call"
+                        ),
+                        action_taken: SIMAction::EscalateModelTier {
+                            from_tier: ctx.current_tier,
+                            to_tier,
+                        },
+                    },
+                    Err(reason) => CheckResult::Warn {
+                        message: format!(
+                            "LAYER_2 capability failure — escalation exhausted ({} retries used, {})",
+                            ctx.retry_count_this_node,
+                            reason.describe()
+                        ),
+                        action_taken: SIMAction::None,
+                    },
+                }
+            }
+        }
     }
 }

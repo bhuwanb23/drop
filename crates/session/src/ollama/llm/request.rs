@@ -74,7 +74,7 @@ impl LLMClient {
 
     /// Build the `/api/chat` JSON body for a streaming call.
     pub(crate) fn build_chat_request(&self, request: &ModelRequest) -> Value {
-        let model = self.model_for(request.phase, request.prefer_reasoning);
+        let model = self.model_for_request(request);
         let messages: Vec<Value> = request.messages.iter().map(|m| m.to_json()).collect();
         let mut options = json!({
             "temperature": self.resolve_temperature(request),

@@ -208,6 +208,18 @@ fn check_budget_and_phases(config: &Config, r: &mut ValidationReport) {
         r.errors
             .push("[phases.checkpoint_min_interval_turns] must be between 1 and 10".into());
     }
+    if p.flae_max_retries_per_node > 5 {
+        r.errors
+            .push("[phases.flae_max_retries_per_node] must be between 0 and 5".into());
+    }
+    if p.flae_max_retries_per_session > 20 {
+        r.errors
+            .push("[phases.flae_max_retries_per_session] must be between 0 and 20".into());
+    }
+    if p.flae_escalation_cooldown_turns > 5 {
+        r.errors
+            .push("[phases.flae_escalation_cooldown_turns] must be between 0 and 5".into());
+    }
     if !(0.0..=1.0).contains(&p.checkpoint_high_pevg_threshold) {
         r.errors
             .push("[phases.checkpoint_high_pevg_threshold] must be between 0.0 and 1.0".into());

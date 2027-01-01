@@ -50,6 +50,12 @@ pub enum SIMAction {
     /// History trimmed by this many messages (guide adaptation: the count
     /// travels with the action so the loop can apply the trim).
     ContextTrimmed(u32),
+    /// Escalate the model tier for the upcoming EXECUTE call (4.4
+    /// retry rule; LAYER_2 capability failure with budget left).
+    EscalateModelTier {
+        from_tier: u8,
+        to_tier: u8,
+    },
     None,
 }
 
@@ -60,6 +66,7 @@ impl SIMAction {
             SIMAction::InjectedCorrectionHint(_) => Some("INJECTED_CORRECTION_HINT".into()),
             SIMAction::SavedCheckpoint => Some("SAVED_CHECKPOINT".into()),
             SIMAction::ContextTrimmed(n) => Some(format!("CONTEXT_TRIMMED({n})")),
+            SIMAction::EscalateModelTier { .. } => Some("ESCALATE_MODEL_TIER".into()),
             SIMAction::None => None,
         }
     }
@@ -156,6 +163,9 @@ pub enum ContextModification {
     SetIsNodeFirstTurn(bool),
     TrimHistory(usize),
     ForceNodeContext(NodeId),
+    /// Use this model tier (1..=3) for the upcoming EXECUTE call
+    /// instead of the normal routing (4.4 retry-rule escalation).
+    EscalateModelTier(u8),
 }
 
 /// Aggregate outcome of one SIM run.
@@ -301,6 +311,13 @@ pub struct SIMContext<'a> {
     /// Consecutive turns entering this turn with all covering
     /// tests passing on the current node (4.3 frozen detector).
     pub turns_on_node_with_tests_passing: u8,
+    /// Effective EXECUTE model tier for this turn (4.4): the pending
+    /// escalation tier if one is active, else the normal tier (2).
+    pub current_tier: u8,
+    /// Escalations already used on the current node (4.4 retry rule).
+    pub retry_count_this_node: u8,
+    /// Escalations already used across the session (4.4 retry rule).
+    pub retry_count_this_session: u8,
 }
 
 impl<'a> SIMContext<'a> {
@@ -333,6 +350,47 @@ impl<'a> SIMContext<'a> {
             last_attribution: self.last_attribution,
             node_ever_had_all_tests_pass: self.node_ever_had_all_tests_pass,
             turns_on_node_with_tests_passing: self.turns_on_node_with_tests_passing,
+            current_tier: self.current_tier,
+            retry_count_this_node: self.retry_count_this_node,
+            retry_count_this_session: self.retry_count_this_session,
+        }
+    }
+
+    /// Copy with a replaced `last_attribution` (4.4 runner rebind
+    /// after Layer 2, so Layers 3–7 see this turn's classification).
+    pub fn with_last_attribution(&self, attribution: Option<FailureLayer>) -> SIMContext<'a> {
+        self.with_attribution_only(attribution)
+    }
+
+    fn with_attribution_only(&self, attribution: Option<FailureLayer>) -> SIMContext<'a> {
+        SIMContext {
+            session_id: self.session_id,
+            current_phase: self.current_phase,
+            turn_number: self.turn_number,
+            total_turns: self.total_turns,
+            task_plan: self.task_plan,
+            current_node_index: self.current_node_index,
+            completed_node_ids: self.completed_node_ids,
+            conversation_history: self.conversation_history,
+            last_tool_calls: self.last_tool_calls,
+            last_model_response: self.last_model_response,
+            budget_tracker: self.budget_tracker,
+            last_test_results: self.last_test_results,
+            readcache: self.readcache,
+            action_trace_recent: self.action_trace_recent,
+            last_checkpoint_turn: self.last_checkpoint_turn,
+            checkpoint_interval: self.checkpoint_interval,
+            orient_task_plan: self.orient_task_plan,
+            last_pevg_result: self.last_pevg_result.clone(),
+            consecutive_no_progress_turns: self.consecutive_no_progress_turns,
+            session_edited_files: self.session_edited_files,
+            second_to_last_pevg_score: self.second_to_last_pevg_score,
+            last_attribution: attribution,
+            node_ever_had_all_tests_pass: self.node_ever_had_all_tests_pass,
+            turns_on_node_with_tests_passing: self.turns_on_node_with_tests_passing,
+            current_tier: self.current_tier,
+            retry_count_this_node: self.retry_count_this_node,
+            retry_count_this_session: self.retry_count_this_session,
         }
     }
 }

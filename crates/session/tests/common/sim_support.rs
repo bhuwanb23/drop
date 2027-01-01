@@ -109,6 +109,7 @@ pub fn make_runner(
         3,
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
+        session::pha::sim::RetryPolicy::default(),
     )
     .unwrap();
     (runner, calls)
@@ -250,6 +251,9 @@ pub struct CtxFixture {
     pub last_attribution: Option<FailureLayer>,
     pub node_ever_passed: Vec<bool>,
     pub turns_passing: u8,
+    pub current_tier: u8,
+    pub retry_this_node: u8,
+    pub retry_this_session: u8,
 }
 
 impl CtxFixture {
@@ -302,6 +306,9 @@ impl CtxFixture {
             last_attribution: None,
             node_ever_passed: Vec::new(),
             turns_passing: 0,
+            current_tier: session::pha::sim::retry::NORMAL_EXECUTE_TIER,
+            retry_this_node: 0,
+            retry_this_session: 0,
         }
     }
 
@@ -366,6 +373,9 @@ impl CtxFixture {
             last_attribution: self.last_attribution,
             node_ever_had_all_tests_pass: &self.node_ever_passed,
             turns_on_node_with_tests_passing: self.turns_passing,
+            current_tier: self.current_tier,
+            retry_count_this_node: self.retry_this_node,
+            retry_count_this_session: self.retry_this_session,
         }
     }
 }

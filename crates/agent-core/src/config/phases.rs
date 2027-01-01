@@ -28,6 +28,12 @@ pub struct PhasesConfig {
     /// Minimum turns between TECCS checkpoints (cooldown; the
     /// first-all-tests-pass trigger overrides it) (4.3).
     pub checkpoint_min_interval_turns: u8,
+    /// Max model-tier escalations per TDG node (4.4 retry rule).
+    pub flae_max_retries_per_node: u8,
+    /// Max model-tier escalations per session (4.4 retry rule).
+    pub flae_max_retries_per_session: u8,
+    /// Turns to hold an escalated tier before reverting (4.4).
+    pub flae_escalation_cooldown_turns: u8,
     /// Max tool-call rounds per turn before tools are withheld (2.4).
     pub max_tool_calls_per_turn: u32,
     /// Max structured-output correction attempts per PLAN call (2.5);
@@ -54,6 +60,9 @@ impl Default for PhasesConfig {
             pevg_degraded_threshold: 0.20,
             checkpoint_high_pevg_threshold: 0.80,
             checkpoint_min_interval_turns: 1,
+            flae_max_retries_per_node: 2,
+            flae_max_retries_per_session: 4,
+            flae_escalation_cooldown_turns: 1,
             max_tool_calls_per_turn: 10,
             plan_max_correction_attempts: 3,
         }

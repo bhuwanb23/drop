@@ -40,6 +40,7 @@ fn sim_t1_init_validation() {
         3,
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
+        session::pha::sim::RetryPolicy::default(),
     );
     assert_eq!(runner.budget_ms(), 100);
     assert_eq!(runner.checkpoint_interval(), 3);
@@ -54,7 +55,8 @@ fn sim_t1_init_validation() {
         100,
         3,
         session::pha::sim::pevg::PevgConfig::default(),
-        session::pha::sim::TeccsConfig::default()
+        session::pha::sim::TeccsConfig::default(),
+        session::pha::sim::RetryPolicy::default()
     )
     .is_err());
 
@@ -69,7 +71,8 @@ fn sim_t1_init_validation() {
         100,
         3,
         session::pha::sim::pevg::PevgConfig::default(),
-        session::pha::sim::TeccsConfig::default()
+        session::pha::sim::TeccsConfig::default(),
+        session::pha::sim::RetryPolicy::default()
     )
     .is_err());
 
@@ -81,7 +84,8 @@ fn sim_t1_init_validation() {
         100,
         3,
         session::pha::sim::pevg::PevgConfig::default(),
-        session::pha::sim::TeccsConfig::default()
+        session::pha::sim::TeccsConfig::default(),
+        session::pha::sim::RetryPolicy::default()
     )
     .is_ok());
 }
@@ -97,6 +101,7 @@ fn sim_t2_all_pass_proceeds() {
         3,
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
+        session::pha::sim::RetryPolicy::default(),
     );
     // last_checkpoint_turn == turn_number keeps TECCS inside its
     // cooldown (no interval trigger on the default fixture ctx).
@@ -123,6 +128,7 @@ fn sim_t3_stub_runs_are_fast() {
         3,
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
+        session::pha::sim::RetryPolicy::default(),
     );
     let mut total = 0u64;
     let mut slowest = 0u64;

@@ -239,6 +239,7 @@ pub async fn run_orient_turn(
         turn_number,
         params.max_rounds,
         params.max_content_chars,
+        None,
     )
     .await
     {

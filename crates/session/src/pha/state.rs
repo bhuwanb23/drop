@@ -255,6 +255,16 @@ pub struct ExecutePhaseState {
     pub tests_passing_node: Option<NodeId>,
     /// Git commit hashes of TECCS checkpoints this session (4.3).
     pub checkpoint_commits: Vec<String>,
+    /// Model-tier escalations used this session (4.4 retry rule).
+    pub retry_count_this_session: u8,
+    /// Model-tier escalations used per TDG node (4.4 retry rule).
+    pub retry_count_per_node: HashMap<NodeId, u8>,
+    /// Tier to use for the upcoming EXECUTE model call when an
+    /// escalation is active (4.4; consumed as cooldown decrements).
+    pub pending_model_escalation: Option<u8>,
+    /// EXECUTE turns left at the escalated tier (4.4; decrements
+    /// each turn, pending clears when it reaches 0).
+    pub escalation_cooldown_turns_remaining: u8,
 }
 
 impl ExecutePhaseState {
@@ -308,6 +318,9 @@ pub struct PhaseStateMachine {
     pub phase_limits: PhaseLimits,
     /// Per-phase routing (model/context/temperature), immutable.
     pub context_configs: HashMap<Phase, PhaseContextConfig>,
+    /// Tier model names `[tier1, tier2, tier3]` (4.4: resolves
+    /// retry-rule escalations to a concrete model name).
+    tier_models: [String; 3],
     /// Owning session.
     pub session_id: SessionId,
     /// Action-trace recorder.
@@ -350,7 +363,9 @@ impl PhaseStateMachine {
             (
                 Phase::Execute,
                 PhaseContextConfig {
-                    model: assignment.tier3_model.clone(),
+                    // 4.4: EXECUTE normally runs Tier 2; Tier 3 is
+                    // the retry-rule escalation rung.
+                    model: assignment.tier2_model.clone(),
                     context_tokens: config.execute_context_tokens,
                     temperature: 0.3,
                 },
@@ -405,6 +420,11 @@ impl PhaseStateMachine {
                 verify_max: config.verify_max_turns,
             },
             context_configs,
+            tier_models: [
+                assignment.tier1_model.clone(),
+                assignment.tier2_model.clone(),
+                assignment.tier3_model.clone(),
+            ],
             session_id,
             tracer,
             task_description,
@@ -416,6 +436,14 @@ impl PhaseStateMachine {
     /// The developer's raw task description.
     pub fn task_description(&self) -> &str {
         &self.task_description
+    }
+
+    /// Model name for a tier (1..=3); `None` outside the ladder.
+    pub fn tier_model(&self, tier: u8) -> Option<&str> {
+        match tier {
+            1..=3 => Some(self.tier_models[usize::from(tier - 1)].as_str()),
+            _ => None,
+        }
     }
 
     /// Model serving `phase`.

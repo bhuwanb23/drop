@@ -28,6 +28,7 @@ use agent_core::trace::event::{SimLayerTrace, SimVerdict, TraceEvent};
 use agent_core::trace::{StateUpdate, Tracer};
 
 use super::pevg::{PevgConfig, PevgEstimate};
+use super::retry::RetryPolicy;
 use super::stub::StubCheck;
 use super::teccs::TeccsConfig;
 use super::types::{
@@ -42,6 +43,7 @@ pub struct SIMRunner {
     checkpoint_interval: u8,
     pevg_cfg: PevgConfig,
     teccs_cfg: TeccsConfig,
+    retry_policy: RetryPolicy,
     last_checkpoint_turn: AtomicU32,
 }
 
@@ -55,14 +57,16 @@ impl SIMRunner {
         checkpoint_interval: u8,
         pevg_cfg: PevgConfig,
         teccs_cfg: TeccsConfig,
+        retry_policy: RetryPolicy,
     ) -> Self {
         Self {
             tracer,
-            checks: StubCheck::pipeline(pevg_cfg, teccs_cfg),
+            checks: StubCheck::pipeline(pevg_cfg, teccs_cfg, retry_policy),
             budget_ms,
             checkpoint_interval,
             pevg_cfg,
             teccs_cfg,
+            retry_policy,
             last_checkpoint_turn: AtomicU32::new(0),
         }
     }
@@ -76,6 +80,7 @@ impl SIMRunner {
         checkpoint_interval: u8,
         pevg_cfg: PevgConfig,
         teccs_cfg: TeccsConfig,
+        retry_policy: RetryPolicy,
     ) -> Result<Self, String> {
         if checks.len() != 7 {
             return Err(format!(
@@ -101,6 +106,7 @@ impl SIMRunner {
             checkpoint_interval,
             pevg_cfg,
             teccs_cfg,
+            retry_policy,
             last_checkpoint_turn: AtomicU32::new(0),
         })
     }
@@ -111,6 +117,10 @@ impl SIMRunner {
 
     pub fn teccs_config(&self) -> TeccsConfig {
         self.teccs_cfg
+    }
+
+    pub fn retry_policy(&self) -> RetryPolicy {
+        self.retry_policy
     }
 
     pub fn budget_ms(&self) -> u32 {
@@ -193,6 +203,17 @@ impl SIMRunner {
                 )
             };
 
+            // Capture Layer 2 retry counters before the rebind
+            // below replaces `rebound_ctx` (borrow discipline).
+            let flae_counts = if check.layer_number() == 2 {
+                Some((
+                    u32::from(active_ctx.retry_count_this_node),
+                    u32::from(active_ctx.retry_count_this_session),
+                ))
+            } else {
+                None
+            };
+
             match &result {
                 CheckResult::Block { .. } => {
                     overall = SimOutcome::BlockThisTurn;
@@ -229,10 +250,17 @@ impl SIMRunner {
                 verdict_attribution = sidecar_attribution;
                 self.tracer.send_state(StateUpdate::PevgUpdated(pevg.score));
                 if rebound_ctx.is_none() {
-                    rebound_ctx = Some(ctx.with_last_pevg(Some(pevg.clone())));
+                    // 4.4: Layers 3–7 also read this turn's FLAE
+                    // attribution, not only the previous turn's.
+                    let rebound = ctx.with_last_pevg(Some(pevg.clone()));
+                    rebound_ctx = Some(rebound.with_last_attribution(sidecar_attribution));
                 }
             }
 
+            // 4.4: Layer 2 rows carry attribution + retry-rule
+            // counters (entering-turn ctx snapshot) and the
+            // escalation target when the retry rule fires.
+            let is_flae = check.layer_number() == 2;
             layer_trace.push(SimLayerTrace {
                 layer: check.layer_number(),
                 name: check.name().to_string(),
@@ -240,6 +268,17 @@ impl SIMRunner {
                 message: result.message().map(str::to_string),
                 action_taken: result.action().and_then(|a| a.as_str()),
                 duration_ms,
+                attribution: if is_flae {
+                    sidecar_attribution.map(|a| a.as_str().to_string())
+                } else {
+                    None
+                },
+                retry_count_this_node: flae_counts.map(|(n, _)| n),
+                retry_count_this_session: flae_counts.map(|(_, s)| s),
+                escalation_target_tier: match result.action() {
+                    Some(SIMAction::EscalateModelTier { to_tier, .. }) => Some(*to_tier),
+                    _ => None,
+                },
             });
             if i < 7 {
                 results[i] = result.clone();
@@ -305,6 +344,9 @@ fn map_action(action: &SIMAction) -> Option<ContextModification> {
             Some(ContextModification::InjectCorrectionHint(s.clone()))
         }
         SIMAction::ContextTrimmed(n) => Some(ContextModification::TrimHistory(*n as usize)),
+        SIMAction::EscalateModelTier { to_tier, .. } => {
+            Some(ContextModification::EscalateModelTier(*to_tier))
+        }
         SIMAction::SavedCheckpoint | SIMAction::None => None,
     }
 }

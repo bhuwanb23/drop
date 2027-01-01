@@ -381,6 +381,7 @@ pub fn execute(
             config.phases.checkpoint_interval_turns,
             session::pha::sim::pevg::PevgConfig::from_phases(&config.phases),
             session::pha::sim::TeccsConfig::from_phases(&config.phases),
+            session::pha::sim::RetryPolicy::from_phases(&config.phases),
         )),
         cancel: crate::signals::cancel_flag(),
     };

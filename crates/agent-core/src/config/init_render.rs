@@ -171,6 +171,19 @@ fn render_phases(s: &mut String, config: &Config) {
         "checkpoint_min_interval_turns = {}\n",
         p.checkpoint_min_interval_turns
     ));
+    s.push_str("# FLAE retry rule: model-tier escalation budgets (Phase 4.4).\n");
+    s.push_str(&format!(
+        "flae_max_retries_per_node = {}\n",
+        p.flae_max_retries_per_node
+    ));
+    s.push_str(&format!(
+        "flae_max_retries_per_session = {}\n",
+        p.flae_max_retries_per_session
+    ));
+    s.push_str(&format!(
+        "flae_escalation_cooldown_turns = {}\n",
+        p.flae_escalation_cooldown_turns
+    ));
     s.push_str("# Time budget (ms) for the per-turn SIM check pipeline (Phase 4.1).\n");
     s.push_str(&format!("sim_budget_ms = {}\n", p.sim_budget_ms));
     s.push_str("# PEVG lookback window (turns) and state thresholds (Phase 4.2).\n");

@@ -268,6 +268,10 @@ pub fn migrate(conn: &Connection, from: i64) -> Result<(), DbError> {
         migrate_v25_to_v26(conn)?;
         return Ok(());
     }
+    if from == 26 {
+        migrate_v26_to_v27(conn)?;
+        return Ok(());
+    }
     Err(DbError::OlderSchema {
         found: from,
         expected: SCHEMA_VERSION,
@@ -1926,7 +1930,7 @@ fn migrate_v25_to_v26(conn: &Connection) -> Result<(), DbError> {
         let tx = conn.unchecked_transaction()?;
         tx.execute_batch("UPDATE _schema_meta SET schema_version = 26 WHERE id = 1;")?;
         tx.commit()?;
-        return Ok(());
+        return migrate_v26_to_v27(conn);
     }
     conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;")?;
     let result = (|| -> Result<(), DbError> {
@@ -1993,6 +1997,96 @@ fn migrate_v25_to_v26(conn: &Connection) -> Result<(), DbError> {
              CREATE INDEX IF NOT EXISTS idx_action_trace_tool_dedup ON action_trace(session_id, tool_name, evidence_hash);
              CREATE INDEX IF NOT EXISTS idx_action_trace_sequence ON action_trace(session_id, turn_number, sequence_number);
              UPDATE _schema_meta SET schema_version = 26 WHERE id = 1;",
+        )?;
+        tx.commit()?;
+        Ok(())
+    })();
+    let _ = conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF;");
+    result?;
+    migrate_v26_to_v27(conn)
+}
+
+/// Version 27 widens the `action_trace.action_type` CHECK with
+/// `MODEL_TIER_ESCALATION` (sub-phase 4.4 FLAE retry-rule row).
+/// Same rebuild recipe as v26. Chained at the end of
+/// `migrate_v25_to_v26` and dispatched directly for `from == 26`.
+fn migrate_v26_to_v27(conn: &Connection) -> Result<(), DbError> {
+    let trace_exists: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'action_trace')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !trace_exists {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch("UPDATE _schema_meta SET schema_version = 27 WHERE id = 1;")?;
+        tx.commit()?;
+        return Ok(());
+    }
+    conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;")?;
+    let result = (|| -> Result<(), DbError> {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "ALTER TABLE action_trace RENAME TO action_trace_v26;
+             CREATE TABLE action_trace (
+                trace_id          TEXT PRIMARY KEY,
+                session_id        TEXT    NOT NULL REFERENCES sessions(session_id),
+                turn_number       INTEGER NOT NULL,
+                sequence_number   INTEGER NOT NULL DEFAULT 0,
+                phase             TEXT    NOT NULL,
+                action_type       TEXT    NOT NULL CHECK (action_type IN (
+                                    'TOOL_CALL', 'TOOL_RESULT', 'MODEL_RESPONSE', 'SIM_CHECK',
+                                    'SIM_RUN_COMPLETED', 'MODEL_TIER_ESCALATION',
+                                    'EIL_FINDING', 'VIS_FINDING', 'BUDGET_EVENT', 'PHASE_TRANSITION',
+                                    'COMPACTION', 'CHECKPOINT', 'IMPOSSIBILITY_DECLARATION',
+                                    'USER_OVERRIDE', 'SESSION_START', 'SESSION_END',
+                                    'OLLAMA_HEALTH_CHECK', 'TIER_ASSIGNMENT',
+                                    'MODEL_CALL_STARTED', 'MODEL_CALL_COMPLETED',
+                                    'PLAN_CORRECTION_ATTEMPT', 'PLAN_PHASE_COMPLETED',
+                                    'EMBEDDING_BATCH_COMPLETED', 'TURN_STARTED',
+                                    'ORIENT_TURN_STARTED', 'ORIENT_EXTRACTION_ATTEMPTED', 'ORIENT_COMPLETE',
+                                    'PLAN_STEP_STARTED', 'PLAN_A_CONSTRAINTS_EXTRACTED',
+                                    'PLAN_B_VALIDATION_RESULT', 'PLAN_C_STRUCTURED_OUTPUT_RESULT',
+                                    'PLAN_COMPLETE',
+                                    'EXECUTE_TURN_STARTED', 'NODE_COMPLETION_DETECTED',
+                                    'NODE_ADVANCED', 'EXECUTE_COMPLETE',
+                                    'VERIFY_TURN_STARTED', 'DDE_CHECK_COMPLETED',
+                                    'TASK_COMPLETE_ACCEPTED', 'TASK_COMPLETE_REJECTED')),
+                tool_name         TEXT,
+                tool_call_id      TEXT,
+                tool_input        TEXT,
+                tool_output       TEXT,
+                payload           TEXT,
+                evidence_hash     TEXT,
+                esce_layer        TEXT    CHECK (esce_layer IN ('C', 'D', 'E', 'N')),
+                sim_check         TEXT,
+                sim_verdict       TEXT    CHECK (sim_verdict IN ('PASS', 'WARN', 'BLOCK', 'CHECKPOINT')),
+                pevg_score        REAL,
+                forward_signals   INTEGER,
+                backward_signals  INTEGER,
+                tokens_this_turn  INTEGER,
+                duration_ms       INTEGER,
+                created_at        INTEGER NOT NULL,
+                notes             TEXT
+             );
+             INSERT INTO action_trace (
+                trace_id, session_id, turn_number, sequence_number, phase, action_type,
+                tool_name, tool_call_id, tool_input, tool_output, payload, evidence_hash,
+                esce_layer, sim_check, sim_verdict, pevg_score, forward_signals,
+                backward_signals, tokens_this_turn, duration_ms, created_at, notes
+             )
+             SELECT trace_id, session_id, turn_number, sequence_number, phase, action_type,
+                tool_name, tool_call_id, tool_input, tool_output, payload, evidence_hash,
+                esce_layer, sim_check, sim_verdict, pevg_score, forward_signals,
+                backward_signals, tokens_this_turn, duration_ms, created_at, notes
+             FROM action_trace_v26;
+             DROP TABLE action_trace_v26;
+             CREATE INDEX IF NOT EXISTS idx_action_trace_session_turn ON action_trace(session_id, turn_number);
+             CREATE INDEX IF NOT EXISTS idx_action_trace_session_type ON action_trace(session_id, action_type);
+             CREATE INDEX IF NOT EXISTS idx_action_trace_session_tool ON action_trace(session_id, tool_name);
+             CREATE INDEX IF NOT EXISTS idx_action_trace_session_pevg ON action_trace(session_id, turn_number, action_type, forward_signals, backward_signals);
+             CREATE INDEX IF NOT EXISTS idx_action_trace_tool_dedup ON action_trace(session_id, tool_name, evidence_hash);
+             CREATE INDEX IF NOT EXISTS idx_action_trace_sequence ON action_trace(session_id, turn_number, sequence_number);
+             UPDATE _schema_meta SET schema_version = 27 WHERE id = 1;",
         )?;
         tx.commit()?;
         Ok(())
@@ -2766,6 +2860,71 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(stored.contains("abc"), "metadata round-trips: {stored}");
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A v26-shaped DB migrates to v27: rows preserved and the
+    /// new MODEL_TIER_ESCALATION action type is accepted (4.4).
+    #[test]
+    fn v26_database_migrates_to_v27_accepting_model_tier_escalation() {
+        let path =
+            std::env::temp_dir().join(format!("agent-schema-v27-test-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE _schema_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    schema_version INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    agent_version TEXT NOT NULL,
+                    tantivy_schema_hash TEXT,
+                    database_dialect TEXT
+                 );
+                 INSERT INTO _schema_meta VALUES (1, 26, 0, '0.1.0', 'abc12345', NULL);
+                 CREATE TABLE sessions (
+                    session_id TEXT PRIMARY KEY, status TEXT, created_at INTEGER
+                 );
+                 INSERT INTO sessions VALUES ('s1', 'active', 0);
+                 CREATE TABLE action_trace (
+                    trace_id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL REFERENCES sessions(session_id),
+                    turn_number INTEGER NOT NULL,
+                    sequence_number INTEGER NOT NULL DEFAULT 0,
+                    phase TEXT NOT NULL,
+                    action_type TEXT NOT NULL CHECK (action_type IN ('SIM_RUN_COMPLETED')),
+                    tool_name TEXT, tool_call_id TEXT, tool_input TEXT, tool_output TEXT,
+                    payload TEXT, evidence_hash TEXT, esce_layer TEXT, sim_check TEXT,
+                    sim_verdict TEXT, pevg_score REAL, forward_signals INTEGER,
+                    backward_signals INTEGER, tokens_this_turn INTEGER,
+                    duration_ms INTEGER, created_at INTEGER NOT NULL, notes TEXT
+                 );
+                 INSERT INTO action_trace (trace_id, session_id, turn_number, phase, action_type, created_at)
+                 VALUES ('t1', 's1', 1, 'EXECUTE', 'SIM_RUN_COMPLETED', 0);",
+            )
+            .unwrap();
+        }
+        let conn = open(&path).unwrap();
+        let version: i64 = conn
+            .query_row(
+                "SELECT schema_version FROM _schema_meta WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        assert_eq!(version, 27);
+        let preserved: i64 = conn
+            .query_row("SELECT COUNT(*) FROM action_trace", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(preserved, 1, "pre-v27 rows survive the rebuild");
+        conn.execute(
+            "INSERT INTO action_trace (trace_id, session_id, turn_number, phase, action_type, created_at)
+             VALUES ('t2', 's1', 2, 'EXECUTE', 'MODEL_TIER_ESCALATION', 0)",
+            [],
+        )
+        .unwrap();
         drop(conn);
         let _ = std::fs::remove_file(&path);
     }

@@ -8,6 +8,7 @@ mod common;
 
 use std::sync::Arc;
 
+use agent_core::types::NodeId;
 use common::orient_harness::{
     node_json, orient_text, plan_tail, setup_execute, structured_action, text_action, tool_action,
 };
@@ -348,5 +349,116 @@ async fn sim_t16_loop_teccs_git_checkpoint() {
         }),
         "a rich TECCS CHECKPOINT payload was recorded: {payloads:?}"
     );
+    h.cleanup();
+}
+
+// ---------- T13/T16/T17 (4.4): LAYER_2 escalation end-to-end ----------
+
+#[tokio::test]
+async fn sim_t17_loop_layer2_escalation_consumed() {
+    // Turn 1: wrong edit + failing test. Turn 2's SIM classifies
+    // LAYER_2 → escalation applies to turn 2's model call (Tier 3
+    // override); the fix lands and the node completes.
+    let mut h = setup_execute("sim44", "fix the alpha helper", &INDEXED_FILES, 20, 3).await;
+    let (alpha, alpha_test) = h.names("alpha");
+    let plan = plan_json(
+        vec![alpha_node(&alpha)],
+        json!([]),
+        json!([[0]]),
+        json!([0]),
+        false,
+    );
+    let wrong = "pub fn alpha() -> i32 {\n    99\n}";
+    let mut actions = vec![
+        text_action(&orient_text(&[&alpha], &[&alpha_test], "Simple")),
+        structured_action(&plan),
+        edit_action("src/lib.rs", ALPHA_OLD, wrong),
+        run_action(&["alpha_is_one"]),
+        text_action("still failing"),
+        edit_action("src/lib.rs", wrong, ALPHA_NEW),
+        run_action(&["alpha_is_one"]),
+        text_action("fixed now"),
+        verify_tail(),
+    ];
+    actions.extend(plan_tail());
+    h.script(actions).await;
+    let result = h.run().await;
+    assert_eq!(result, LoopResult::TaskComplete);
+
+    // Retry budgets incremented exactly once (guide T8/T13).
+    assert_eq!(h.state.execute_state.retry_count_this_session, 1);
+    assert_eq!(
+        h.state
+            .execute_state
+            .retry_count_per_node
+            .get(&NodeId(0))
+            .copied(),
+        Some(1)
+    );
+    // Pending consumed after the escalated turn (cooldown 1):
+    // normal routing resumes next turn (guide T13).
+    assert_eq!(h.state.execute_state.pending_model_escalation, None);
+    assert_eq!(h.state.execute_state.escalation_cooldown_turns_remaining, 0);
+    assert_eq!(
+        h.state.execute_state.last_attribution,
+        Some(FailureLayer::Layer2)
+    );
+
+    // MODEL_TIER_ESCALATION trace row (guide T17).
+    let payload: String = h
+        .conn
+        .query_row(
+            "SELECT payload FROM action_trace \
+             WHERE action_type = 'MODEL_TIER_ESCALATION' \
+             ORDER BY sequence_number DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(payload.contains("\"from_tier\":2"), "{payload}");
+    assert!(payload.contains("\"to_tier\":3"), "{payload}");
+    assert!(payload.contains("LAYER_2"), "{payload}");
+    assert!(payload.contains("\"retry_count_this_node\":1"), "{payload}");
+    assert!(
+        payload.contains("\"retry_count_this_session\":1"),
+        "{payload}"
+    );
+    assert!(payload.contains("\"pevg_at_escalation\":"), "{payload}");
+
+    // Model override reached the wire (guide T16): turn 1 ran the
+    // normal EXECUTE Tier-2 model, the escalated turn Tier 3.
+    let mut stmt = h
+        .conn
+        .prepare(
+            "SELECT payload FROM action_trace \
+             WHERE action_type = 'MODEL_CALL_STARTED' AND phase = 'EXECUTE'",
+        )
+        .unwrap();
+    let payloads: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .filter_map(Result::ok)
+        .collect();
+    assert!(
+        payloads.iter().any(|p| p.contains("test-model-t2")),
+        "normal EXECUTE routing is Tier 2: {payloads:?}"
+    );
+    assert!(
+        payloads.iter().any(|p| p.contains("test-model-t3")),
+        "escalated turn used the Tier 3 override: {payloads:?}"
+    );
+
+    // Retry budget persisted in session_state blobs (resume-safe).
+    let blob: String = h
+        .conn
+        .query_row(
+            "SELECT state_value FROM session_state \
+             WHERE state_key = 'execute_retry_count_this_session' \
+             ORDER BY rowid DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(blob, "1");
     h.cleanup();
 }

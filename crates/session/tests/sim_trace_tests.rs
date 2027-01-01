@@ -31,6 +31,10 @@ fn sim_aggregate_event_records_ok() {
             message: None,
             action_taken: None,
             duration_ms: 0,
+            attribution: None,
+            retry_count_this_node: None,
+            retry_count_this_session: None,
+            escalation_target_tier: None,
         }],
         overall: "Proceed".to_string(),
         total_duration_ms: 1,
@@ -54,6 +58,7 @@ fn sim_t11_aggregate_trace_row() {
         3,
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
+        session::pha::sim::RetryPolicy::default(),
     );
     // Cooldown ctx: keep TECCS's interval trigger from firing.
     let mut ctx = fctx.ctx();
@@ -137,6 +142,7 @@ fn sim_t14_all_pass_logs_verbose_only() {
         3,
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
+        session::pha::sim::RetryPolicy::default(),
     );
     // Cooldown ctx: keep TECCS's interval trigger from firing.
     let mut ctx = fx.ctx();

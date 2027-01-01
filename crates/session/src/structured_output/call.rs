@@ -209,7 +209,7 @@ pub async fn call_complete_structured_generic<T>(
 where
     T: serde::de::DeserializeOwned,
 {
-    let model = client.model_for(request.phase, request.prefer_reasoning);
+    let model = client.model_for_request(&request);
     let temperature = request.temperature.unwrap_or(0.1);
     let timeout_secs = client.ollama_config().timeout_seconds.max(60);
     let format = if schema_mode_supported(client.version_tuple()) {

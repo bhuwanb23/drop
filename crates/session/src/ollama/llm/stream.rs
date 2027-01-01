@@ -89,7 +89,7 @@ impl LLMClient {
         state: Arc<Mutex<CallState>>,
     ) {
         let started_at = Instant::now();
-        let model_name = self.model_for(request.phase, request.prefer_reasoning);
+        let model_name = self.model_for_request(&request);
         let estimated_prompt = estimate_request_tokens(&request);
         let _ = self.tracer.record(TraceEvent::ModelCallStarted {
             request_id: request.request_id,

@@ -278,6 +278,10 @@ pub struct ModelRequest {
     /// Schema object constraining structured output. `None` omits it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<Value>,
+    /// Explicit model name overriding phase routing (4.4 retry-rule
+    /// tier escalation; set by the loop for one EXECUTE turn).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_override: Option<String>,
 }
 
 impl ModelRequest {
@@ -292,6 +296,7 @@ impl ModelRequest {
             context_window: None,
             prefer_reasoning: false,
             format: None,
+            model_override: None,
         }
     }
 

@@ -38,6 +38,8 @@ pub enum ActionType {
     ModelResponse,
     SimCheck,
     SimRunCompleted,
+    /// FLAE retry-rule model tier escalation (4.4).
+    ModelTierEscalation,
     EilFinding,
     VisFinding,
     BudgetEvent,
@@ -80,6 +82,7 @@ str_enum!(ActionType {
     ModelResponse => "MODEL_RESPONSE",
     SimCheck => "SIM_CHECK",
     SimRunCompleted => "SIM_RUN_COMPLETED",
+    ModelTierEscalation => "MODEL_TIER_ESCALATION",
     EilFinding => "EIL_FINDING",
     VisFinding => "VIS_FINDING",
     BudgetEvent => "BUDGET_EVENT",

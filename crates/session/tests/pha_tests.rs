@@ -173,10 +173,13 @@ fn t5_context_configs_per_phase() {
     );
     assert_eq!(state.model_for_phase(Phase::Orient), assignment.tier1_model);
     assert_eq!(state.model_for_phase(Phase::Plan), assignment.tier2_model);
+    // 4.4: EXECUTE normally runs Tier 2 (retry rule escalates to
+    // Tier 3 via pending_model_escalation / tier_model).
     assert_eq!(
         state.model_for_phase(Phase::Execute),
-        assignment.tier3_model
+        assignment.tier2_model
     );
+    assert_eq!(state.tier_model(3), Some(assignment.tier3_model.as_str()));
     assert_eq!(state.model_for_phase(Phase::Verify), assignment.tier1_model);
     assert_eq!(
         state.context_tokens_for_phase(Phase::Orient),

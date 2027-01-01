@@ -235,6 +235,28 @@ pub fn format_log(event: &TraceEvent) -> FormattedLog {
                 verbose_only: overall == "Proceed" && !*budget_exceeded,
             }
         }
+        TraceEvent::ModelTierEscalation {
+            from_tier,
+            to_tier,
+            attribution,
+            pevg_at_escalation,
+            retry_count_this_node,
+            retry_count_this_session,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Sim,
+            message: format!(
+                "Layer 2: {attribution} failure — escalating Tier {from_tier} → Tier {to_tier} \
+                 (retry {retry_count_this_node} this node, {retry_count_this_session} this session)"
+            ),
+            full_content: Some(format!(
+                "pevg_at_escalation={pevg_at_escalation:.2}, \
+                 retry_count_this_node={retry_count_this_node}, \
+                 retry_count_this_session={retry_count_this_session}"
+            )),
+            severity: Severity::Warning,
+            verbose_only: false,
+        },
         TraceEvent::EilFinding {
             eil_stage,
             description,

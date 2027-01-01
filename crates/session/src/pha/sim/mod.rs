@@ -8,13 +8,16 @@
 
 pub mod context;
 pub mod flae;
+pub mod flae_detail;
 pub mod pevg;
+pub mod retry;
 pub mod runner;
 pub mod signals;
 pub mod stub;
 pub mod teccs;
 pub mod types;
 
+pub use retry::RetryPolicy;
 pub use runner::SIMRunner;
 pub use stub::StubCheck;
 pub use teccs::TeccsConfig;

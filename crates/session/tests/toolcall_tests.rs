@@ -77,6 +77,7 @@ async fn g01_basic_tool_call_round_trip() {
         1,
         10,
         max_content_chars(),
+        None,
     )
     .await
     .unwrap();
@@ -329,6 +330,7 @@ async fn g08_multi_tool_calls_execute_sequentially_in_order() {
         1,
         10,
         max_content_chars(),
+        None,
     )
     .await
     .unwrap();
@@ -388,6 +390,7 @@ async fn g09_round_limit_forces_text_response() {
         1,
         5,
         max_content_chars(),
+        None,
     )
     .await
     .unwrap();
@@ -463,6 +466,7 @@ async fn g09_tool_calls_after_withheld_degrade_to_text_turn() {
         1,
         2,
         max_content_chars(),
+        None,
     )
     .await
     .unwrap();

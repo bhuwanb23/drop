@@ -81,6 +81,7 @@ async fn g10_exact_repeat_call_is_blocked() {
         1,
         10,
         max_content_chars(),
+        None,
     )
     .await
     .unwrap();
@@ -179,6 +180,7 @@ async fn g12_task_complete_gate_pass_ends_turn() {
         1,
         10,
         max_content_chars(),
+        None,
     )
     .await
     .unwrap();
@@ -310,6 +312,7 @@ async fn g17_history_integrity_over_three_rounds() {
         1,
         10,
         max_content_chars(),
+        None,
     )
     .await
     .unwrap();

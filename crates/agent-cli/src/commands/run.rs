@@ -846,6 +846,7 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
             loaded.config.phases.checkpoint_interval_turns,
             session::pha::sim::pevg::PevgConfig::from_phases(&loaded.config.phases),
             session::pha::sim::TeccsConfig::from_phases(&loaded.config.phases),
+            session::pha::sim::RetryPolicy::from_phases(&loaded.config.phases),
         )),
         cancel: crate::signals::cancel_flag(),
     };

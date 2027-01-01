@@ -86,7 +86,10 @@ impl LLMClient {
         routing.insert(Phase::Orient, assignment.tier1_model.clone());
         routing.insert(Phase::Verify, assignment.tier1_model.clone());
         routing.insert(Phase::Plan, assignment.tier2_model.clone());
-        routing.insert(Phase::Execute, assignment.tier3_model.clone());
+        // 4.4: EXECUTE normally runs Tier 2 (EGCE preview); the
+        // retry rule escalates single turns to Tier 3 via
+        // `ModelRequest.model_override`.
+        routing.insert(Phase::Execute, assignment.tier2_model.clone());
         let mut context_windows = HashMap::new();
         context_windows.insert(Phase::Orient, assignment.context_window_tier1);
         context_windows.insert(Phase::Verify, assignment.context_window_tier1);
@@ -120,6 +123,16 @@ impl LLMClient {
             }
         }
         self.routing.get(&phase).cloned().unwrap_or_default()
+    }
+
+    /// Resolve the model for a whole request (4.4): an explicit
+    /// `model_override` (retry-rule tier escalation) wins over
+    /// reasoning preference and phase routing.
+    pub fn model_for_request(&self, request: &ModelRequest) -> String {
+        if let Some(model) = &request.model_override {
+            return model.clone();
+        }
+        self.model_for(request.phase, request.prefer_reasoning)
     }
 
     // ── Crate-internal accessors for the structured-output transport

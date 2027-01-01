@@ -333,12 +333,24 @@ pub async fn run_session_seeded(
                         turns_on_node_with_tests_passing: state
                             .execute_state
                             .turns_on_node_with_tests_passing,
+                        current_tier: state
+                            .execute_state
+                            .pending_model_escalation
+                            .unwrap_or(crate::pha::sim::retry::NORMAL_EXECUTE_TIER),
+                        retry_count_this_node: task_plan
+                            .topological_order
+                            .get(state.execute_state.current_node_index)
+                            .and_then(|id| state.execute_state.retry_count_per_node.get(id))
+                            .copied()
+                            .unwrap_or(0),
+                        retry_count_this_session: state.execute_state.retry_count_this_session,
                     };
                     let verdict = params.sim_runner.run(&ctx);
                     // Snapshot before state mutation below (ctx
                     // borrows state refs; the 4.3 Checkpoint arm
                     // needs the previous-turn score afterwards).
                     let prev_pevg_score = ctx.last_pevg_result.as_ref().map_or(0.0, |p| p.score);
+                    let esc_from_tier = ctx.current_tier;
                     // 4.3 TECCS bookkeeping (before the 4.2 update
                     // overwrites last_pevg_score): shift the PEVG
                     // history, refresh the turns-passing counter
@@ -398,6 +410,58 @@ pub async fn run_session_seeded(
                         state.execute_state.last_pevg_state = Some(pevg.state);
                     }
                     state.execute_state.last_attribution = verdict.attribution;
+                    // 4.4 retry rule (FLAE LAYER_2 escalation):
+                    // apply the outcome loop-side — increment the
+                    // retry budgets, arm the pending tier for this
+                    // turn's model call, record the trace event.
+                    // A Block preempts: no counts, no escalation.
+                    if verdict.overall != SimOutcome::BlockThisTurn {
+                        if let Some(to_tier) =
+                            verdict.context_modifications.iter().find_map(|m| match m {
+                                ContextModification::EscalateModelTier(t) => Some(*t),
+                                _ => None,
+                            })
+                        {
+                            let node_id = task_plan
+                                .topological_order
+                                .get(state.execute_state.current_node_index)
+                                .copied();
+                            let exec = &mut state.execute_state;
+                            exec.retry_count_this_session =
+                                exec.retry_count_this_session.saturating_add(1);
+                            let node_count = match node_id {
+                                Some(id) => {
+                                    let c = exec.retry_count_per_node.entry(id).or_insert(0);
+                                    *c = c.saturating_add(1);
+                                    *c
+                                }
+                                None => 0,
+                            };
+                            exec.pending_model_escalation = Some(to_tier);
+                            exec.escalation_cooldown_turns_remaining = params
+                                .sim_runner
+                                .retry_policy()
+                                .cooldown_turns_after_escalation;
+                            let session_count = exec.retry_count_this_session;
+                            let _ = state.tracer.record(TraceEvent::ModelTierEscalation {
+                                session_id: state.session_id,
+                                turn_number,
+                                from_tier: esc_from_tier,
+                                to_tier,
+                                attribution: verdict
+                                    .attribution
+                                    .unwrap_or(crate::pha::sim::types::FailureLayer::Layer2)
+                                    .as_str()
+                                    .to_string(),
+                                pevg_at_escalation: verdict
+                                    .pevg
+                                    .as_ref()
+                                    .map_or(prev_pevg_score, |p| p.score),
+                                retry_count_this_node: node_count,
+                                retry_count_this_session: session_count,
+                            });
+                        }
+                    }
                     match verdict.overall {
                         SimOutcome::BlockThisTurn => {
                             if let Some(instruction) = verdict.blocked_instruction() {
@@ -541,6 +605,17 @@ pub async fn run_session_seeded(
         );
         let scan_start = assembled.len() - 2;
 
+        // 4.4: a pending retry-rule escalation overrides the
+        // EXECUTE model for this turn's call.
+        let model_override = if phase == Phase::Execute {
+            state
+                .execute_state
+                .pending_model_escalation
+                .and_then(|t| state.tier_model(t).map(str::to_string))
+        } else {
+            None
+        };
+
         // Steps 5-7: execute the turn and check transitions.
         let turn_failed = match phase {
             Phase::Plan => {
@@ -574,7 +649,7 @@ pub async fn run_session_seeded(
                 .await
             }
             Phase::Execute => {
-                execute::run_execute_turn(
+                let failed = execute::run_execute_turn(
                     state,
                     conn,
                     client,
@@ -587,8 +662,21 @@ pub async fn run_session_seeded(
                     &pin,
                     budget,
                     params,
+                    model_override,
                 )
-                .await
+                .await;
+                // 4.4: consume one cooldown turn; at zero the
+                // pending escalation clears and normal Tier-2
+                // routing resumes.
+                if state.execute_state.pending_model_escalation.is_some() {
+                    let exec = &mut state.execute_state;
+                    exec.escalation_cooldown_turns_remaining =
+                        exec.escalation_cooldown_turns_remaining.saturating_sub(1);
+                    if exec.escalation_cooldown_turns_remaining == 0 {
+                        exec.pending_model_escalation = None;
+                    }
+                }
+                failed
             }
             Phase::Verify => {
                 match verify::run_verify_turn(

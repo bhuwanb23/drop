@@ -180,6 +180,31 @@ fn session_state_blobs(
             serde_json::to_string(&exec.checkpoint_commits).unwrap_or_default(),
         ),
         (
+            "execute_retry_count_this_session".to_string(),
+            exec.retry_count_this_session.to_string(),
+        ),
+        (
+            "execute_retry_count_per_node".to_string(),
+            serde_json::to_string(
+                &exec
+                    .retry_count_per_node
+                    .iter()
+                    .map(|(k, v)| (k.0, *v))
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap_or_default(),
+        ),
+        (
+            "execute_pending_model_escalation".to_string(),
+            exec.pending_model_escalation
+                .map(|t| t.to_string())
+                .unwrap_or_default(),
+        ),
+        (
+            "execute_escalation_cooldown_turns_remaining".to_string(),
+            exec.escalation_cooldown_turns_remaining.to_string(),
+        ),
+        (
             "verify_dde_check_history".to_string(),
             serde_json::to_string(&state.verify_state.dde_history).unwrap_or_default(),
         ),

@@ -228,7 +228,9 @@ async fn g09_phase_routing_by_request_body() {
     assert_eq!(bodies.len(), 3);
     assert_eq!(bodies[0]["model"], "test-model-t1:latest");
     assert_eq!(bodies[1]["model"], "test-model-t2:latest");
-    assert_eq!(bodies[2]["model"], "test-model-t3:latest");
+    // 4.4: EXECUTE normally routes Tier 2 (EGCE preview); Tier 3 is
+    // reached only via the retry rule's per-turn escalation override.
+    assert_eq!(bodies[2]["model"], "test-model-t2:latest");
     for (index, expected) in [(0usize, 0.7f64), (1, 0.5), (2, 0.3)] {
         let actual = bodies[index]["options"]["temperature"].as_f64().unwrap();
         assert!(
