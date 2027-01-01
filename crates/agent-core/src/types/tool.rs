@@ -40,6 +40,8 @@ pub enum ActionType {
     SimRunCompleted,
     /// FLAE retry-rule model tier escalation (4.4).
     ModelTierEscalation,
+    /// Layer-3 plan-anchor history trim (4.5).
+    ContextTrimmed,
     EilFinding,
     VisFinding,
     BudgetEvent,
@@ -83,6 +85,7 @@ str_enum!(ActionType {
     SimCheck => "SIM_CHECK",
     SimRunCompleted => "SIM_RUN_COMPLETED",
     ModelTierEscalation => "MODEL_TIER_ESCALATION",
+    ContextTrimmed => "CONTEXT_TRIMMED",
     EilFinding => "EIL_FINDING",
     VisFinding => "VIS_FINDING",
     BudgetEvent => "BUDGET_EVENT",

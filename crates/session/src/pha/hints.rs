@@ -140,23 +140,6 @@ fn test_status_lines(state: &PhaseStateMachine, current_id: Option<NodeId>) -> S
     lines.join("\n")
 }
 
-/// One-screen plan summary injected by a SIM `InjectPlanAnchor` (4.1).
-fn plan_anchor(views: &[NodeView], topo: &[u32]) -> String {
-    let mut out = format!("PLAN ANCHOR — {} nodes in execution order:", topo.len());
-    for (i, id) in topo.iter().enumerate() {
-        if let Some(view) = views.iter().find(|v| v.id == *id) {
-            out.push_str(&format!(
-                "\n  {}. {} ({}) in {}",
-                i + 1,
-                view.qualified,
-                view.change,
-                view.file
-            ));
-        }
-    }
-    out
-}
-
 /// Build the hints for the upcoming EXECUTE turn. `sim_mods` are this
 /// turn's SIM context modifications (4.1): `ForceNodeContext` overrides
 /// the current-node selection, `InjectCorrectionHint` lines land in
@@ -186,8 +169,8 @@ pub fn build_execute_hints(
                 }
                 sim_note.push_str(s);
             }
-            ContextModification::InjectPlanAnchor => {
-                sim_anchor = Some(plan_anchor(&views, &topo));
+            ContextModification::InjectPlanAnchor(text) => {
+                sim_anchor = Some(text.clone());
             }
             ContextModification::SetIsNodeFirstTurn(_) | ContextModification::TrimHistory(_) => {}
             // 4.4: applied by the loop to the model call, not assembly.

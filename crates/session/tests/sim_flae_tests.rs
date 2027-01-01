@@ -361,6 +361,7 @@ fn t15_runner_rebinds_attribution_for_layer3() {
         PevgConfig::default(),
         TeccsConfig::default(),
         RetryPolicy::default(),
+        session::pha::sim::PlanAnchorConfig::default(),
     )
     .unwrap();
     let mut ctx = fx.ctx();

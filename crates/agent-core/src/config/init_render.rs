@@ -184,6 +184,19 @@ fn render_phases(s: &mut String, config: &Config) {
         "flae_escalation_cooldown_turns = {}\n",
         p.flae_escalation_cooldown_turns
     ));
+    s.push_str("# Plan anchor drift escalation: history trim / block thresholds (Phase 4.5).\n");
+    s.push_str(&format!(
+        "anchor_trim_after_turns = {}\n",
+        p.anchor_trim_after_turns
+    ));
+    s.push_str(&format!(
+        "anchor_block_after_turns = {}\n",
+        p.anchor_block_after_turns
+    ));
+    s.push_str(&format!(
+        "anchor_trim_messages = {}\n",
+        p.anchor_trim_messages
+    ));
     s.push_str("# Time budget (ms) for the per-turn SIM check pipeline (Phase 4.1).\n");
     s.push_str(&format!("sim_budget_ms = {}\n", p.sim_budget_ms));
     s.push_str("# PEVG lookback window (turns) and state thresholds (Phase 4.2).\n");

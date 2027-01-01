@@ -220,6 +220,27 @@ fn check_budget_and_phases(config: &Config, r: &mut ValidationReport) {
         r.errors
             .push("[phases.flae_escalation_cooldown_turns] must be between 0 and 5".into());
     }
+    if p.anchor_trim_after_turns > 10 {
+        r.errors
+            .push("[phases.anchor_trim_after_turns] must be between 0 and 10".into());
+    }
+    if p.anchor_block_after_turns > 20 {
+        r.errors
+            .push("[phases.anchor_block_after_turns] must be between 0 and 20".into());
+    }
+    if p.anchor_trim_after_turns > 0
+        && p.anchor_block_after_turns > 0
+        && p.anchor_block_after_turns < p.anchor_trim_after_turns
+    {
+        r.errors.push(
+            "[phases.anchor_block_after_turns] must be >= anchor_trim_after_turns (or 0 to disable)"
+                .into(),
+        );
+    }
+    if p.anchor_trim_messages > 100 {
+        r.errors
+            .push("[phases.anchor_trim_messages] must be between 0 and 100".into());
+    }
     if !(0.0..=1.0).contains(&p.checkpoint_high_pevg_threshold) {
         r.errors
             .push("[phases.checkpoint_high_pevg_threshold] must be between 0.0 and 1.0".into());

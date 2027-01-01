@@ -131,10 +131,59 @@ pub fn build_sim_inputs(
     }
 }
 
-/// Apply a `TrimHistory` modification: drop the oldest `n` messages.
-pub fn apply_trim(history: &mut Vec<ChatMessage>, n: usize) {
-    let drop = n.min(history.len());
-    if drop > 0 {
-        history.drain(0..drop);
+/// Apply a `TrimHistory` modification (4.5): drop up to `n` oldest
+/// messages after the first turn, cutting only at clean boundaries
+/// (end of a tool round, or a turn start) and never touching the
+/// first turn or the most recent complete turn. A turn starts at an
+/// assistant message not preceded by a tool result (within-phase
+/// history holds assistant/tool messages; the task context is
+/// rebuilt per turn, so keeping the first turn wholly satisfies the
+/// guide's first-message guard). Returns messages actually removed
+/// (0 allowed).
+pub fn apply_trim(history: &mut Vec<ChatMessage>, n: usize) -> usize {
+    if n == 0 {
+        return 0;
     }
+    let starts: Vec<usize> = history
+        .iter()
+        .enumerate()
+        .filter(|(i, m)| {
+            m.role == Role::Assistant && (*i == 0 || history[i - 1].role != Role::Tool)
+        })
+        .map(|(i, _)| i)
+        .collect();
+    // Need at least first + one middle + last turn for a safe trim.
+    if starts.len() < 3 {
+        return 0;
+    }
+    let lo = starts[1];
+    let hi = starts[starts.len() - 1]; // start of the final turn (kept)
+    if hi <= lo {
+        return 0;
+    }
+    let is_clean_cut =
+        |i: usize| -> bool { i >= hi || history[i - 1].role == Role::Tool || starts.contains(&i) };
+    // Largest clean cut within budget; failing that, the smallest
+    // clean cut beyond budget (still before the final turn).
+    let want = (lo + n).min(hi);
+    let mut end = want;
+    while end > lo && !is_clean_cut(end) {
+        end -= 1;
+    }
+    if end == lo {
+        let mut probe = want + 1;
+        while probe < hi && !is_clean_cut(probe) {
+            probe += 1;
+        }
+        if probe >= hi && !is_clean_cut(probe) {
+            return 0;
+        }
+        end = probe;
+    }
+    let applied = end - lo;
+    if applied == 0 {
+        return 0;
+    }
+    history.drain(lo..end);
+    applied
 }

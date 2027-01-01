@@ -205,6 +205,10 @@ fn session_state_blobs(
             exec.escalation_cooldown_turns_remaining.to_string(),
         ),
         (
+            "execute_drift_consecutive_turns".to_string(),
+            exec.drift_consecutive_turns.to_string(),
+        ),
+        (
             "verify_dde_check_history".to_string(),
             serde_json::to_string(&state.verify_state.dde_history).unwrap_or_default(),
         ),

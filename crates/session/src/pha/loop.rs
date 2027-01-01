@@ -344,6 +344,7 @@ pub async fn run_session_seeded(
                             .copied()
                             .unwrap_or(0),
                         retry_count_this_session: state.execute_state.retry_count_this_session,
+                        drift_consecutive_turns: state.execute_state.drift_consecutive_turns,
                     };
                     let verdict = params.sim_runner.run(&ctx);
                     // Snapshot before state mutation below (ctx
@@ -351,6 +352,7 @@ pub async fn run_session_seeded(
                     // needs the previous-turn score afterwards).
                     let prev_pevg_score = ctx.last_pevg_result.as_ref().map_or(0.0, |p| p.score);
                     let esc_from_tier = ctx.current_tier;
+                    let drift_before = ctx.drift_consecutive_turns;
                     // 4.3 TECCS bookkeeping (before the 4.2 update
                     // overwrites last_pevg_score): shift the PEVG
                     // history, refresh the turns-passing counter
@@ -460,6 +462,47 @@ pub async fn run_session_seeded(
                                 retry_count_this_node: node_count,
                                 retry_count_this_session: session_count,
                             });
+                        }
+                    }
+                    // 4.5 Plan Anchor (Layer 3 drift): persist the
+                    // consecutive-drift counter loop-side. Drift
+                    // fired iff layer 3 (index 2) Warned/Blocked;
+                    // a layer-3 Pass resets the counter; Skipped
+                    // (budget / not-applicable / hard short-circuit)
+                    // leaves it unchanged. At the configured rung
+                    // the loop trims history and records it —
+                    // unless the turn is Blocked (no trim then).
+                    {
+                        let l3 = verdict.layer_results.get(2);
+                        let drift_fired = matches!(
+                            l3,
+                            Some(
+                                crate::pha::sim::types::CheckResult::Warn { .. }
+                                    | crate::pha::sim::types::CheckResult::Block { .. }
+                            )
+                        );
+                        if drift_fired {
+                            let effective = drift_before.saturating_add(1);
+                            state.execute_state.drift_consecutive_turns = effective;
+                            let anchor_cfg = params.sim_runner.anchor_config();
+                            if verdict.overall != SimOutcome::BlockThisTurn
+                                && anchor_cfg.trim_enabled()
+                                && effective >= anchor_cfg.trim_after_turns
+                            {
+                                let removed =
+                                    apply_trim(history, usize::from(anchor_cfg.trim_messages));
+                                if removed > 0 {
+                                    let _ = state.tracer.record(TraceEvent::ContextTrimmed {
+                                        session_id: state.session_id,
+                                        turn_number,
+                                        messages_removed: removed as u32,
+                                        drift_consecutive_turns: effective,
+                                        reason: "plan drift persisted (Layer 3)".to_string(),
+                                    });
+                                }
+                            }
+                        } else if matches!(l3, Some(crate::pha::sim::types::CheckResult::Pass)) {
+                            state.execute_state.drift_consecutive_turns = 0;
                         }
                     }
                     match verdict.overall {

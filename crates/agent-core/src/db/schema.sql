@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS action_trace (
     action_type       TEXT    NOT NULL CHECK (action_type IN (
                         'TOOL_CALL', 'TOOL_RESULT', 'MODEL_RESPONSE', 'SIM_CHECK',
                         'SIM_RUN_COMPLETED', 'MODEL_TIER_ESCALATION',
+                        'CONTEXT_TRIMMED',
                         'EIL_FINDING', 'VIS_FINDING', 'BUDGET_EVENT', 'PHASE_TRANSITION',
                         'COMPACTION', 'CHECKPOINT', 'IMPOSSIBILITY_DECLARATION',
                         'USER_OVERRIDE', 'SESSION_START', 'SESSION_END',

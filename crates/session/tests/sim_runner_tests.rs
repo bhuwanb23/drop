@@ -41,6 +41,7 @@ fn sim_t1_init_validation() {
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
+        session::pha::sim::PlanAnchorConfig::default(),
     );
     assert_eq!(runner.budget_ms(), 100);
     assert_eq!(runner.checkpoint_interval(), 3);
@@ -56,7 +57,8 @@ fn sim_t1_init_validation() {
         3,
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
-        session::pha::sim::RetryPolicy::default()
+        session::pha::sim::RetryPolicy::default(),
+        session::pha::sim::PlanAnchorConfig::default()
     )
     .is_err());
 
@@ -72,7 +74,8 @@ fn sim_t1_init_validation() {
         3,
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
-        session::pha::sim::RetryPolicy::default()
+        session::pha::sim::RetryPolicy::default(),
+        session::pha::sim::PlanAnchorConfig::default()
     )
     .is_err());
 
@@ -85,7 +88,8 @@ fn sim_t1_init_validation() {
         3,
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
-        session::pha::sim::RetryPolicy::default()
+        session::pha::sim::RetryPolicy::default(),
+        session::pha::sim::PlanAnchorConfig::default()
     )
     .is_ok());
 }
@@ -102,6 +106,7 @@ fn sim_t2_all_pass_proceeds() {
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
+        session::pha::sim::PlanAnchorConfig::default(),
     );
     // last_checkpoint_turn == turn_number keeps TECCS inside its
     // cooldown (no interval trigger on the default fixture ctx).
@@ -111,10 +116,17 @@ fn sim_t2_all_pass_proceeds() {
     assert_eq!(verdict.overall, SimOutcome::Proceed);
     assert!(verdict.context_modifications.is_empty());
     assert!(!verdict.budget_exceeded);
-    assert!(verdict
-        .layer_results
-        .iter()
-        .all(|r| *r == CheckResult::Pass));
+    // 4.5: the real Layer 3 is NotApplicable on the node-less
+    // fixture; every other layer Passes.
+    let passes_or_skipped_l3 = verdict.layer_results.iter().enumerate().all(|(i, r)| {
+        *r == CheckResult::Pass
+            || (i == 2
+                && *r
+                    == CheckResult::Skipped {
+                        reason: SkipReason::NotApplicable,
+                    })
+    });
+    assert!(passes_or_skipped_l3, "results: {:?}", verdict.layer_results);
 }
 
 // ---------- T3: timing ----------
@@ -129,6 +141,7 @@ fn sim_t3_stub_runs_are_fast() {
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
+        session::pha::sim::PlanAnchorConfig::default(),
     );
     let mut total = 0u64;
     let mut slowest = 0u64;
@@ -225,7 +238,7 @@ fn sim_t7_two_warns_two_modifications_in_order() {
     let mut specs = pass_specs();
     specs[2] = spec(CheckResult::Warn {
         message: "anchor".to_string(),
-        action_taken: SIMAction::InjectedPlanAnchor,
+        action_taken: SIMAction::InjectedPlanAnchor("anchor text".to_string()),
     });
     specs[5] = spec(CheckResult::Warn {
         message: "bloated".to_string(),
@@ -236,7 +249,7 @@ fn sim_t7_two_warns_two_modifications_in_order() {
     assert_eq!(
         verdict.context_modifications,
         vec![
-            ContextModification::InjectPlanAnchor,
+            ContextModification::InjectPlanAnchor("anchor text".to_string()),
             ContextModification::TrimHistory(2),
         ]
     );

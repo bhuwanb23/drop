@@ -240,6 +240,24 @@ fn apply_phases(
         "FLAE_ESCALATION_COOLDOWN_TURNS",
         cfg.phases.flae_escalation_cooldown_turns
     );
+    set_env!(
+        lookup,
+        "PHASES",
+        "ANCHOR_TRIM_AFTER_TURNS",
+        cfg.phases.anchor_trim_after_turns
+    );
+    set_env!(
+        lookup,
+        "PHASES",
+        "ANCHOR_BLOCK_AFTER_TURNS",
+        cfg.phases.anchor_block_after_turns
+    );
+    set_env!(
+        lookup,
+        "PHASES",
+        "ANCHOR_TRIM_MESSAGES",
+        cfg.phases.anchor_trim_messages
+    );
     set_env!(lookup, "PHASES", "SIM_BUDGET_MS", cfg.phases.sim_budget_ms);
     set_env!(
         lookup,

@@ -325,6 +325,12 @@ pub fn load_resume_state(
             exec.escalation_cooldown_turns_remaining = v;
         }
     }
+    // 4.5: plan-anchor drift counter.
+    if let Some(text) = blob(conn, session_id, "execute_drift_consecutive_turns") {
+        if let Ok(v) = text.parse::<u8>() {
+            exec.drift_consecutive_turns = v;
+        }
+    }
     // Post-edit guard: a node's stored result counts only when
     // it postdates the last edit of that node's file.
     let edit_turns = last_edit_turns(conn, session_id);

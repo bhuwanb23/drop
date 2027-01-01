@@ -110,6 +110,7 @@ pub fn make_runner(
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
+        session::pha::sim::PlanAnchorConfig::default(),
     )
     .unwrap();
     (runner, calls)
@@ -254,6 +255,7 @@ pub struct CtxFixture {
     pub current_tier: u8,
     pub retry_this_node: u8,
     pub retry_this_session: u8,
+    pub drift_turns: u8,
 }
 
 impl CtxFixture {
@@ -309,6 +311,7 @@ impl CtxFixture {
             current_tier: session::pha::sim::retry::NORMAL_EXECUTE_TIER,
             retry_this_node: 0,
             retry_this_session: 0,
+            drift_turns: 0,
         }
     }
 
@@ -376,6 +379,7 @@ impl CtxFixture {
             current_tier: self.current_tier,
             retry_count_this_node: self.retry_this_node,
             retry_count_this_session: self.retry_this_session,
+            drift_consecutive_turns: self.drift_turns,
         }
     }
 }

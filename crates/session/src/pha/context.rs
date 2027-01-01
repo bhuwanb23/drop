@@ -188,9 +188,11 @@ fn execute_task_context(
     } else {
         body
     };
-    // SIM InjectPlanAnchor (4.1): plan summary ahead of the node context.
+    // SIM plan anchor (4.5): Layer 3's drift-correction text ahead of
+    // the node context, separated by a rule line so the model reads it
+    // as a system correction, not user content.
     if let Some(anchor) = &hints.sim_anchor {
-        out = format!("{anchor}\n\n{out}");
+        out = format!("{anchor}\n\n━━━━━━━━━━━━━━━━━━━\n\n{out}");
     }
     // Sub-phase 3.5: PLAN-A constraints ride along as a pinned
     // section (CSL CompactionInvariant registration lands Phase 7).

@@ -34,6 +34,14 @@ pub struct PhasesConfig {
     pub flae_max_retries_per_session: u8,
     /// Turns to hold an escalated tier before reverting (4.4).
     pub flae_escalation_cooldown_turns: u8,
+    /// Consecutive drift turns before Layer 3 trims history (4.5);
+    /// 0 disables the trim rung.
+    pub anchor_trim_after_turns: u8,
+    /// Consecutive drift turns before Layer 3 Blocks (4.5);
+    /// 0 disables the Block rung.
+    pub anchor_block_after_turns: u8,
+    /// Messages removed by one Layer-3 history trim (4.5).
+    pub anchor_trim_messages: u16,
     /// Max tool-call rounds per turn before tools are withheld (2.4).
     pub max_tool_calls_per_turn: u32,
     /// Max structured-output correction attempts per PLAN call (2.5);
@@ -63,6 +71,9 @@ impl Default for PhasesConfig {
             flae_max_retries_per_node: 2,
             flae_max_retries_per_session: 4,
             flae_escalation_cooldown_turns: 1,
+            anchor_trim_after_turns: 3,
+            anchor_block_after_turns: 5,
+            anchor_trim_messages: 10,
             max_tool_calls_per_turn: 10,
             plan_max_correction_attempts: 3,
         }

@@ -59,6 +59,7 @@ fn sim_t11_aggregate_trace_row() {
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
+        session::pha::sim::PlanAnchorConfig::default(),
     );
     // Cooldown ctx: keep TECCS's interval trigger from firing.
     let mut ctx = fctx.ctx();
@@ -80,7 +81,12 @@ fn sim_t11_aggregate_trace_row() {
     assert_eq!(body["overall"], "Proceed");
     let layers = body["layer_results"].as_array().unwrap();
     assert_eq!(layers.len(), 7);
-    assert!(layers.iter().all(|l| l["verdict"] == "PASS"));
+    // 4.5: real Layer 3 Skips (NotApplicable) on the node-less
+    // fixture; all other layers Pass.
+    assert!(layers
+        .iter()
+        .enumerate()
+        .all(|(i, l)| l["verdict"] == "PASS" || (i == 2 && l["verdict"] == "SKIPPED_NA")));
     fx.cleanup();
 }
 
@@ -143,6 +149,7 @@ fn sim_t14_all_pass_logs_verbose_only() {
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
+        session::pha::sim::PlanAnchorConfig::default(),
     );
     // Cooldown ctx: keep TECCS's interval trigger from firing.
     let mut ctx = fx.ctx();

@@ -265,6 +265,9 @@ pub struct ExecutePhaseState {
     /// EXECUTE turns left at the escalated tier (4.4; decrements
     /// each turn, pending clears when it reaches 0).
     pub escalation_cooldown_turns_remaining: u8,
+    /// Consecutive turns with plan drift detected (4.5 Plan
+    /// Anchor; loop-persisted from the check's effective count).
+    pub drift_consecutive_turns: u8,
 }
 
 impl ExecutePhaseState {

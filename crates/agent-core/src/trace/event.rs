@@ -196,6 +196,15 @@ pub enum TraceEvent {
         retry_count_this_node: u8,
         retry_count_this_session: u8,
     },
+    /// Layer-3 plan-anchor history trim applied by the loop (4.5);
+    /// `messages_removed` is the count actually dropped.
+    ContextTrimmed {
+        session_id: SessionId,
+        turn_number: u32,
+        messages_removed: u32,
+        drift_consecutive_turns: u8,
+        reason: String,
+    },
     EilFinding {
         eil_stage: u8,
         stage_name: String,
@@ -551,6 +560,7 @@ impl TraceEvent {
             TraceEvent::SimCheckRan { .. } => "SimCheckRan",
             TraceEvent::SimRunCompleted { .. } => "SimRunCompleted",
             TraceEvent::ModelTierEscalation { .. } => "ModelTierEscalation",
+            TraceEvent::ContextTrimmed { .. } => "ContextTrimmed",
             TraceEvent::EilFinding { .. } => "EilFinding",
             TraceEvent::BardClassification { .. } => "BardClassification",
             TraceEvent::TigVerdict { .. } => "TigVerdict",

@@ -257,6 +257,24 @@ pub fn format_log(event: &TraceEvent) -> FormattedLog {
             severity: Severity::Warning,
             verbose_only: false,
         },
+        TraceEvent::ContextTrimmed {
+            messages_removed,
+            drift_consecutive_turns,
+            reason,
+            ..
+        } => FormattedLog {
+            tag: LogTag::Sim,
+            message: format!(
+                "Layer 3: history trimmed ({messages_removed} messages, drift turn \
+                 {drift_consecutive_turns})"
+            ),
+            full_content: Some(format!(
+                "messages_removed={messages_removed}, \
+                 drift_consecutive_turns={drift_consecutive_turns}, reason={reason}"
+            )),
+            severity: Severity::Warning,
+            verbose_only: false,
+        },
         TraceEvent::EilFinding {
             eil_stage,
             description,

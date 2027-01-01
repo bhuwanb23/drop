@@ -28,6 +28,7 @@ use agent_core::trace::event::{SimLayerTrace, SimVerdict, TraceEvent};
 use agent_core::trace::{StateUpdate, Tracer};
 
 use super::pevg::{PevgConfig, PevgEstimate};
+use super::plan_anchor::PlanAnchorConfig;
 use super::retry::RetryPolicy;
 use super::stub::StubCheck;
 use super::teccs::TeccsConfig;
@@ -44,13 +45,14 @@ pub struct SIMRunner {
     pevg_cfg: PevgConfig,
     teccs_cfg: TeccsConfig,
     retry_policy: RetryPolicy,
+    anchor_config: PlanAnchorConfig,
     last_checkpoint_turn: AtomicU32,
 }
 
 impl SIMRunner {
-    /// Production pipeline (4.3): real TECCS at layer 1 and FLAE
-    /// at layer 2, Pass stubs elsewhere. (The 4.1 all-stub
-    /// pipeline remains `StubCheck::seven`.)
+    /// Production pipeline (4.3): real TECCS at layer 1, FLAE at
+    /// layer 2, PlanAnchor at layer 3 (4.5), Pass stubs elsewhere.
+    /// (The 4.1 all-stub pipeline remains `StubCheck::seven`.)
     pub fn with_stubs(
         tracer: Arc<Tracer>,
         budget_ms: u32,
@@ -58,21 +60,24 @@ impl SIMRunner {
         pevg_cfg: PevgConfig,
         teccs_cfg: TeccsConfig,
         retry_policy: RetryPolicy,
+        anchor_config: PlanAnchorConfig,
     ) -> Self {
         Self {
             tracer,
-            checks: StubCheck::pipeline(pevg_cfg, teccs_cfg, retry_policy),
+            checks: StubCheck::pipeline(pevg_cfg, teccs_cfg, retry_policy, anchor_config),
             budget_ms,
             checkpoint_interval,
             pevg_cfg,
             teccs_cfg,
             retry_policy,
+            anchor_config,
             last_checkpoint_turn: AtomicU32::new(0),
         }
     }
 
     /// Runner over caller-supplied checks. Validates exactly 7 layers in
     /// ascending `layer_number` order 1..=7.
+    #[allow(clippy::too_many_arguments)] // one config per real layer (4.2–4.5)
     pub fn with_checks(
         checks: Vec<Box<dyn SIMCheck>>,
         tracer: Arc<Tracer>,
@@ -81,6 +86,7 @@ impl SIMRunner {
         pevg_cfg: PevgConfig,
         teccs_cfg: TeccsConfig,
         retry_policy: RetryPolicy,
+        anchor_config: PlanAnchorConfig,
     ) -> Result<Self, String> {
         if checks.len() != 7 {
             return Err(format!(
@@ -107,6 +113,7 @@ impl SIMRunner {
             pevg_cfg,
             teccs_cfg,
             retry_policy,
+            anchor_config,
             last_checkpoint_turn: AtomicU32::new(0),
         })
     }
@@ -121,6 +128,10 @@ impl SIMRunner {
 
     pub fn retry_policy(&self) -> RetryPolicy {
         self.retry_policy
+    }
+
+    pub fn anchor_config(&self) -> PlanAnchorConfig {
+        self.anchor_config
     }
 
     pub fn budget_ms(&self) -> u32 {
@@ -339,7 +350,9 @@ impl SIMRunner {
 /// outcome / a plain warning carry them).
 fn map_action(action: &SIMAction) -> Option<ContextModification> {
     match action {
-        SIMAction::InjectedPlanAnchor => Some(ContextModification::InjectPlanAnchor),
+        SIMAction::InjectedPlanAnchor(text) => {
+            Some(ContextModification::InjectPlanAnchor(text.clone()))
+        }
         SIMAction::InjectedCorrectionHint(s) => {
             Some(ContextModification::InjectCorrectionHint(s.clone()))
         }

@@ -4,6 +4,7 @@
 
 use super::flae::AttributionCheck;
 use super::pevg::PevgConfig;
+use super::plan_anchor::{PlanAnchorCheck, PlanAnchorConfig};
 use super::retry::RetryPolicy;
 use super::teccs::{TECCSCheck, TeccsConfig};
 use super::types::{CheckResult, SIMCheck, SIMContext};
@@ -39,16 +40,19 @@ impl StubCheck {
             .collect()
     }
 
-    /// Production pipeline (4.3): real [`TECCSCheck`] at layer 1
-    /// and [`AttributionCheck`] at layer 2, Pass stubs elsewhere.
+    /// Production pipeline (4.3): real [`TECCSCheck`] at layer 1,
+    /// [`AttributionCheck`] at layer 2 and [`PlanAnchorCheck`] at
+    /// layer 3 (4.5), Pass stubs elsewhere.
     pub fn pipeline(
         cfg: PevgConfig,
         teccs_cfg: TeccsConfig,
         retry_policy: RetryPolicy,
+        anchor_cfg: PlanAnchorConfig,
     ) -> Vec<Box<dyn SIMCheck>> {
         let mut checks = Self::seven();
         checks[0] = Box::new(TECCSCheck::new(teccs_cfg));
         checks[1] = Box::new(AttributionCheck::new(cfg, retry_policy));
+        checks[2] = Box::new(PlanAnchorCheck::new(anchor_cfg));
         checks
     }
 }

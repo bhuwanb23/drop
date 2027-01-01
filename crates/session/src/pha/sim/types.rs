@@ -44,7 +44,9 @@ impl SkipReason {
 /// What a check did when it returned `Warn` (recorded in the trace).
 #[derive(Debug, Clone, PartialEq)]
 pub enum SIMAction {
-    InjectedPlanAnchor,
+    /// Full plan-anchor text built by Layer 3 (4.5); the loop
+    /// prepends it to the EXECUTE task context.
+    InjectedPlanAnchor(String),
     InjectedCorrectionHint(String),
     SavedCheckpoint,
     /// History trimmed by this many messages (guide adaptation: the count
@@ -62,7 +64,7 @@ pub enum SIMAction {
 impl SIMAction {
     pub fn as_str(&self) -> Option<String> {
         match self {
-            SIMAction::InjectedPlanAnchor => Some("INJECTED_PLAN_ANCHOR".into()),
+            SIMAction::InjectedPlanAnchor(_) => Some("INJECTED_PLAN_ANCHOR".into()),
             SIMAction::InjectedCorrectionHint(_) => Some("INJECTED_CORRECTION_HINT".into()),
             SIMAction::SavedCheckpoint => Some("SAVED_CHECKPOINT".into()),
             SIMAction::ContextTrimmed(n) => Some(format!("CONTEXT_TRIMMED({n})")),
@@ -158,7 +160,8 @@ impl CheckResult {
 /// A change to the upcoming assembly the loop must apply (from `Warn`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum ContextModification {
-    InjectPlanAnchor,
+    /// Prepend this plan-anchor text to the EXECUTE task context (4.5).
+    InjectPlanAnchor(String),
     InjectCorrectionHint(String),
     SetIsNodeFirstTurn(bool),
     TrimHistory(usize),
@@ -318,6 +321,9 @@ pub struct SIMContext<'a> {
     pub retry_count_this_node: u8,
     /// Escalations already used across the session (4.4 retry rule).
     pub retry_count_this_session: u8,
+    /// Consecutive drift turns entering this turn (4.5 Plan Anchor;
+    /// the loop persists the check's effective count post-verdict).
+    pub drift_consecutive_turns: u8,
 }
 
 impl<'a> SIMContext<'a> {
@@ -353,6 +359,7 @@ impl<'a> SIMContext<'a> {
             current_tier: self.current_tier,
             retry_count_this_node: self.retry_count_this_node,
             retry_count_this_session: self.retry_count_this_session,
+            drift_consecutive_turns: self.drift_consecutive_turns,
         }
     }
 
@@ -391,6 +398,7 @@ impl<'a> SIMContext<'a> {
             current_tier: self.current_tier,
             retry_count_this_node: self.retry_count_this_node,
             retry_count_this_session: self.retry_count_this_session,
+            drift_consecutive_turns: self.drift_consecutive_turns,
         }
     }
 }
