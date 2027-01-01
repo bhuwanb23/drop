@@ -27,14 +27,15 @@ use std::time::Instant;
 use agent_core::trace::event::{SimLayerTrace, SimVerdict, TraceEvent};
 use agent_core::trace::{StateUpdate, Tracer};
 
+use super::mlld::MlldConfig;
 use super::pevg::{PevgConfig, PevgEstimate};
 use super::plan_anchor::PlanAnchorConfig;
 use super::retry::RetryPolicy;
 use super::stub::StubCheck;
 use super::teccs::TeccsConfig;
 use super::types::{
-    CheckResult, ContextModification, FailureLayer, SIMAction, SIMCheck, SIMContext, SimOutcome,
-    SimRunVerdict, SkipReason, FROZEN_SOLUTION_HINT,
+    CheckResult, ContextModification, FailureLayer, LoopSignal, SIMAction, SIMCheck, SIMContext,
+    SimOutcome, SimRunVerdict, SkipReason, FROZEN_SOLUTION_HINT,
 };
 
 pub struct SIMRunner {
@@ -46,13 +47,16 @@ pub struct SIMRunner {
     teccs_cfg: TeccsConfig,
     retry_policy: RetryPolicy,
     anchor_config: PlanAnchorConfig,
+    mlld_config: MlldConfig,
     last_checkpoint_turn: AtomicU32,
 }
 
 impl SIMRunner {
     /// Production pipeline (4.3): real TECCS at layer 1, FLAE at
-    /// layer 2, PlanAnchor at layer 3 (4.5), Pass stubs elsewhere.
-    /// (The 4.1 all-stub pipeline remains `StubCheck::seven`.)
+    /// layer 2, PlanAnchor at layer 3 (4.5), MLLD at layer 4 (4.6),
+    /// Pass stubs elsewhere. (The 4.1 all-stub pipeline remains
+    /// `StubCheck::seven`.)
+    #[allow(clippy::too_many_arguments)] // one config per real layer (4.2–4.6)
     pub fn with_stubs(
         tracer: Arc<Tracer>,
         budget_ms: u32,
@@ -61,23 +65,31 @@ impl SIMRunner {
         teccs_cfg: TeccsConfig,
         retry_policy: RetryPolicy,
         anchor_config: PlanAnchorConfig,
+        mlld_config: MlldConfig,
     ) -> Self {
         Self {
             tracer,
-            checks: StubCheck::pipeline(pevg_cfg, teccs_cfg, retry_policy, anchor_config),
+            checks: StubCheck::pipeline(
+                pevg_cfg,
+                teccs_cfg,
+                retry_policy,
+                anchor_config,
+                mlld_config,
+            ),
             budget_ms,
             checkpoint_interval,
             pevg_cfg,
             teccs_cfg,
             retry_policy,
             anchor_config,
+            mlld_config,
             last_checkpoint_turn: AtomicU32::new(0),
         }
     }
 
     /// Runner over caller-supplied checks. Validates exactly 7 layers in
     /// ascending `layer_number` order 1..=7.
-    #[allow(clippy::too_many_arguments)] // one config per real layer (4.2–4.5)
+    #[allow(clippy::too_many_arguments)] // one config per real layer (4.2–4.6)
     pub fn with_checks(
         checks: Vec<Box<dyn SIMCheck>>,
         tracer: Arc<Tracer>,
@@ -87,6 +99,7 @@ impl SIMRunner {
         teccs_cfg: TeccsConfig,
         retry_policy: RetryPolicy,
         anchor_config: PlanAnchorConfig,
+        mlld_config: MlldConfig,
     ) -> Result<Self, String> {
         if checks.len() != 7 {
             return Err(format!(
@@ -114,6 +127,7 @@ impl SIMRunner {
             teccs_cfg,
             retry_policy,
             anchor_config,
+            mlld_config,
             last_checkpoint_turn: AtomicU32::new(0),
         })
     }
@@ -132,6 +146,10 @@ impl SIMRunner {
 
     pub fn anchor_config(&self) -> PlanAnchorConfig {
         self.anchor_config
+    }
+
+    pub fn mlld_config(&self) -> MlldConfig {
+        self.mlld_config
     }
 
     pub fn budget_ms(&self) -> u32 {
@@ -168,6 +186,7 @@ impl SIMRunner {
         let mut blocked = false;
         let mut verdict_pevg: Option<PevgEstimate> = None;
         let mut verdict_attribution: Option<FailureLayer> = None;
+        let mut loop_signal: Option<LoopSignal> = None;
         let mut rebound_ctx: Option<SIMContext<'_>> = None;
 
         for (i, check) in self.checks.iter().enumerate() {
@@ -206,6 +225,9 @@ impl SIMRunner {
             } else {
                 let t = Instant::now();
                 let outcome = check.check_full(active_ctx);
+                if outcome.loop_signal.is_some() && loop_signal.is_none() {
+                    loop_signal = outcome.loop_signal;
+                }
                 (
                     outcome.result,
                     t.elapsed().as_millis() as u64,
@@ -341,6 +363,7 @@ impl SIMRunner {
             budget_exceeded,
             pevg: verdict_pevg,
             attribution: verdict_attribution,
+            loop_signal,
         }
     }
 }

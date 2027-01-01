@@ -383,7 +383,10 @@ pub fn execute(
             session::pha::sim::TeccsConfig::from_phases(&config.phases),
             session::pha::sim::RetryPolicy::from_phases(&config.phases),
             session::pha::sim::PlanAnchorConfig::from_phases(&config.phases),
+            session::pha::sim::MlldConfig::from_phases(&config.phases),
         )),
+        // 4.6: resume builds no EmbeddingClient (lexical path).
+        embedding_provider: None,
         cancel: crate::signals::cancel_flag(),
     };
     // Sub-phase 3.9: interactive resume runs the loop on a worker

@@ -86,6 +86,11 @@ pub struct SessionLoopParams {
     /// SIM pipeline runner (4.1), built over the session tracer and
     /// the `[phases]` budget/interval settings.
     pub sim_runner: Arc<sim::SIMRunner>,
+    /// Fastembed-tier embedding provider for Layer-4 query
+    /// similarity (4.6); `None` for Ollama-kind/absent (lexical
+    /// fallback in the detector). CLI wires `Some` only when the
+    /// tier selection is Fastembed.
+    pub embedding_provider: Option<Arc<dyn knowledge::embed::EmbeddingProvider>>,
     /// External cancel flag (tests/future signal plumbing; the
     /// agent-cli Ctrl+C handler exits the process directly, and
     /// the orphan sweep recovers the session afterwards).

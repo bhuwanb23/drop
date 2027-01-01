@@ -268,6 +268,16 @@ pub struct ExecutePhaseState {
     /// Consecutive turns with plan drift detected (4.5 Plan
     /// Anchor; loop-persisted from the check's effective count).
     pub drift_consecutive_turns: u8,
+    /// Consecutive turns with any loop signal (4.6 MLLD;
+    /// loop-persisted from the sidecar; reset on a clean Pass).
+    pub consecutive_loop_turns: u8,
+    /// One-shot TECCS checkpoint request armed by Layer 4's
+    /// edit-revert detection (4.6); consumed next turn.
+    pub teccs_trigger_requested: bool,
+    /// Query-embedding cache for Layer 4 semantic search (4.6).
+    /// Perf-only — deliberately NOT persisted (recomputed after
+    /// resume; bounded, see `ensure_embeddings`).
+    pub loop_embedding_cache: HashMap<String, Vec<f32>>,
 }
 
 impl ExecutePhaseState {

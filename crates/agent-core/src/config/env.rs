@@ -258,6 +258,12 @@ fn apply_phases(
         "ANCHOR_TRIM_MESSAGES",
         cfg.phases.anchor_trim_messages
     );
+    set_env!(
+        lookup,
+        "PHASES",
+        "LOOP_DETECTION_WINDOW_TURNS",
+        cfg.phases.loop_detection_window_turns
+    );
     set_env!(lookup, "PHASES", "SIM_BUDGET_MS", cfg.phases.sim_budget_ms);
     set_env!(
         lookup,

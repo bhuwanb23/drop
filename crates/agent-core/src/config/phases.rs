@@ -42,6 +42,8 @@ pub struct PhasesConfig {
     pub anchor_block_after_turns: u8,
     /// Messages removed by one Layer-3 history trim (4.5).
     pub anchor_trim_messages: u16,
+    /// EXECUTE-turn window Layer 4 scans for loop patterns (4.6).
+    pub loop_detection_window_turns: u8,
     /// Max tool-call rounds per turn before tools are withheld (2.4).
     pub max_tool_calls_per_turn: u32,
     /// Max structured-output correction attempts per PLAN call (2.5);
@@ -74,6 +76,7 @@ impl Default for PhasesConfig {
             anchor_trim_after_turns: 3,
             anchor_block_after_turns: 5,
             anchor_trim_messages: 10,
+            loop_detection_window_turns: 10,
             max_tool_calls_per_turn: 10,
             plan_max_correction_attempts: 3,
         }

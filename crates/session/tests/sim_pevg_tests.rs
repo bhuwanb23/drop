@@ -292,6 +292,7 @@ fn t12_runner_verdict_pevg_and_tui_send() {
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
         session::pha::sim::PlanAnchorConfig::default(),
+        session::pha::sim::MlldConfig::default(),
     );
     let mut fx = CtxFixture::new();
     fx.recent.push(edit_result(3, "src/lib.rs", true, "a", "b"));
@@ -327,6 +328,7 @@ fn t14_runner_rebinds_pevg_for_layer3() {
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
         session::pha::sim::PlanAnchorConfig::default(),
+        session::pha::sim::MlldConfig::default(),
     )
     .unwrap();
     let mut fx = CtxFixture::new();

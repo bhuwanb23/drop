@@ -291,7 +291,26 @@ pub async fn run_session_seeded(
                     Ok(tracker) => tracker.clone(),
                     Err(poisoned) => poisoned.into_inner().clone(),
                 };
-                let inputs = build_sim_inputs(state, conn, history);
+                let inputs = build_sim_inputs(
+                    state,
+                    conn,
+                    history,
+                    params.sim_runner.mlld_config().window_turns,
+                );
+                // 4.6: fill missing query embeddings loop-side
+                // (fastembed only; detector never embeds).
+                {
+                    let queries: Vec<String> = inputs
+                        .loop_window
+                        .iter()
+                        .filter_map(|r| r.query.clone())
+                        .collect();
+                    crate::pha::sim::context::ensure_embeddings(
+                        params.embedding_provider.as_deref(),
+                        &mut state.execute_state.loop_embedding_cache,
+                        &queries,
+                    );
+                }
                 let session_id_string = state.session_id.to_string();
                 if let Some(readcache) = dispatcher.read_cache() {
                     let ctx = SIMContext {
@@ -345,6 +364,10 @@ pub async fn run_session_seeded(
                             .unwrap_or(0),
                         retry_count_this_session: state.execute_state.retry_count_this_session,
                         drift_consecutive_turns: state.execute_state.drift_consecutive_turns,
+                        loop_window: &inputs.loop_window,
+                        consecutive_loop_turns: state.execute_state.consecutive_loop_turns,
+                        teccs_trigger_requested: state.execute_state.teccs_trigger_requested,
+                        embedding_cache: &state.execute_state.loop_embedding_cache,
                     };
                     let verdict = params.sim_runner.run(&ctx);
                     // Snapshot before state mutation below (ctx
@@ -353,6 +376,8 @@ pub async fn run_session_seeded(
                     let prev_pevg_score = ctx.last_pevg_result.as_ref().map_or(0.0, |p| p.score);
                     let esc_from_tier = ctx.current_tier;
                     let drift_before = ctx.drift_consecutive_turns;
+                    let loop_before = ctx.consecutive_loop_turns;
+                    let teccs_requested_before = ctx.teccs_trigger_requested;
                     // 4.3 TECCS bookkeeping (before the 4.2 update
                     // overwrites last_pevg_score): shift the PEVG
                     // history, refresh the turns-passing counter
@@ -503,6 +528,33 @@ pub async fn run_session_seeded(
                             }
                         } else if matches!(l3, Some(crate::pha::sim::types::CheckResult::Pass)) {
                             state.execute_state.drift_consecutive_turns = 0;
+                        }
+                    }
+                    // 4.6 MLLD (Layer 4 loop): persist the
+                    // consecutive-loop counter from the sidecar
+                    // (LOW findings count even though they Pass);
+                    // an edit-revert arms TECCS's one-shot
+                    // checkpoint for next turn. A clean Layer-4
+                    // Pass resets; Skipped leaves unchanged. The
+                    // arming flag is consumed after the turn it
+                    // entered with (TECCS fired by construction).
+                    {
+                        // Consume the entering one-shot first, then
+                        // apply this turn's fresh arming (if any).
+                        if teccs_requested_before {
+                            state.execute_state.teccs_trigger_requested = false;
+                        }
+                        if let Some(signal) = verdict.loop_signal.as_ref() {
+                            state.execute_state.consecutive_loop_turns =
+                                loop_before.saturating_add(1);
+                            if signal.edit_revert {
+                                state.execute_state.teccs_trigger_requested = true;
+                            }
+                        } else if matches!(
+                            verdict.layer_results.get(3),
+                            Some(crate::pha::sim::types::CheckResult::Pass)
+                        ) {
+                            state.execute_state.consecutive_loop_turns = 0;
                         }
                     }
                     match verdict.overall {

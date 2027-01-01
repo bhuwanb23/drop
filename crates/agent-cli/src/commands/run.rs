@@ -848,7 +848,17 @@ pub fn execute(args: RunArgs, global: GlobalArgs) -> Result<(), AgentError> {
             session::pha::sim::TeccsConfig::from_phases(&loaded.config.phases),
             session::pha::sim::RetryPolicy::from_phases(&loaded.config.phases),
             session::pha::sim::PlanAnchorConfig::from_phases(&loaded.config.phases),
+            session::pha::sim::MlldConfig::from_phases(&loaded.config.phases),
         )),
+        // 4.6: fastembed-tier sessions feed Layer-4 query
+        // similarity; Ollama-kind stays lexical.
+        embedding_provider: if tier_assignment.embedding_model.is_fastembed() {
+            _embedding_client
+                .as_ref()
+                .map(|client| Arc::clone(client.provider()))
+        } else {
+            None
+        },
         cancel: crate::signals::cancel_flag(),
     };
 

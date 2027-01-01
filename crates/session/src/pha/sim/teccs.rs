@@ -171,6 +171,16 @@ fn risk_description(ctx: &SIMContext<'_>) -> Option<String> {
 }
 
 fn evaluate(ctx: &SIMContext<'_>, cfg: &TeccsConfig) -> CheckResult {
+    // 4.6: Layer 4's one-shot edit-revert request bypasses the
+    // cooldown gate entirely (the loop cleared the flag after
+    // this turn regardless of outcome).
+    if ctx.teccs_trigger_requested {
+        return CheckResult::Checkpoint {
+            description: "Layer 4 edit-revert oscillation".to_string(),
+            trigger: CheckpointTrigger::RequestedByLayer4,
+            frozen_solution_detected: false,
+        };
+    }
     let node = current_node(ctx);
     let (pass_count, all_pass) = match node {
         Some(n) => test_status(ctx, &n.node_id),

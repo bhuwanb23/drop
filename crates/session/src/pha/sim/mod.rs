@@ -10,6 +10,9 @@ pub mod anchor_text;
 pub mod context;
 pub mod flae;
 pub mod flae_detail;
+pub mod mlld;
+pub mod mlld_detect;
+pub mod mlld_search;
 pub mod pevg;
 pub mod plan_anchor;
 pub mod retry;
@@ -19,12 +22,14 @@ pub mod stub;
 pub mod teccs;
 pub mod types;
 
+pub use mlld::MlldConfig;
 pub use plan_anchor::PlanAnchorConfig;
 pub use retry::RetryPolicy;
 pub use runner::SIMRunner;
 pub use stub::StubCheck;
 pub use teccs::TeccsConfig;
 pub use types::{
-    CheckOutcome, CheckResult, CheckpointTrigger, ContextModification, FailureLayer, SIMAction,
-    SIMCheck, SIMContext, SimOutcome, SimRunVerdict, SkipReason, TraceRecent, FROZEN_SOLUTION_HINT,
+    CheckOutcome, CheckResult, CheckpointTrigger, ContextModification, FailureLayer, LoopSignal,
+    SIMAction, SIMCheck, SIMContext, SimOutcome, SimRunVerdict, SkipReason, ToolCallRecord,
+    TraceRecent, FROZEN_SOLUTION_HINT,
 };

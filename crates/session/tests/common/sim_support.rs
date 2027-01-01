@@ -18,7 +18,9 @@ use serde_json::{json, Value};
 use session::ollama::llm::ChatMessage;
 use session::pha::sim::pevg::PevgEstimate;
 use session::pha::sim::stub::STUB_NAMES;
-use session::pha::sim::types::{CheckResult, FailureLayer, SIMCheck, SIMContext, TraceRecent};
+use session::pha::sim::types::{
+    CheckResult, FailureLayer, SIMCheck, SIMContext, ToolCallRecord, TraceRecent,
+};
 use session::pha::sim::SIMRunner;
 
 pub struct FakeCheck {
@@ -111,6 +113,7 @@ pub fn make_runner(
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
         session::pha::sim::PlanAnchorConfig::default(),
+        session::pha::sim::MlldConfig::default(),
     )
     .unwrap();
     (runner, calls)
@@ -256,6 +259,10 @@ pub struct CtxFixture {
     pub retry_this_node: u8,
     pub retry_this_session: u8,
     pub drift_turns: u8,
+    pub loop_window: Vec<ToolCallRecord>,
+    pub loop_turns: u8,
+    pub teccs_requested: bool,
+    pub embedding_cache: HashMap<String, Vec<f32>>,
 }
 
 impl CtxFixture {
@@ -312,6 +319,10 @@ impl CtxFixture {
             retry_this_node: 0,
             retry_this_session: 0,
             drift_turns: 0,
+            loop_window: Vec::new(),
+            loop_turns: 0,
+            teccs_requested: false,
+            embedding_cache: HashMap::new(),
         }
     }
 
@@ -380,6 +391,84 @@ impl CtxFixture {
             retry_count_this_node: self.retry_this_node,
             retry_count_this_session: self.retry_this_session,
             drift_consecutive_turns: self.drift_turns,
+            loop_window: &self.loop_window,
+            consecutive_loop_turns: self.loop_turns,
+            teccs_trigger_requested: self.teccs_requested,
+            embedding_cache: &self.embedding_cache,
         }
+    }
+}
+
+/// Build a window record the way the context builder would: real
+/// evidence-style hashes via canonical JSON (4.6 tests).
+pub fn loop_record(
+    tool_name: &str,
+    turn: u32,
+    input: Value,
+    result: Option<Value>,
+) -> ToolCallRecord {
+    let input_text = agent_core::trace::canonical_json(&input);
+    let path_of = |v: &Value| {
+        ["path", "file_path"]
+            .iter()
+            .find_map(|k| v.get(*k).and_then(|s| s.as_str()))
+            .map(|p| p.replace('\\', "/"))
+    };
+    let entity_name = ["name", "entity", "qualified_name"]
+        .iter()
+        .find_map(|k| input.get(*k).and_then(|s| s.as_str()))
+        .map(str::to_string);
+    let query = input
+        .get("query")
+        .and_then(|s| s.as_str())
+        .map(str::to_string);
+    let content_hash = ["new_text", "new_content"]
+        .iter()
+        .find_map(|k| input.get(*k).and_then(|s| s.as_str()))
+        .map(|t| agent_core::trace::sha256_hex(t.as_bytes()));
+    let targets = input
+        .get("targets")
+        .and_then(|t| t.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let fail_set = result
+        .as_ref()
+        .and_then(|r| {
+            r.get("result")
+                .and_then(|x| x.get("results"))
+                .or_else(|| r.get("results"))
+        })
+        .and_then(|r| r.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter(|x| x.get("status").and_then(|s| s.as_str()) == Some("failed"))
+                .filter_map(|x| x.get("name").and_then(|n| n.as_str()))
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    ToolCallRecord {
+        tool_name: tool_name.to_string(),
+        turn_number: turn,
+        arguments_hash: agent_core::trace::sha256_hex(input_text.as_bytes()),
+        result_hash: result.as_ref().map(|r| {
+            agent_core::trace::sha256_hex(agent_core::trace::canonical_json(r).as_bytes())
+        }),
+        input_preview: input_text.chars().take(200).collect(),
+        path: path_of(&input),
+        content_hash,
+        entity_name,
+        include_body: input
+            .get("include_body")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+        query,
+        targets,
+        fail_set,
     }
 }

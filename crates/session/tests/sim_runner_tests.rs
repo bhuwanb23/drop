@@ -42,6 +42,7 @@ fn sim_t1_init_validation() {
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
         session::pha::sim::PlanAnchorConfig::default(),
+        session::pha::sim::MlldConfig::default(),
     );
     assert_eq!(runner.budget_ms(), 100);
     assert_eq!(runner.checkpoint_interval(), 3);
@@ -58,7 +59,8 @@ fn sim_t1_init_validation() {
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
-        session::pha::sim::PlanAnchorConfig::default()
+        session::pha::sim::PlanAnchorConfig::default(),
+        session::pha::sim::MlldConfig::default()
     )
     .is_err());
 
@@ -75,7 +77,8 @@ fn sim_t1_init_validation() {
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
-        session::pha::sim::PlanAnchorConfig::default()
+        session::pha::sim::PlanAnchorConfig::default(),
+        session::pha::sim::MlldConfig::default()
     )
     .is_err());
 
@@ -89,7 +92,8 @@ fn sim_t1_init_validation() {
         session::pha::sim::pevg::PevgConfig::default(),
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
-        session::pha::sim::PlanAnchorConfig::default()
+        session::pha::sim::PlanAnchorConfig::default(),
+        session::pha::sim::MlldConfig::default()
     )
     .is_ok());
 }
@@ -107,6 +111,7 @@ fn sim_t2_all_pass_proceeds() {
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
         session::pha::sim::PlanAnchorConfig::default(),
+        session::pha::sim::MlldConfig::default(),
     );
     // last_checkpoint_turn == turn_number keeps TECCS inside its
     // cooldown (no interval trigger on the default fixture ctx).
@@ -142,6 +147,7 @@ fn sim_t3_stub_runs_are_fast() {
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
         session::pha::sim::PlanAnchorConfig::default(),
+        session::pha::sim::MlldConfig::default(),
     );
     let mut total = 0u64;
     let mut slowest = 0u64;

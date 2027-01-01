@@ -291,6 +291,7 @@ fn t11_frozen_and_interval_checkpoints_with_hint_mod() {
         TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
         session::pha::sim::PlanAnchorConfig::default(),
+        session::pha::sim::MlldConfig::default(),
     );
     let verdict = runner.run(&ctx);
     assert_eq!(verdict.overall, SimOutcome::Checkpoint);
@@ -316,6 +317,7 @@ fn t17_layer1_uses_previous_turn_pevg() {
         TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
         session::pha::sim::PlanAnchorConfig::default(),
+        session::pha::sim::MlldConfig::default(),
     );
     let mut ctx = fx.ctx();
     ctx.turn_number = 5;

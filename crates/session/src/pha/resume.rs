@@ -331,6 +331,18 @@ pub fn load_resume_state(
             exec.drift_consecutive_turns = v;
         }
     }
+    // 4.6: loop counter + one-shot TECCS request (embedding cache
+    // is perf-only and intentionally not restored).
+    if let Some(text) = blob(conn, session_id, "execute_consecutive_loop_turns") {
+        if let Ok(v) = text.parse::<u8>() {
+            exec.consecutive_loop_turns = v;
+        }
+    }
+    if let Some(text) = blob(conn, session_id, "execute_teccs_trigger_requested") {
+        if let Ok(v) = text.parse::<bool>() {
+            exec.teccs_trigger_requested = v;
+        }
+    }
     // Post-edit guard: a node's stored result counts only when
     // it postdates the last edit of that node's file.
     let edit_turns = last_edit_turns(conn, session_id);

@@ -66,11 +66,13 @@ impl AttributionCheck {
                 result: CheckResult::Pass,
                 pevg: Some(pevg),
                 attribution: None,
+                loop_signal: None,
             },
             Some((layer, detail)) => CheckOutcome {
                 result: self.layer_verdict(ctx, layer, detail.as_deref()),
                 pevg: Some(pevg),
                 attribution: Some(layer),
+                loop_signal: None,
             },
         }
     }

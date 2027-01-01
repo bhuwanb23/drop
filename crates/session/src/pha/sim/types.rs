@@ -18,6 +18,7 @@ use knowledge::readcache::ReadCache;
 
 use crate::ollama::llm::types::ChatMessage;
 
+use super::anchor_text::DriftSeverity;
 use super::pevg::PevgEstimate;
 
 /// Why a layer did not execute its check this turn.
@@ -85,6 +86,9 @@ pub enum CheckpointTrigger {
     IntervalReached { turns_since_last: u8 },
     /// Upcoming turn looks risky (keywords / LAYER_3 last turn).
     PreRiskyAction { risk_description: String },
+    /// One-shot checkpoint requested by Layer 4's edit-revert
+    /// oscillation detection (4.6); consumed by TECCS next turn.
+    RequestedByLayer4,
 }
 
 impl CheckpointTrigger {
@@ -95,6 +99,7 @@ impl CheckpointTrigger {
             CheckpointTrigger::AllTestsPass { .. } => "ALL_TESTS_PASS",
             CheckpointTrigger::IntervalReached { .. } => "INTERVAL_REACHED",
             CheckpointTrigger::PreRiskyAction { .. } => "PRE_RISKY_ACTION",
+            CheckpointTrigger::RequestedByLayer4 => "LAYER4_REQUESTED",
         }
     }
 }
@@ -237,6 +242,18 @@ pub struct SimRunVerdict {
     pub pevg: Option<PevgEstimate>,
     /// Failure attribution from the Layer-2 sidecar (4.2), if any.
     pub attribution: Option<FailureLayer>,
+    /// Loop-detection signal from the Layer-4 sidecar (4.6), if any
+    /// loop pattern fired this turn (even at Pass-level severity).
+    pub loop_signal: Option<LoopSignal>,
+}
+
+/// Layer-4 loop-detection signal (4.6 sidecar): the aggregate base
+/// severity before PEVG/consecutive suppression mapping, plus the
+/// Pattern-2 (edit-revert) marker the loop uses to arm TECCS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoopSignal {
+    pub severity: DriftSeverity,
+    pub edit_revert: bool,
 }
 
 impl SimRunVerdict {
@@ -269,6 +286,35 @@ pub struct TraceRecent {
     pub sim_check: Option<String>,
     /// SIM verdict string for SIM_CHECK rows.
     pub sim_verdict: Option<String>,
+}
+
+/// One EXECUTE tool call from the Layer-4 detection window (4.6):
+/// hashes come from the trace rows' `evidence_hash` (canonical-JSON
+/// SHA-256 of parameters / result envelope); the remaining fields are
+/// parsed from the stored input/output by the context builder.
+#[derive(Debug, Clone, Default)]
+pub struct ToolCallRecord {
+    pub tool_name: String,
+    pub turn_number: u32,
+    /// SHA-256 of canonical arguments JSON (TOOL_CALL evidence hash).
+    pub arguments_hash: String,
+    /// SHA-256 of the result envelope (TOOL_RESULT evidence hash).
+    pub result_hash: Option<String>,
+    /// First 200 chars of tool_input, for hints/messages.
+    pub input_preview: String,
+    /// Normalized (`/`-separated) edit/get_file target path.
+    pub path: Option<String>,
+    /// SHA-256 of an edit's `new_text` (Pattern-2 content identity).
+    pub content_hash: Option<String>,
+    /// `get_entity` name argument, as passed.
+    pub entity_name: Option<String>,
+    pub include_body: bool,
+    /// `search_code` query argument.
+    pub query: Option<String>,
+    /// `run_tests` targets.
+    pub targets: Vec<String>,
+    /// Failed test names from a `run_tests` result (Pattern 1).
+    pub fail_set: Vec<String>,
 }
 
 /// Everything a SIM check may inspect, assembled fresh each EXECUTE turn.
@@ -324,6 +370,17 @@ pub struct SIMContext<'a> {
     /// Consecutive drift turns entering this turn (4.5 Plan Anchor;
     /// the loop persists the check's effective count post-verdict).
     pub drift_consecutive_turns: u8,
+    /// EXECUTE tool calls over the loop-detection window (4.6),
+    /// chronological; built by the context builder from the trace.
+    pub loop_window: &'a [ToolCallRecord],
+    /// Consecutive turns with any loop signal entering this turn
+    /// (4.6; loop-persisted from the sidecar).
+    pub consecutive_loop_turns: u8,
+    /// One-shot TECCS checkpoint request armed by Layer 4's
+    /// edit-revert detection last turn (4.6).
+    pub teccs_trigger_requested: bool,
+    /// Search-query embedding cache (4.6; loop-owned, read-only here).
+    pub embedding_cache: &'a HashMap<String, Vec<f32>>,
 }
 
 impl<'a> SIMContext<'a> {
@@ -360,6 +417,10 @@ impl<'a> SIMContext<'a> {
             retry_count_this_node: self.retry_count_this_node,
             retry_count_this_session: self.retry_count_this_session,
             drift_consecutive_turns: self.drift_consecutive_turns,
+            loop_window: self.loop_window,
+            consecutive_loop_turns: self.consecutive_loop_turns,
+            teccs_trigger_requested: self.teccs_trigger_requested,
+            embedding_cache: self.embedding_cache,
         }
     }
 
@@ -399,6 +460,10 @@ impl<'a> SIMContext<'a> {
             retry_count_this_node: self.retry_count_this_node,
             retry_count_this_session: self.retry_count_this_session,
             drift_consecutive_turns: self.drift_consecutive_turns,
+            loop_window: self.loop_window,
+            consecutive_loop_turns: self.consecutive_loop_turns,
+            teccs_trigger_requested: self.teccs_trigger_requested,
+            embedding_cache: self.embedding_cache,
         }
     }
 }
@@ -411,6 +476,8 @@ pub struct CheckOutcome {
     pub result: CheckResult,
     pub pevg: Option<PevgEstimate>,
     pub attribution: Option<FailureLayer>,
+    /// Loop-detection signal from Layer 4 (4.6); None elsewhere.
+    pub loop_signal: Option<LoopSignal>,
 }
 
 /// One SIM layer. Implementations are synchronous and side-effect free:
@@ -425,6 +492,7 @@ pub trait SIMCheck: Send + Sync {
             result: self.check(ctx),
             pevg: None,
             attribution: None,
+            loop_signal: None,
         }
     }
     fn layer_number(&self) -> u8;

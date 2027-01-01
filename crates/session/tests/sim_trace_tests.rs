@@ -60,6 +60,7 @@ fn sim_t11_aggregate_trace_row() {
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
         session::pha::sim::PlanAnchorConfig::default(),
+        session::pha::sim::MlldConfig::default(),
     );
     // Cooldown ctx: keep TECCS's interval trigger from firing.
     let mut ctx = fctx.ctx();
@@ -150,6 +151,7 @@ fn sim_t14_all_pass_logs_verbose_only() {
         session::pha::sim::TeccsConfig::default(),
         session::pha::sim::RetryPolicy::default(),
         session::pha::sim::PlanAnchorConfig::default(),
+        session::pha::sim::MlldConfig::default(),
     );
     // Cooldown ctx: keep TECCS's interval trigger from firing.
     let mut ctx = fx.ctx();
